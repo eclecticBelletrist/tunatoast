@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>TunaToast</title>
+<style>
+  html.only-card #toast, html.only-toast #card { display: none !important; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; }
+
+  /* cover palette: three colours taken from the cover, eased when the track changes */
+  @property --c1 { syntax: '<color>'; inherits: true; initial-value: #2a2a30; }
+  @property --c2 { syntax: '<color>'; inherits: true; initial-value: #45454f; }
+  @property --c3 { syntax: '<color>'; inherits: true; initial-value: #63636e; }
+
+  /* #toast: placement, entrance, pose and the outer shadow; .glow and .under sit behind the card;
+     .shape holds the card (.plate) and its outline (.stroke) */
+  .toast {
+    position: absolute; box-sizing: border-box; width: var(--width); isolation: isolate;
+    transition: --c1 .9s, --c2 .9s, --c3 .9s,
+      opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit),
+      filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
+    opacity: var(--o-from); transform: var(--from); clip-path: var(--clip-from); filter: var(--fx-from);
+    transform-origin: var(--origin); visibility: hidden;
+  }
+  .toast.show {
+    opacity: var(--op); transform: var(--pose); clip-path: var(--clip); filter: var(--fx); visibility: visible;
+    transition: --c1 .9s, --c2 .9s, --c3 .9s,
+      opacity calc(var(--enter) * .6) ease-out, transform var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter),
+      filter var(--enter) var(--ease-enter), visibility 0s;
+  }
+  .toast.hug { width: max-content; max-width: var(--width); }
+  /* mini: the card narrows to its picture; dim: it stays, faded */
+  .toast.show.morph { transition: --c1 .9s, --c2 .9s, --c3 .9s, opacity calc(var(--enter) * .6) ease-out,
+    transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), width var(--enter) var(--ease-enter), visibility 0s; }
+  .toast .meta { transition: opacity calc(var(--enter) * .5) ease-out; }
+  .toast.show.mini .meta { opacity: 0; transition: opacity calc(var(--exit) * .5) ease-in; }
+  .toast.show.dim { opacity: calc(var(--dim-o) * var(--op)); transition: --c1 .9s, --c2 .9s, --c3 .9s, opacity .9s ease; }
+
+  /* the card with a QR code: the toast's colours, type, shadow and motion */
+  .card { position: absolute; z-index: 5; box-sizing: border-box; rotate: var(--card-rot); translate: var(--nudge, 0 0); width: max-content; max-width: 560px; color: var(--text);
+    transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
+    opacity: var(--o-from); transform: var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
+  .card.show { opacity: 1; transform: var(--pose); filter: var(--fx); visibility: visible;
+    transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
+  .card .cin { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--padding) * .9); padding: var(--card-pad); transform-origin: 50% 50%; }
+  .card.rev { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
+  .card.rev.show { clip-path: var(--clip); }
+  /* the plate, its pattern and the second layer: separate children, so the layer can sit behind the plate as on the toast */
+  .card .cbg { position: absolute; inset: 0; z-index: 0; background: var(--card-bg); border-radius: var(--card-r); box-shadow: var(--card-line); clip-path: var(--card-cut); overflow: hidden; }
+  .card .cbg::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: var(--card-r); box-shadow: var(--card-inset, none); }
+  .card .cpat { display: none; position: absolute; inset: var(--pat-inset); opacity: var(--pat-opacity); transform: translate(var(--pat-x), var(--pat-y)) rotate(var(--pat-angle)); mix-blend-mode: var(--pat-blend); }
+  .card .cpat::before { content: ''; position: absolute; inset: calc(-1 * max(var(--tw), var(--th), 64px)); background: var(--pat-bg); }
+  .card.inh .cpat { display: block; }
+  .card.inh.nopat .cpat { display: none; }
+  .card .cpat.fade { -webkit-mask: linear-gradient(105deg, #000 5%, transparent 70%); }
+  .card .cunder { display: none; position: absolute; inset: 0; z-index: -1; background: var(--under); border-radius: var(--card-r); clip-path: var(--card-cut); transform: var(--under-move); opacity: var(--u-o); filter: blur(var(--u-blur)); }
+  .card.inh.und .cunder { display: block; }
+  .card .cin > .qr, .card .cin > .ctext { position: relative; z-index: 1; }
+  .card.stack .cin { flex-direction: column; text-align: center; }
+  .card.notext .ctext { display: none; }
+  .card .qr { flex: none; width: var(--qr); height: var(--qr); background: var(--paper); border-radius: calc(var(--card-r) * .55); }
+  .card .qr svg { display: block; width: 100%; height: 100%; }
+  .card .qr path { fill: var(--ink); fill-rule: evenodd; }
+  .card .ctext { display: grid; gap: 3px; min-width: 0; max-width: calc(var(--qr) * 1.6); }
+  .card.stack .ctext { max-width: var(--qr); }
+  .card .ct { mix-blend-mode: var(--t-blend, normal); --box: var(--t-box); -webkit-text-stroke: var(--t-stroke) var(--t-stroke-color); paint-order: stroke fill; text-shadow: var(--t-shadow); font-family: var(--t-font); font-size: var(--title-size); font-weight: var(--t-weight); font-style: var(--t-style);
+    text-transform: var(--t-case); letter-spacing: var(--t-spacing); line-height: 1.2; overflow-wrap: anywhere; }
+  .card .cs { mix-blend-mode: var(--a-blend, normal); --box: var(--a-box); -webkit-text-stroke: var(--a-stroke) var(--a-stroke-color); paint-order: stroke fill; text-shadow: var(--a-shadow); font-family: var(--a-font); font-size: var(--artist-size); font-weight: var(--a-weight); font-style: var(--a-style);
+    text-transform: var(--a-case); letter-spacing: var(--a-spacing); color: var(--sub); line-height: 1.3; overflow-wrap: anywhere; }
+  .card .ct:empty, .card .cs:empty, .card .ctext:empty { display: none; }
+  .card .ct.boxed, .card .cs.boxed { justify-self: start; background: var(--box); padding: .04em .35em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .card.stack .ct.boxed, .card.stack .cs.boxed { justify-self: center; }
+  /* card designs: they use the toast's fonts and colours, and change the shape around the code */
+  .card.cs-ticket .cin { --dx: calc(var(--card-pad) + var(--qr) + var(--padding) * .45); gap: calc(var(--padding) * .9); padding-inline-end: calc(var(--card-pad) * 1.6);
+    -webkit-mask: radial-gradient(circle 9px at var(--dx) 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at var(--dx) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+            mask: radial-gradient(circle 9px at var(--dx) 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at var(--dx) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; }
+  .card.cs-ticket.notext .cin { padding-inline-end: var(--card-pad); -webkit-mask: none; mask: none; }
+  .card.cs-ticket .ctext { position: relative; padding-inline-start: calc(var(--padding) * .9); }
+  .card.cs-ticket .ctext::before { content: ''; position: absolute; inset-block: -4px; inset-inline-start: 0; border-inline-start: 2px dashed currentColor; opacity: .3; }
+  .card.cs-sticker { filter: drop-shadow(0 8px 14px rgb(0 0 0 / .35)); }
+  .card.cs-sticker .qr { border-radius: calc(var(--card-r) * .5); box-shadow: 0 0 0 3px var(--paper); }
+  .card.cs-minimal .qr { box-shadow: 0 8px 22px rgb(0 0 0 / .4); }
+  .card.cs-capsule .cin { gap: calc(var(--padding) * .7); }
+  .card.cs-capsule .ctext { padding-inline-end: calc(var(--card-pad) * .8); max-width: calc(var(--qr) * 2.4); }
+  .card.cs-capsule .qr { border-radius: calc(var(--card-r) * .35); }
+  .card.cs-brackets .ctext { text-transform: uppercase; letter-spacing: .12em; }
+
+  /* cascade: the content follows the card in */
+  .stagger .media, .stagger .meta { opacity: 0; transform: translateY(6px); transition: opacity calc(var(--exit) * .5), transform 0s linear var(--exit); }
+  .stagger.show .media, .stagger.show .meta { opacity: 1; transform: none;
+    transition: opacity calc(var(--enter) * .7) ease-out calc(var(--enter) * .3), transform var(--enter) var(--ease-enter) calc(var(--enter) * .3); }
+  .stagger.show .meta { transition-delay: calc(var(--enter) * .42); }
+
+  .pos-tl { top: var(--margin); left: var(--margin); }
+  .pos-tr { top: var(--margin); right: var(--margin); }
+  .pos-bl { bottom: var(--margin); left: var(--margin); }
+  .pos-br { bottom: var(--margin); right: var(--margin); }
+  .pos-tc { top: var(--margin); left: 0; right: 0; margin-inline: auto; }
+  .pos-bc { bottom: var(--margin); left: 0; right: 0; margin-inline: auto; }
+
+  .under { position: absolute; inset: 0; z-index: -1; background: var(--under); transform: var(--under-move); opacity: var(--u-o); filter: blur(var(--u-blur)); }
+  .sdw { position: absolute; inset: calc(var(--sd-spread) * -1); z-index: -3; opacity: var(--sd-o); filter: blur(calc(var(--sd-blur) / 2)); transform: translate(var(--sd-x), var(--sd-y)); }
+  .sdw i { position: absolute; inset: 0; background: var(--sd-c); }
+  .glow { position: absolute; inset: calc(var(--glow-spread) * -1); z-index: -2; filter: blur(var(--glow-size)); opacity: var(--glow-strength); }
+  .glow i { position: absolute; inset: 0; overflow: hidden; background: var(--glow-bg); }
+  .glow.palette i::before { content: ''; position: absolute; inset: -60%; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1));
+    animation: spin calc(6s / var(--bg-speed)) linear infinite; }
+  .glow.breathe { animation: breathe calc(2.6s / var(--bg-speed)) ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: calc(var(--glow-strength) * .35); } }
+
+  .shape { position: relative; }
+  .stroke { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .stroke path { fill: none; }
+  .stroke .march { animation: march calc(var(--dash) * 40ms) linear infinite; }
+  @keyframes march { to { stroke-dashoffset: calc(var(--dash) * -1px); } }
+  .plate {
+    position: relative; box-sizing: border-box; padding: var(--pady) var(--padx); overflow: hidden; isolation: isolate;
+    display: flex; align-items: center; gap: var(--gap);
+  }
+
+  /* fills: .dyn is drawn from the cover, .tint is a flat colour (or the darkening over .dyn) */
+  .plate.mp-right { flex-direction: row-reverse; }
+  .plate.mp-top { flex-direction: column; align-items: stretch; }
+  .plate.mp-top .media { align-self: center; }
+  .plate.ma-start { align-items: flex-start; }
+  .plate.ma-end { align-items: flex-end; }
+  .plate.mp-top.ma-start .media { align-self: flex-start; }
+  .plate.mp-top.ma-end .media { align-self: flex-end; }
+  /* an accent bar on one side of the plate */
+  .abar { display: none; position: absolute; z-index: 3; background: var(--accent); pointer-events: none; }
+  .ab-left .abar, .ab-right .abar { display: block; top: 0; bottom: 0; width: var(--ab-w); }
+  .ab-top .abar, .ab-bottom .abar { display: block; left: 0; right: 0; height: var(--ab-w); }
+  .ab-left .abar { left: 0; } .ab-right .abar { right: 0; } .ab-top .abar { top: 0; } .ab-bottom .abar { bottom: 0; }
+  .dyn, .tint, .pattern { position: absolute; inset: 0; z-index: -1; }
+  .dyn { overflow: hidden; }
+  .tint { background: var(--bg); }
+  .dyn::before, .dyn::after { content: ''; position: absolute; }
+  .dyn i { display: none; }
+  .d-cover::before, .d-liveBlur::before { inset: -25%; background: var(--cover-img) center / cover; filter: blur(var(--blur)) saturate(1.4); }
+  .d-liveBlur::before { animation: drift calc(16s / var(--bg-speed)) ease-in-out infinite alternate; }
+  .d-coverColor::before { inset: 0; background: var(--c1); }
+  .d-coverGradient::before { inset: 0; background: linear-gradient(var(--bg-angle), var(--c1), var(--c2), var(--c3)); }
+  .d-flow::before { inset: 0; background: var(--c1); }
+  .d-flow i { display: block; position: absolute; width: 80%; aspect-ratio: 1; border-radius: 50%; filter: blur(var(--blur));
+    animation: blob calc(13s / var(--bg-speed)) ease-in-out infinite alternate; }
+  .d-flow i:nth-child(1) { background: var(--c3); left: -25%; top: -70%; }
+  .d-flow i:nth-child(2) { background: var(--c3); right: -30%; top: -30%; animation-duration: calc(10s / var(--bg-speed)); animation-direction: alternate-reverse; }
+  .d-flow i:nth-child(3) { background: var(--c3); left: 25%; bottom: -90%; opacity: .8; animation-duration: calc(17s / var(--bg-speed)); }
+  .d-aura::before { inset: -150% -20%; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); filter: blur(var(--blur));
+    animation: spin calc(10s / var(--bg-speed)) linear infinite; }
+  .d-duotone { isolation: isolate; background: var(--c2); }
+  .d-duotone::before { inset: -15%; background: var(--cover-img) center / cover; filter: grayscale(1) contrast(1.4) blur(calc(var(--blur) * .6)); mix-blend-mode: multiply; }
+  .d-duotone::after { inset: 0; background: var(--c1); mix-blend-mode: lighten; }
+  @keyframes drift { 0% { transform: scale(1.15) rotate(0deg) translate(0, 0); } 50% { transform: scale(1.45) rotate(7deg) translate(-6%, 5%); }
+    100% { transform: scale(1.25) rotate(-5deg) translate(6%, -4%); } }
+  @keyframes blob { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(28%, 22%) scale(1.25); } 100% { transform: translate(-18%, 38%) scale(.9); } }
+
+  .pattern { inset: var(--pat-inset); opacity: var(--pat-opacity); transform: translate(var(--pat-x), var(--pat-y)) rotate(var(--pat-angle)); mix-blend-mode: var(--pat-blend); }
+  /* the tiles live on a layer one tile bigger on each side, and motion slides that layer: a transform
+     runs on the GPU, where moving background-position would repaint the card every frame */
+  .pattern::before { content: ''; position: absolute; inset: calc(-1 * max(var(--tw), var(--th), 64px)); background: var(--pat-bg); }
+  .pattern.fade { -webkit-mask: linear-gradient(105deg, #000 5%, transparent 70%); }
+  .pm-drift::before { animation: p-drift calc(4s / var(--pat-speed)) linear infinite; }
+  .pm-rise::before, .pm-crt::before { animation: p-rise calc(3s / var(--pat-speed)) linear infinite; }
+  .pm-slide::before { animation: p-slide calc(3s / var(--pat-speed)) linear infinite; }
+  .pm-breathe { animation: p-breathe calc(3s / var(--pat-speed)) ease-in-out infinite; }
+  .pm-flicker, .pm-crt { animation: p-flicker calc(.9s / var(--pat-speed)) steps(1) infinite; }
+  .pm-grain::before { animation: p-grain calc(.5s / var(--pat-speed)) steps(1) infinite; }
+  @keyframes p-drift { to { transform: translate(var(--tw), var(--th)); } }
+  @keyframes p-rise { to { transform: translateY(calc(var(--th) * -1)); } }
+  @keyframes p-slide { to { transform: translateX(var(--tw)); } }
+  @keyframes p-breathe { 50% { opacity: calc(var(--pat-opacity) * .3); } }
+  @keyframes p-flicker { 0% { opacity: var(--pat-opacity); } 30% { opacity: calc(var(--pat-opacity) * .55); } 45% { opacity: var(--pat-opacity); }
+    80% { opacity: calc(var(--pat-opacity) * .8); } }
+  @keyframes p-grain { 0% { transform: none; } 25% { transform: translate(-37px, 21px); } 50% { transform: translate(53px, -11px); }
+    75% { transform: translate(-19px, -47px); } }
+
+  /* left element */
+  .media { flex: none; position: relative; width: var(--media); height: var(--media); display: grid; place-items: center; filter: var(--media-outline); }
+  .media > * { display: none; }
+  .m-cover .art { display: block; position: relative; z-index: 1; width: 100%; height: 100%; overflow: hidden; background: rgba(255, 255, 255, .08); }
+  .art img, .art canvas { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(var(--m-zoom)) translate(var(--m-x), var(--m-y)); filter: var(--m-filter); }
+  .art canvas { display: none; image-rendering: pixelated; }
+  /* no cover (ads, podcasts, a cover still on its way): a note on the palette instead of a broken image */
+  .art.empty img, .art.empty canvas { visibility: hidden; }
+  .art.empty::after { content: ''; position: absolute; inset: 28%; background: var(--text); opacity: .55;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  /* a track without a length (ads, streams): no progress and no time */
+  .nodur .foot, .nodur .pbar.edge, .nodur .ptrace, .nodur .wash { display: none !important; }
+  .cs-pixel .art img { display: none; }
+  .cs-pixel .art canvas { display: block; }
+
+  /* a record: only the print turns (.spin); grooves, sheen and the spindle hole stay still, like on a real one */
+  .m-cover.cs-disc .art { display: none; }
+  .m-cover.cs-disc .vinyl { display: block; width: 100%; height: 100%; }
+  .cs-album { width: calc(var(--media) * 1.45); justify-items: start; }
+  .cs-album .art { width: var(--media); }
+  .m-cover.cs-album .vinyl { display: block; position: absolute; top: calc(var(--media) * .04); left: calc(var(--media) * .45);
+    width: calc(var(--media) * .92); height: calc(var(--media) * .92); }
+  .vinyl { border-radius: 50%; overflow: hidden; background: #1c1c20; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 0 1px rgba(0, 0, 0, .35); }
+  .vinyl .spin, .vinyl .grooves { position: absolute; inset: 0; border-radius: 50%; }
+  .vinyl .spin { background: var(--disc-bg); animation: spin calc(4s / var(--disc-speed)) linear infinite; will-change: transform; }
+  .vinyl .grooves {
+    background:
+      radial-gradient(circle closest-side, #0b0b0c 0 4.5%, rgba(255, 255, 255, .35) 5% 6%, transparent 6.5%),
+      conic-gradient(from 20deg, transparent 0 6%, rgba(255, 255, 255, .1) 12%, transparent 18% 56%, rgba(255, 255, 255, .1) 62%, transparent 68%),
+      repeating-radial-gradient(circle, rgba(0, 0, 0, .2) 0 .7px, transparent 1.4px 2.4px);
+    -webkit-mask: radial-gradient(circle closest-side, #000 0 6.5%, transparent 7% var(--lab), #000 calc(var(--lab) + .5%));
+  }
+  .m-icon .icon { display: block; width: 64%; height: 64%; color: var(--accent); }
+  .icon svg, .icon img, .live img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+  /* live indicators; --speed scales every duration */
+  .m-live .live { display: flex; align-items: center; justify-content: center; gap: 12%; width: 60%; height: 60%; position: relative; }
+  .live i { flex: 1; height: 100%; background: var(--accent); border-radius: 2px; }
+  .live.eq { align-items: flex-end; }
+  .live.eq i { transform-origin: bottom; animation: eq calc(.9s / var(--speed)) ease-in-out infinite alternate; }
+  .live.eq i:nth-child(2) { animation-duration: calc(.65s / var(--speed)); }
+  .live.eq i:nth-child(3) { animation-duration: calc(.8s / var(--speed)); }
+  .live.wave { gap: 9%; }
+  .live.wave i { animation: wave calc(1s / var(--speed)) ease-in-out infinite; animation-delay: calc(var(--n) * -.15s / var(--speed)); }
+  .live.dot b { position: relative; width: 40%; height: 40%; border-radius: 50%; background: var(--accent); animation: blink calc(1.2s / var(--speed)) ease-in-out infinite; }
+  .live.dot b::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: halo calc(1.2s / var(--speed)) ease-out infinite; }
+  .live.disc b { width: 100%; height: 100%; border-radius: 50%; animation: spin calc(2.4s / var(--speed)) linear infinite;
+    background: radial-gradient(circle, var(--accent) 0 17%, #0d0d0f 18% 23%, transparent 24%),
+      conic-gradient(transparent 0 18%, rgba(255, 255, 255, .2) 24%, transparent 30% 68%, rgba(255, 255, 255, .2) 74%, transparent 80%),
+      repeating-radial-gradient(circle, #19191c 0 2px, #26262a 2px 3px); }
+  .live.ring b { position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 50%; animation: ripple calc(1.6s / var(--speed)) ease-out infinite; }
+  .live.ring b:nth-child(2) { animation-delay: calc(-.8s / var(--speed)); }
+  .live.ring u { width: 30%; height: 30%; border-radius: 50%; background: var(--accent); }
+  .live.custom { width: 100%; height: 100%; }
+  .mo-pulse img { animation: pulse calc(1.2s / var(--speed)) ease-in-out infinite; }
+  .mo-spin img { animation: spin calc(2.4s / var(--speed)) linear infinite; }
+  .paused .media *, .paused .media *::after { animation-play-state: paused !important; }
+  .m-none .media { display: none; }
+  @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  @keyframes wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+  @keyframes blink { 50% { opacity: .45; } }
+  @keyframes halo { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes ripple { from { transform: scale(.3); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+  @keyframes pulse { 50% { transform: scale(.85); opacity: .7; } }
+
+  /* text: every role (t = title, a = artist) has its own font and style */
+  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: var(--talign); }
+  .hp-below .label { order: 1; margin: var(--hgap) 0 0; } .hp-below .foot { order: 2; }
+  .label { align-self: var(--lalign); display: inline-flex; align-items: center; gap: .45em; font-family: var(--h-font); font-size: var(--header-size); font-weight: var(--h-weight); font-style: var(--h-style);
+    text-transform: var(--h-case); letter-spacing: var(--h-spacing); line-height: 1.3; color: var(--h-ink); margin-bottom: var(--hgap);
+    -webkit-text-stroke: var(--h-stroke) var(--h-stroke-color); paint-order: stroke fill; text-shadow: var(--h-shadow); }
+  .label.boxed { background: var(--accent); color: var(--label-ink); padding: .1em .5em; }
+  .label.dot::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: currentColor; animation: blink 1.4s ease-in-out infinite; }
+  .line { white-space: nowrap; overflow: hidden; line-height: var(--lh); }
+  .tf-ellipsis .line .run { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .tf-wrap .line { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+  .tf-wrap .line .run { display: inline; }
+  .run { display: inline-block; }
+  #l1 { mix-blend-mode: var(--t-blend, normal); } #l2 { mix-blend-mode: var(--a-blend, normal); }
+  .txt.t { font-family: var(--t-font); font-size: var(--title-size); font-weight: var(--t-weight); font-style: var(--t-style);
+    text-transform: var(--t-case); letter-spacing: var(--t-spacing); color: var(--text);
+    -webkit-text-stroke: var(--t-stroke) var(--t-stroke-color); paint-order: stroke fill; text-shadow: var(--t-shadow); --box: var(--t-box); }
+  .txt.a { font-family: var(--a-font); font-size: var(--artist-size); font-weight: var(--a-weight); font-style: var(--a-style);
+    text-transform: var(--a-case); letter-spacing: var(--a-spacing); color: var(--sub);
+    -webkit-text-stroke: var(--a-stroke) var(--a-stroke-color); paint-order: stroke fill; text-shadow: var(--a-shadow); --box: var(--a-box); }
+  .txt.boxed { background: var(--box); padding: .04em .35em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .sep { font-family: var(--a-font); font-size: var(--artist-size); color: var(--sep-c); margin: 0 .45em; }
+  /* idle: the card keeps moving a little while it is on screen. It lives on .idlebox, a wrapper that turns about its own
+     centre, so it never fights the entrance (which turns about the screen edge). The keyframes are written by idleStyle() */
+  .idlebox { position: relative; transform-origin: 50% 50%; }
+  .idle-glint .art, .idle-glint .vinyl, .idle-glint .icon { position: relative; }
+  .idle-glint .plate::after, .idle-glint .art::after, .idle-glint .vinyl::after, .idle-glint .icon::after {
+    content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; background-repeat: no-repeat; background-size: 260% 100%; background-position: -130% 0; }
+  /* the plate gets one wide sweep; the picture a narrower, brighter one that follows a moment later: a little parallax */
+  .idle-glint .plate::after { background-image: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / var(--gl-a)) 50%, transparent 62%);
+    animation: i-glint var(--gl-dur) ease-in-out infinite; }
+  .idle-glint .art::after, .idle-glint .vinyl::after, .idle-glint .icon::after {
+    background-image: linear-gradient(105deg, transparent 45%, rgb(255 255 255 / calc(var(--gl-a) * 1.8)) 50%, transparent 55%);
+    animation: i-glint var(--gl-dur) ease-in-out .18s infinite; }
+  .idle-glint .vinyl::after, .idle-glint .icon::after { border-radius: 50%; }
+  .card.idle-glint .cbg, .card.idle-glint .qr { position: relative; }
+  .card.idle-glint .cbg::after, .card.idle-glint .qr::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; background-repeat: no-repeat; background-size: 260% 100%; background-position: -130% 0; }
+  .card.idle-glint .cbg::after { background-image: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / var(--gl-a)) 50%, transparent 62%); animation: i-glint-c var(--gl-dur) ease-in-out infinite; }
+  .card.idle-glint .qr::after { background-image: linear-gradient(105deg, transparent 45%, rgb(255 255 255 / calc(var(--gl-a) * 1.8)) 50%, transparent 55%); animation: i-glint-c var(--gl-dur) ease-in-out .18s infinite; border-radius: inherit; }
+  .card.calm *, .card.calm *::before, .card.calm *::after { animation: none !important; }
+  .toast.calm { animation: none !important; }
+  /* calm: the card only enters and leaves; nothing loops (long lines still scroll, or they would be cut) */
+  .calm *:not(.run):not(.marquee), .calm *::before, .calm *::after { animation: none !important; }
+  .marquee .run { animation: marquee var(--marquee-time) linear 1s infinite alternate; }
+  @keyframes marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--shift)); } }
+  /* a running line fades at the edge the text goes behind, not at the one it starts from */
+  @property --fl { syntax: '<length>'; inherits: false; initial-value: 0px; }
+  @property --fr { syntax: '<length>'; inherits: false; initial-value: 0px; }
+  .marquee { -webkit-mask: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+    animation: mfade var(--marquee-time) linear 1s infinite alternate; --fr: 18px; }
+  @keyframes mfade { 0%, 15% { --fl: 0px; --fr: 18px; } 22%, 78% { --fl: 18px; --fr: 18px; } 85%, 100% { --fl: 18px; --fr: 0px; } }
+  .ticker .run { animation: ticker var(--ticker-time) linear infinite; }
+  .ticker { -webkit-mask: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+  @keyframes ticker { to { transform: translateX(-50%); } }
+
+  .foot { display: flex; align-items: center; gap: 10px; margin-top: var(--pgap); }
+  .pbar, .wash, .ptrace { opacity: var(--pop); }
+  .time { font: 12px var(--a-font); color: var(--sub); font-variant-numeric: tabular-nums; }
+  .foot.split .t1 { margin-inline-start: auto; }
+
+  /* progress. --p is the share played; the same bar sits under the text or along an edge,
+     the same path runs around the card or the cover */
+  .pbar { position: relative; height: var(--ph); }
+  .foot .pbar { flex: 1; min-width: 60px; }
+  .pbar.edge { position: absolute; left: 0; right: 0; bottom: 0; height: var(--phe, var(--ph)); }
+  .pbar.edge.top { bottom: auto; top: 0; }
+  .ptrack, .pfill { position: absolute; left: 0; right: 0; top: 50%; height: var(--pt); transform: translateY(-50%); border-radius: var(--pr); -webkit-mask: var(--pmask); }
+  .ptrack { background: var(--track); }
+  .pfx { position: absolute; inset: 0; filter: var(--pglow); }
+  .pfill { background: var(--pf); clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0 round var(--pr)); }
+  .phead { display: none; position: absolute; top: 50%; left: calc(var(--p) * 100%); transform: translate(-50%, -50%); background: var(--pfs); }
+  .s-wave .phead { display: none !important; }
+  .h-dot .phead { display: block; width: var(--hd); height: var(--hd); border-radius: 50%; }
+  .h-tick .phead { display: block; width: max(2px, calc(var(--pt) / 2)); height: calc(var(--ph) + var(--pt) + 6px); border-radius: 2px; }
+  /* a wave that runs while the track plays and lies flat on pause */
+  /* Material 3 wavy indicator, drawn each frame in JS: a wave, a gap, the track and a stop dot */
+  .pwave { display: none; position: absolute; left: 0; top: 0; overflow: visible; }
+  .s-wave .pwave { display: block; }
+  .s-wave .ptrack, .s-wave .pfill { display: none; }
+  .pwave path { fill: none; }
+  .pwave .wt { stroke: var(--track); }
+  .pwave .wf { stroke: var(--pstroke); filter: var(--pglow); }
+  .pwave circle { fill: var(--pfs); }
+  /* on the card's edge the wave is a level: the part under it (above, at the top) is filled */
+  .pwave .wa { display: none; fill: var(--pfs); stroke: none; opacity: .24; }
+  .pbar.edge.s-wave .wa { display: block; }
+  .pmo-breathe .pwave .wf { animation: pbreathe 2.6s ease-in-out infinite; }
+  .s-bars .pfill, .s-bars .ptrack { top: 0; height: 100%; transform: none; border-radius: 0; }
+  .s-bars .pfill { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+  .pmo-shimmer:not(.s-wave) .pfill::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--p) * 100%);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / .75), transparent) -100% 0 / 40% 100% no-repeat; animation: pshine 2.8s ease-in-out infinite; }
+  .pmo-breathe .pfx, .ptrace.pmo-breathe .tf { animation: pbreathe 2.6s ease-in-out infinite; }
+  @keyframes pshine { 0%, 25% { background-position: -100% 0; } 100% { background-position: 200% 0; } }
+  @keyframes pbreathe { 50% { opacity: .5; } }
+  .paused .pbar *, .paused .pbar *::before, .paused .pbar *::after, .paused .ptrace * { animation-play-state: paused !important; }
+  /* the played part tints the card itself, with a bright line at the front */
+  .wash { position: absolute; inset: 0; z-index: -1; clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+  .wash::before { content: ''; position: absolute; inset: 0; background: var(--pf); opacity: .24; -webkit-mask: linear-gradient(90deg, rgb(0 0 0 / .3), #000); }
+  .wash::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--p) * 100% - 2px); width: 2px; background: var(--pfs); opacity: .8; }
+  .ptrace { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .ptrace path { fill: none; }
+  .ptrace .tt { stroke: var(--track); }
+  .ptrace .tf { filter: var(--pglow); }
+  .ptrace .tf path { stroke: var(--pstroke); }
+  .ptrace circle { fill: var(--pfs); }
+  .media > .pring { display: block; z-index: 2; }
+  .hidden { display: none !important; }
+</style>
+<style id="idle-kf"></style>
+<style id="cidle-kf"></style>
+</head>
+<body>
+<div id="toast" class="toast">
+  <!-- the palette gradient for outlines and progress paths; a gradient inside a hidden <svg> would not paint -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="sg" x2="1" y2="1"><stop offset="0" style="stop-color: var(--c1)"/>
+    <stop offset=".5" style="stop-color: var(--c2)"/><stop offset="1" style="stop-color: var(--c3)"/></linearGradient></defs></svg>
+  <div class="idlebox">
+  <div class="sdw hidden"><i></i></div>
+  <div class="glow"><i></i></div>
+  <div class="under"></div>
+  <div class="shape">
+    <div class="plate">
+      <div class="dyn"><i></i><i></i><i></i></div><div class="tint"></div><div class="pattern"></div><div class="wash"></div><div class="abar"></div>
+      <div class="media">
+        <span class="art"><img class="cover" alt=""><canvas class="pix"></canvas></span>
+        <span class="vinyl"><span class="spin"></span><span class="grooves"></span></span>
+        <span class="icon"></span>
+        <span class="live"></span>
+        <svg class="ptrace pring" aria-hidden="true"><path class="tt"/><g class="tf"><path/><circle r="0"/></g></svg>
+      </div>
+      <div class="meta">
+        <div class="label"></div>
+        <div class="line" id="l1"><span class="run"></span></div>
+        <div class="line" id="l2"><span class="run"></span></div>
+        <div class="foot"><span class="time t0"></span><div class="pbar"><i class="ptrack"></i><svg class="pwave" aria-hidden="true"><defs><linearGradient id="pwg-in" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color: var(--c1)"/><stop offset=".5" style="stop-color: var(--c2)"/><stop offset="1" style="stop-color: var(--c3)"/></linearGradient></defs><path class="wa"/><path class="wt"/><path class="wf"/><circle class="ws"/></svg><div class="pfx"><i class="pfill"></i><i class="phead"></i></div></div><span class="time t1"></span></div>
+      </div>
+      <div class="pbar edge"><i class="ptrack"></i><svg class="pwave" aria-hidden="true"><defs><linearGradient id="pwg-edge" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color: var(--c1)"/><stop offset=".5" style="stop-color: var(--c2)"/><stop offset="1" style="stop-color: var(--c3)"/></linearGradient></defs><path class="wa"/><path class="wt"/><path class="wf"/><circle class="ws"/></svg><div class="pfx"><i class="pfill"></i><i class="phead"></i></div></div>
+    </div>
+    <svg class="stroke" aria-hidden="true"><path/></svg>
+    <svg class="ptrace card" aria-hidden="true"><path class="tt"/><g class="tf"><path/><circle r="0"/></g></svg>
+  </div>
+  </div>
+</div>
+<div id="card" class="card" aria-hidden="true"><div class="cin"><i class="cunder"></i><i class="cbg"><i class="cpat"></i></i><div class="qr"></div><div class="ctext"><b class="ct"></b><span class="cs"></span></div></div></div>
+<script src="fonts.js"></script>
+<script src="icons.js"></script>
+<script src="qr.js"></script>
+<script src="look.js"></script>
+<script src="presets.js"></script>
+<script>
+// Data comes from server.ps1 (/api/now) when the page is served by it. Opened as a file, or
+// with ?demo, it plays fake tracks so the look can be designed without Windows or Spotify.
+const params = new URLSearchParams(location.search);
+// a file opened inside OBS is a setup mistake, not a preview: never put fake tracks on stream
+const DEMO = params.has('demo') || (location.protocol === 'file:' && !window.obsstudio);
+const ONLY = ['card', 'toast'].includes(params.get('only')) ? params.get('only') : ''; // a source of its own for the QR card, or for the toast alone
+document.documentElement.classList.add(...(ONLY ? ['only-' + ONLY] : []));
+const EMBED = params.has('embed'); // the settings preview: the card stays until a button hides it
+const STORE_KEY = 'tunaToastSettings';
+const $ = (s) => document.querySelector(s);
+const el = $('#toast');
+const HEADERS = { none: '', now: 'Сейчас играет', air: 'В эфире' };
+const ICONS = Object.fromEntries(TOAST_ICONS.flatMap((p) => p.icons.map((i) => [i.id, i.svg])));
+const LIVE = TOAST_LIVE;
+const DYNAMIC = ['cover', 'coverColor', 'coverGradient', 'flow', 'liveBlur', 'aura', 'duotone'];
+let mediaKey = '';
+
+let S = { ...TOAST_DEFAULTS };
+let cur = null;        // current track
+const PAL0 = [[42, 42, 48], [69, 69, 79], [99, 99, 110]];
+let PAL = PAL0; // cover palette as [r, g, b]
+
+const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgba = ([r, g, b], a) => `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${a})`;
+const hexToRgba = (hex, a) => rgba(rgbOf(hex), a);
+const CJK = `'Yu Gothic UI', 'Microsoft YaHei UI', 'Malgun Gothic'`; // Windows fonts for Japanese, Chinese, Korean
+const fontStack = (name) => `'${name}', 'Segoe UI', ${CJK}, system-ui, sans-serif`;
+
+// OBS before 31 has Chromium 103: no paint-order on HTML text, so a stroke would eat into the letters.
+// There the outline is drawn with eight hard shadows behind the text instead.
+const OLD_CEF = +(navigator.userAgent.match(/Chrome\/(\d+)/) || [0, 999])[1] < 123;
+const ring = (w, c) => [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]].map(([x, y]) => `${x * w}px ${y * w}px 0 ${c}`).join(', ');
+function textVars(r) {
+  let shadow = {
+    none: S.bg === 'none' ? '0 1px 3px rgba(0, 0, 0, .6)' : 'none',
+    soft: '0 2px 6px rgba(0, 0, 0, .55)',
+    hard: `.08em .08em 0 ${S[r + 'ShadowColor']}`,
+  }[S[r + 'Shadow']];
+  const w = S[r + 'Stroke'], old = OLD_CEF && w > 0;
+  if (old) shadow = ring(w, S[r + 'StrokeColor']) + (shadow === 'none' ? '' : ', ' + shadow);
+  return {
+    [`--${r}-font`]: fontStack(S[r + 'Font']), [`--${r}-weight`]: S[r + 'Weight'],
+    [`--${r}-style`]: S[r + 'Italic'] ? 'italic' : 'normal', [`--${r}-case`]: S[r + 'Upper'] ? 'uppercase' : 'none',
+    [`--${r}-spacing`]: S[r + 'Spacing'] / 100 + 'em', [`--${r}-stroke`]: (old ? 0 : w) + 'px',
+    [`--${r}-stroke-color`]: S[r + 'StrokeColor'], [`--${r}-shadow`]: shadow, [`--${r}-box`]: S[r + 'BoxColor'],
+  };
+}
+
+// a flat fill, or for the fills drawn from the cover the darkening laid over them
+function background() {
+  const c1 = hexToRgba(S.bgColor, S.bgOpacity), c2 = hexToRgba(S.bgColor2, S.bgOpacity), c3 = hexToRgba(S.bgColor3, S.bgOpacity);
+  if (DYNAMIC.includes(S.bg)) return c1;
+  // an optional third colour sits between the two, at bgMid
+  const stops = (a, b) => S.bgThree ? `${a}, ${c3} ${S.bgMid}%, ${b}` : `${a}, ${b}`;
+  return {
+    solid: c1, none: 'none',
+    split: `linear-gradient(${S.bgAngle}deg, ${c1} calc(${S.bgSplit}% - .6px), ${c2} calc(${S.bgSplit}% + .6px))`,
+    gradient: `linear-gradient(${S.bgAngle}deg, ${stops(c1, c2)})`,
+    radial: `radial-gradient(${S.bgShape} at ${S.bgSplit}% ${S.bgCenterY}%, ${stops(c2, c1)}${S.bgThree ? '' : ''} ${S.bgRadius}%)`,
+  }[S.bg] ?? c1;
+}
+
+// the record: what turns (the print) and where the grooves start (the label)
+function disc() {
+  const print = { cover: 'var(--cover-img) center / cover no-repeat, #1b1b1f', color: 'var(--c1)', accent: S.accent }[S.discPrint];
+  const solid = S.discPrint === 'accent' ? S.accent : 'var(--c1)';
+  return {
+    label: [`radial-gradient(circle closest-side, transparent 0 36%, #1c1c20 36.6%), ${print}`, '36%'],
+    picture: [print, '0%'],
+    rim: [`radial-gradient(circle closest-side, #1c1c20 0 31%, rgba(255, 255, 255, .14) 31.5% 32%, transparent 32.5%), ${print}`, '32%'],
+    solid: [solid, '0%'],
+  }[S.discType];
+}
+
+// Entrance and exit. Both ends use the same list of transform functions, so they interpolate
+// one by one instead of through a matrix. A family (S.animation) and its variant (S.animVariant) pick the start pose.
+function motion(fx, pos = S.position, skew = S.skew, rot = S.rotate) {
+  const [v, h] = pos;
+  const away = v === 't' ? -1 : 1;                  // toward the nearest screen edge, vertically
+  const side = h === 'l' ? -1 : h === 'r' ? 1 : 0;   // and horizontally
+  const T = ({ x = '0px', y = '0px', sx = 1, sy = 1, rx = 0, ry = 0, rz = 0 } = {}) =>
+    `translate(${x}, ${y}) scale(${sx}, ${sy}) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rz}deg) skewX(${skew}deg) rotate(${rot}deg)`;
+  const k = S.animScale, E = '-300px', gap = S.margin + 24;
+  const A = S.animation, V = S.animVariant;
+  const open = `inset(${E} ${E} ${E} ${E} round 0px)`;
+  const edge = v === 't' ? 'top' : 'bottom';
+  // fully off the screen, toward the nearest edge
+  const off = side ? { x: `calc(${side * 100}% + ${side * gap}px)` } : { y: `calc(${away * 100}% + ${away * gap}px)` };
+  // cartoon squash and stretch: long and thin along the way
+  const thin = side ? { sx: 1.7, sy: 0.55 } : { sx: 0.55, sy: 1.7 };
+  let from = {}, o = 0, clip = open, blur = 0, origin = `${['left', 'center', 'right'][side + 1]} ${edge}`;
+  if (A === 'slide') { from = V === 'stretch' ? { ...off, ...thin } : off; o = V === 'fade' ? 0 : 1; }
+  else if (A === 'rise') {
+    from = { y: away * S.animDistance + 'px' };
+    if (V === 'stretch') from = { ...from, sx: 0.82, sy: 1.3 };
+    if (V === 'blur') blur = S.animBlur;
+  } else if (A === 'fade') {
+    if (V === 'scale') from = { sx: k, sy: k };
+    if (V === 'focus') { from = { sx: k, sy: k }; blur = S.animBlur; }
+    if (V === 'zoom') { from = { sx: 1.6, sy: 1.6 }; blur = Math.max(2, S.animBlur / 2); }
+  } else if (A === 'reveal') {
+    o = 1;
+    const wipe = side > 0 ? `inset(${E} ${E} ${E} 100% round 0px)` : side < 0 ? `inset(${E} 100% ${E} ${E} round 0px)`
+      : away > 0 ? `inset(100% ${E} ${E} ${E} round 0px)` : `inset(${E} ${E} 100% ${E} round 0px)`;
+    clip = { wipe, center: `inset(${E} 50% ${E} 50% round 0px)`, island: `inset(${E} 50% ${E} 50% round 999px)`,
+      eyelid: `inset(50% ${E} 50% ${E} round 0px)` }[V] || wipe;
+  } else if (A === 'flip') { from = V === 'y' ? { ry: 90 } : { rx: away * 90 }; origin = 'center'; }
+  else if (A === 'swing') {
+    if (V === 'corner') { from = { rz: side > 0 ? 38 : -38, y: away * 30 + 'px' }; origin = `${side < 0 ? 'left' : 'right'} ${edge}`; }
+    else { from = { ry: side > 0 ? -92 : 92 }; origin = `${side > 0 ? 'right' : 'left'} center`; } // a door on the hinge by the screen edge
+  } else if (A === 'drop') {
+    if (V === 'sticker') from = { sx: 1.35, sy: 1.35, rz: -7 };
+    else if (V === 'toss') from = { x: `${-side * 36 || -36}px`, y: away * 90 + 'px', sx: 0.9, sy: 0.9, rz: 9 };
+    else { from = { y: '-1100px', rz: 4 }; o = 1; }
+  }
+  return {
+    '--from': T(from), '--pose': T(), '--origin': origin,
+    '--clip': open, '--clip-from': clip, '--o-from': o,
+    '--fx': `blur(0px) ${fx}`, '--fx-from': `blur(${blur}px) ${fx}`,
+    '--ease-enter': toastEasing(S.enterCurve, S.enterBezier), '--ease-exit': toastEasing(S.exitCurve, S.exitBezier),
+    '--enter': S.enterMs + 'ms', '--exit': S.exitMs + 'ms',
+  };
+}
+
+// The idle motion: keyframes from the settings, put on the wrapper. Glint is drawn by CSS (it needs the plate and the picture).
+// What one idle motion needs: keyframes under the given name, the animation line, the pivot and, for the glint, its timing.
+function idleSpec(name, id) {
+  const A = S.idleAmp, T = S.idleSpeed, px = (n) => (n * A).toFixed(2) + 'px', dg = (n) => (n * A).toFixed(2) + 'deg';
+  let kf = '', anim = 'none', origin = '50% 50%', glint = null;
+  if (name === 'float') {
+    const d = 4.4 / T;
+    if (S.idleDir === 'o') {
+      const r = 6 * A, n = 16;
+      kf = `@keyframes ${id} {` + Array.from({ length: n + 1 }, (_, i) => `${(i / n * 100).toFixed(2)}% { translate: ${(r * Math.sin(2 * Math.PI * i / n)).toFixed(2)}px ${(-r * Math.cos(2 * Math.PI * i / n)).toFixed(2)}px; }`).join('') + '}';
+      anim = `${id} ${(d * 1.5).toFixed(2)}s linear infinite`;
+    } else {
+      const to = (v) => (S.idleDir === 'h' ? `${v} 0` : `0 ${v}`);
+      kf = `@keyframes ${id} { from { translate: ${to(px(5))}; rotate: ${dg(-0.5)}; } to { translate: ${to(px(-7))}; rotate: ${dg(0.5)}; } }`;
+      anim = `${id} ${d.toFixed(2)}s ease-in-out infinite alternate`;
+    }
+  } else if (name === 'sway') {
+    kf = `@keyframes ${id} { from { rotate: ${dg(-2.5)}; } to { rotate: ${dg(2.5)}; } }`;
+    anim = `${id} ${(3.8 / T).toFixed(2)}s ease-in-out infinite alternate`;
+    origin = { top: '50% 0%', bottom: '50% 100%' }[S.idlePivot] || origin;
+  } else if (name === 'breathe') {
+    kf = `@keyframes ${id} { from { scale: 1; } to { scale: ${(1 + 0.035 * A).toFixed(4)}; } }`;
+    anim = `${id} ${(3.2 / T).toFixed(2)}s ease-in-out infinite alternate`;
+  } else if (name === 'drift') {
+    kf = `@keyframes ${id} { 0%, 100% { translate: 0 0; } 25% { translate: ${px(5)} ${px(-3)}; } 50% { translate: ${px(-3)} ${px(-6)}; } 75% { translate: ${px(-6)} ${px(3)}; } }`;
+    anim = `${id} ${(9 / T).toFixed(2)}s ease-in-out infinite`;
+  } else if (name === 'paper') {
+    // stop-motion: a few poses, held; fps is how many poses a second
+    const P = [[0, 0, -0.9], [1.6, -1.6, 0.8], [-1.2, 1.2, -0.4], [1, 1.8, 1.1], [-1.8, -0.8, -1], [0.8, -1.4, 0.3]];
+    kf = `@keyframes ${id} {` + P.map(([x, y, r], i) => `${(i / P.length * 100).toFixed(2)}% { translate: ${px(x)} ${px(y)}; rotate: ${dg(r)}; }`).join('') + `100% { translate: ${px(P[0][0])} ${px(P[0][1])}; rotate: ${dg(P[0][2])}; } }`;
+    anim = `${id} ${(P.length / S.idleFps / T).toFixed(3)}s steps(1, end) infinite`;
+  } else if (name === 'flip') {
+    // a coin flip with a trick: it leans in, lifts, turns edge-on and comes out the other side without a mirrored word
+    // (the jump hides at the edge), overshoots, settles. Speed never drops to zero at the edge, so it does not hang.
+    const turn = 1.0, D = (turn + S.idleEvery) / T, f = turn / (turn + S.idleEvery) * 100, X = S.idleAxis === 'x';
+    const at = (k) => (100 - f + f * k).toFixed(3) + '%';
+    const r = (deg, y, sc, tilt) => `transform: perspective(900px) translateY(${y}px) rotate${X ? 'X' : 'Y'}(${deg}deg) rotateZ(${tilt}deg) scale(${sc});`;
+    const inE = 'cubic-bezier(.5, 0, .9, .6)', outE = 'cubic-bezier(.1, .5, .35, 1)';
+    kf = `@keyframes ${id} { 0%, ${at(0)} { ${r(0, 0, 1, 0)} animation-timing-function: ${inE}; } ${at(0.46)} { ${r(90, -12, 1.12, X ? 0 : -3)} }` +
+      ` ${at(0.4601)} { ${r(-90, -12, 1.12, X ? 0 : -3)} animation-timing-function: ${outE}; } ${at(0.8)} { ${r(7, -3, 1.04, 1)} animation-timing-function: ease-in-out; } 100% { ${r(0, 0, 1, 0)} } }`;
+    anim = `${id} ${D.toFixed(2)}s linear infinite`;
+  } else if (name === 'glint') {
+    const sweep = 1.4, D = (sweep + S.idleEvery) / T, f = sweep / (sweep + S.idleEvery) * 100;
+    kf = `@keyframes i-glint { 0% { background-position: -130% 0; } ${f.toFixed(2)}%, 100% { background-position: 130% 0; } }`;
+    glint = { dur: D.toFixed(2) + 's', a: (0.22 * A).toFixed(3) };
+  }
+  return { kf, anim, origin, glint };
+}
+function idleStyle() {
+  const sp = idleSpec(S.idle, 'i-idle');
+  if (sp.glint) { el.style.setProperty('--gl-dur', sp.glint.dur); el.style.setProperty('--gl-a', sp.glint.a); }
+  $('#idle-kf').textContent = sp.kf;
+  const box = $('.idlebox');
+  box.style.animation = sp.anim;
+  box.style.transformOrigin = sp.origin;
+}
+// the QR card moves like the toast, or on its own
+function cardIdle() {
+  const name = S.cardIdle === 'toast' ? S.idle : S.cardIdle;
+  const sp = idleSpec(name, 'i-cidle'), cin = card.querySelector('.cin');
+  $('#cidle-kf').textContent = sp.kf.replace('@keyframes i-glint', '@keyframes i-glint-c'); // the card's own tilt is a property of .card; this is .cin
+  cin.style.animation = sp.anim; cin.style.transformOrigin = sp.origin;
+  card.classList.toggle('idle-glint', !!sp.glint);
+  if (sp.glint) { card.style.setProperty('--gl-dur', sp.glint.dur); card.style.setProperty('--gl-a', sp.glint.a); }
+}
+
+// the pattern's colour: its own, the accent, or the cover's main colour
+function patternInk() {
+  if (S.patternSource === 'accent') return S.accent;
+  if (S.patternSource === 'cover') return '#' + PAL[0].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  return S.patternColor;
+}
+// Everything that depends on the cover palette as well as on the settings.
+let FX = '';
+function paint() {
+  const fx = [];
+  if (S.shadow) {
+    const c = S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor);
+    if (S.shadowBlur > 0) fx.push(`drop-shadow(0 1px 2px ${rgba(c, S.shadowOpacity * 0.5)})`); // contact shadow
+    fx.push(`drop-shadow(${S.shadowX}px ${S.shadowY}px ${S.shadowBlur}px ${rgba(c, S.shadowOpacity)})`);
+  }
+  const glowRGB = { accent: rgbOf(S.accent), custom: rgbOf(S.glowColor) }[S.glowSource] || PAL[0];
+  // with no card there is nothing to glow behind, so the text and cover glow themselves
+  if (S.glow && S.bg === 'none') fx.push(`drop-shadow(0 0 ${S.glowSize}px ${rgba(glowRGB, S.glowStrength)})`);
+  if (S.patternSource === 'cover') $('.pattern').style.setProperty('--pat-bg', toastPattern(S.pattern, patternInk(), S.patternSize).bg);
+  el.style.setProperty('--sd-c', rgba(S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor), 1));
+  FX = fx.join(' ');
+  const vars = motion(FX);
+  PAL.forEach((c, i) => { vars[`--c${i + 1}`] = rgba(c, 1); });
+  vars['--pc'] = rgba(S.bg === 'none' ? PAL[0] : legible(PAL, plateRGB()), 1);
+  const ink = toastInk();
+  vars['--text'] = ink.text; vars['--sub'] = ink.sub; vars['--t-blend'] = ink.tBlend || 'normal'; vars['--a-blend'] = ink.aBlend || 'normal';
+  if (ink.shadow) { if (S.tShadow === 'none') vars['--t-shadow'] = ink.shadow; if (S.aShadow === 'none') vars['--a-shadow'] = ink.shadow; }
+  for (const k in vars) el.style.setProperty(k, vars[k]);
+}
+
+// A cover colour for the progress that stays visible on the card: the cover's main colour if it reads
+// at 3:1, else the first palette colour that does, else the best one pushed toward white or black (on a card filled from the cover, the cover's
+// own main colour would vanish into it).
+const lum = (c) => { const f = (v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function legible(cands, under, min = 3) {
+  let c = cands.find((x) => contrast(x, under) >= min) || cands.reduce((a, b) => contrast(b, under) > contrast(a, under) ? b : a);
+  const to = lum(under) < .18 ? [255, 255, 255] : [0, 0, 0];
+  for (let k = 0; k < 12 && contrast(c, under) < min; k++) c = c.map((v, i) => v + (to[i] - v) * .2);
+  return c;
+}
+// the card's main colour, roughly: the fill under its tint
+function plateRGB() {
+  const a = rgbOf(S.bgColor), b = rgbOf(S.bgColor2);
+  if (DYNAMIC.includes(S.bg)) return PAL[0].map((v, i) => v + (a[i] - v) * S.bgOpacity);
+  return S.bg === 'solid' ? a : a.map((v, i) => (v + b[i]) / 2);
+}
+
+// ---- progress: the look of the bar, the wave and the path around the card or the cover
+function progressLook() {
+  const t = S.progressSize, style = S.progressStyle;
+  const ph = { wave: t * 2.5, bars: Math.max(10, t * 4) }[style] || t; // M3: 10dp for a 4dp stroke
+  const sw = t * 1.6 + 2, sp = sw + Math.max(2, t * 0.6);
+  const solid = { accent: S.accent, cover: 'var(--pc)', palette: 'var(--c2)', custom: S.progressColor }[S.progressFill];
+  const vars = {
+    '--pt': t + 'px', '--ph': ph + 'px', '--phe': { wave: t * 4, bars: Math.max(14, t * 5) }[style] ? { wave: t * 4, bars: Math.max(14, t * 5) }[style] + 'px' : ph + 'px', '--hd': Math.max(8, t * 2.5) + 'px',
+    '--pr': S.progressCaps === 'round' && style !== 'segments' ? t / 2 + 'px' : '0px',
+    '--pmask': { segments: `repeating-linear-gradient(90deg, #000 0 ${sw}px, transparent 0 ${sp}px)`,
+      dots: `radial-gradient(circle closest-side, #000 96%, transparent) 0 50% / ${t * 2}px 100% repeat-x` }[style] || 'none',
+    '--pf': S.progressFill === 'palette' ? 'linear-gradient(90deg, var(--c1), var(--c2), var(--c3))' : solid,
+    '--pfs': solid,
+    '--pstroke': S.progressFill === 'palette' ? 'url(#sg)' : solid,
+    '--pglow': S.progressGlow > 0 ? `drop-shadow(0 0 ${S.progressGlow}px ${solid})` : 'none',
+    '--track': hexToRgba(S.textColor, S.progressTrack),
+  };
+  for (const k in vars) el.style.setProperty(k, vars[k]);
+  const bar = ['inline', 'edge', 'top'].includes(S.progress);
+  const cls = ` s-${style} h-${S.progressHead} pmo-${S.progressMotion}`;
+  $('.foot .pbar').className = 'pbar' + cls + (S.progress === 'inline' ? '' : ' hidden');
+  $('.pbar.edge').className = 'pbar edge' + cls + (S.progress === 'top' ? ' top' : '') + (bar && S.progress !== 'inline' ? '' : ' hidden');
+  for (const tr of document.querySelectorAll('.ptrace')) tr.classList.toggle('pmo-breathe', S.progressMotion === 'breathe');
+  for (const w of document.querySelectorAll('.pwave')) {
+    const cap = S.progressCaps === 'round' ? 'round' : 'butt';
+    for (const path of w.querySelectorAll('path')) { path.setAttribute('stroke-width', t); path.setAttribute('stroke-linecap', cap); }
+    w.querySelector('.ws').setAttribute('r', t / 2);
+    w.querySelector('.wf').style.stroke = S.progressFill === 'palette' ? `url(#${w.querySelector('linearGradient').id})` : '';
+  }
+  $('.wash').classList.toggle('hidden', S.progress !== 'wash');
+  applyBars();
+  for (const n of document.querySelectorAll('.pbar, .wash, .ptrace')) n.px = NaN; // new look: draw on the next frame
+  const split = S.timePlace === 'split' && ['both', 'left'].includes(S.time);
+  $('.foot').classList.toggle('split', split);
+  $('.t0').classList.toggle('hidden', !split);
+  $('.t1').classList.toggle('hidden', S.time === 'none');
+  $('.foot').classList.toggle('hidden', S.progress !== 'inline' && S.time === 'none');
+}
+
+// decorative peaks for the "bars" style: made from the track's name, not from its sound
+// the peaks go on each bar by itself: centred in the bar under the text, standing on the edge on the card's own edge or top
+let barsKey = '';
+function applyBars() {
+  for (const [bar, anchor] of [[$('.foot .pbar'), 'c'], [$('.pbar.edge'), S.progress === 'top' ? 't' : 'b']]) {
+    if (S.progressStyle === 'bars') bar.style.setProperty('--pmask', `${barsFor(barsKey, anchor)} 0 0 / 100% 100% no-repeat`);
+    else bar.style.removeProperty('--pmask');
+  }
+}
+function barsFor(key, anchor = 'c') {
+  let h = 2166136261;
+  for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const n = 48;
+  let v = 0.5, rects = '';
+  for (let i = 0; i < n; i++) {
+    v = v * 0.45 + rnd() * 0.55;
+    const k = 0.25 + 0.75 * v * (0.55 + 0.45 * Math.sin(Math.PI * (i + 0.5) / n));
+    const h = anchor === 'c' ? k * 100 : k * 100 * 0.9, y = anchor === 'c' ? 50 - k * 50 : anchor === 't' ? 0 : 100 - h;
+    rects += `<rect x="${i * 3}" y="${y.toFixed(1)}" width="2" height="${h.toFixed(1)}"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n * 3 - 1} 100" preserveAspectRatio="none">${rects}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function applySettings(next) {
+  S = TOAST_MIGRATE({ ...TOAST_DEFAULTS, ...next });
+  for (const f of [S.tFont, S.aFont, S.hSame ? '' : S.hFont]) if (f) loadToastFont(f);
+
+  const mw = S.mediaStroke;
+  const [discBg, lab] = disc();
+  const pat = toastPattern(S.pattern, patternInk(), S.patternSize);
+  const g = S.mediaGray, mfilter = `brightness(${S.mediaBright}) saturate(${S.mediaSat}) grayscale(${g})`;
+  const mout = [];
+  if (mw > 0) mout.push(...[[mw, 0], [-mw, 0], [0, mw], [0, -mw]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${S.mediaStrokeColor})`));
+  if (S.mediaShadow > 0) mout.push(`drop-shadow(0 ${S.mediaShadow / 3}px ${S.mediaShadow}px rgb(0 0 0 / .55))`);
+  if (S.mediaGlow > 0) mout.push(`drop-shadow(0 0 ${S.mediaGlow}px ${S.accent})`);
+  const hBox = S.headerSource === 'custom';
+  const vars = {
+    '--pady': (S.padY || S.padding) + 'px', '--padx': (S.padX || S.padding) + 'px', '--gap': S.gap > 0 ? S.gap + 'px' : `${S.padding + 2}px`,
+    '--pat-angle': S.patternAngle + 'deg', '--pat-x': S.patternX + 'px', '--pat-y': S.patternY + 'px', '--pat-blend': S.patternBlend,
+    '--pat-inset': S.patternAngle % 360 || S.patternX || S.patternY ? '-60%' : '0',
+    '--m-zoom': S.mediaZoom, '--m-x': S.mediaX + '%', '--m-y': S.mediaY + '%', '--m-filter': mfilter,
+    '--ab-w': S.accentBarW + 'px', '--op': S.toastOpacity, '--talign': S.textAlign, '--lalign': { start: 'flex-start', center: 'center', end: 'flex-end' }[S.textAlign],
+    '--lh': S.lineHeight, '--lines': S.maxLines, '--hgap': S.headerGap + 'px', '--header-size': S.headerSize + 'px',
+    '--h-ink': { accent: S.accent, text: S.textColor, sub: S.subColor, custom: S.headerColor }[S.headerSource],
+    '--sep-c': { accent: S.accent, sub: S.subColor, text: S.textColor }[S.sepSource],
+    '--sd-spread': S.shadowSpread + 'px', '--sd-blur': S.shadowBlur + 'px', '--sd-x': S.shadowX + 'px', '--sd-y': S.shadowY + 'px', '--sd-o': S.shadowOpacity,
+    '--u-o': S.underOpacity, '--u-blur': S.underBlur + 'px', '--pgap': S.progressGap + 'px', '--pop': S.progressOpacity,
+    '--margin': S.margin + 'px', '--width': S.width + 'px', '--padding': S.padding + 'px',
+    '--media': S.mediaSize + 'px', '--bg': background(), '--blur': S.coverBlur + 'px', '--bg-angle': S.bgAngle + 'deg', '--bg-speed': S.bgSpeed,
+    '--text': S.textColor, '--sub': S.subColor, '--accent': S.accent, '--label-ink': S.bgColor,
+    '--title-size': S.titleSize + 'px', '--artist-size': S.artistSize + 'px',
+    '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-bg': discBg, '--lab': lab,
+    '--media-outline': mout.length ? mout.join(' ') : 'none',
+    '--under': S.underColor, '--under-move': `translate(${S.underX}px, ${S.underY}px) rotate(${S.underRotate}deg) scale(${S.underScale})`,
+    '--pat-opacity': S.patternOpacity, '--pat-speed': S.patternSpeed, '--tw': pat.w + 'px', '--th': pat.h + 'px',
+    '--glow-size': S.glowSize + 'px', '--glow-spread': S.glowSpread + 'px', '--glow-strength': S.glowStrength,
+    '--glow-bg': { accent: S.accent, custom: S.glowColor, cover: 'var(--c1)', palette: 'transparent' }[S.glowSource],
+    ...textVars('t'), ...textVars('a'), ...textVars('h'),
+  };
+  if (S.hSame) { vars['--h-font'] = vars['--t-font']; }
+  for (const k in vars) el.style.setProperty(k, vars[k]);
+  paint();
+
+  $('.pattern').style.setProperty('--pat-bg', pat.bg);
+  $('.plate').className = `plate mp-${S.mediaPos} ma-${S.mediaAlign} ab-${S.accentBar}`;
+  $('.pattern').className = `pattern pm-${S.patternMotion}` + (S.pattern === 'halftone' ? ' fade' : '');
+  $('.under').classList.toggle('hidden', !S.underOn);
+  $('.glow').className = 'glow' + (S.glowSource === 'palette' ? ' palette' : '') + (S.glowMotion === 'breathe' ? ' breathe' : '') +
+    (S.glow && S.bg !== 'none' ? '' : ' hidden');
+  $('.dyn').className = 'dyn' + (DYNAMIC.includes(S.bg) ? ' d-' + S.bg : ' hidden');
+  $('.tint').classList.toggle('hidden', S.bg === 'none');
+
+  // rebuild the icon and indicator only when they change, so running animations do not restart
+  const key = [S.icon, S.iconData, S.live, S.liveData].join('|');
+  if (key !== mediaKey) {
+    mediaKey = key;
+    const img = (src) => Object.assign(document.createElement('img'), { src, alt: '' });
+    const icon = $('.icon'), live = $('.live');
+    icon.replaceChildren();
+    if (S.icon === 'custom') { if (S.iconData) icon.append(img(S.iconData)); }
+    else icon.innerHTML = ICONS[S.icon] || '';
+    live.replaceChildren();
+    if (S.live === 'custom') { if (S.liveData) live.append(img(S.liveData)); }
+    else live.innerHTML = LIVE[S.live] || '';
+  }
+  $('.live').className = `live ${S.live} mo-${S.liveMotion}`;
+  $('.media').className = `media m-${S.media} cs-${S.coverStyle}`;
+  const keep = ['show', 'paused', 'nodur', 'mini', 'dim', 'morph'].filter((c) => el.classList.contains(c));
+  idleStyle();
+  el.className = ['toast', `pos-${S.position}`, ...keep, S.fit === 'hug' && S.text !== 'ticker' ? 'hug' : '', S.stagger ? 'stagger' : '', S.calm ? 'calm' : '', S.text !== 'ticker' && S.textFit !== 'marquee' ? 'tf-' + S.textFit : '', S.headerPos === 'below' ? 'hp-below' : '', S.idle !== 'none' ? 'idle-' + S.idle : ''].join(' ').trim();
+
+  const label = S.header === 'custom' ? S.headerText : HEADERS[S.header];
+  $('.label').textContent = label;
+  $('.label').classList.toggle('hidden', !label);
+  $('.label').classList.toggle('boxed', S.headerBox);
+  $('.label').style.setProperty('--h-box', S.hBoxColor);
+  $('.plate').style.boxShadow = S.shadowInner > 0 ? `inset 0 ${S.shadowInner / 3}px ${S.shadowInner}px rgb(0 0 0 / ${S.shadowInnerOpacity})` : 'none';
+  $('.label').classList.toggle('dot', S.headerDot);
+  progressLook();
+  if (cur) render(cur);
+  drawPixels();
+  layoutShape();
+  el.style.setProperty('--dim-o', S.dimOpacity);
+  renderCard();
+  settingsChanged();
+}
+
+// ---- corners. A radius is a share of the largest possible one: 100 = half the short side, a
+// full pill or circle. "Soft link" makes the cover's corners concentric with the card's.
+const CUT_K = 2 - Math.SQRT2; // a cut corner's leg changes by this much per pixel of offset
+function cornerPath(w, h, [a, b, c, d]) {
+  return `polygon(${a}px 0, ${w - b}px 0, ${w}px ${b}px, ${w}px ${h - c}px, ${w - c}px ${h}px, ${d}px ${h}px, 0 ${h - d}px, 0 ${a}px)`;
+}
+function setCorners(node, w, h, r) {
+  if (S.corner === 'cut') { node.style.borderRadius = '0'; node.style.clipPath = cornerPath(w, h, r); }
+  else { node.style.clipPath = 'none'; node.style.borderRadius = r.map((x) => x + 'px').join(' '); }
+}
+// the outline of the card moved by d (positive: inward), as an SVG path
+// It starts at the top middle and runs clockwise, so a progress path begins at 12 o'clock.
+function outlinePath(w, h, r, d, cut = S.corner === 'cut') {
+  const x0 = d, y0 = d, x1 = w - d, y1 = h - d, mid = w / 2;
+  if (cut) {
+    const [a, b, c, e] = r.map((x) => Math.max(0, x - d * CUT_K));
+    return `M${mid} ${y0}H${x1 - b}L${x1} ${y0 + b}V${y1 - c}L${x1 - c} ${y1}H${x0 + e}L${x0} ${y1 - e}V${y0 + a}L${x0 + a} ${y0}Z`;
+  }
+  const lim = Math.max(0, Math.min(x1 - x0, y1 - y0) / 2);
+  const [a, b, c, e] = r.map((x) => Math.min(lim, Math.max(0, x - d)));
+  return `M${mid} ${y0}H${x1 - b}A${b} ${b} 0 0 1 ${x1} ${y0 + b}V${y1 - c}A${c} ${c} 0 0 1 ${x1 - c} ${y1}` +
+    `H${x0 + e}A${e} ${e} 0 0 1 ${x0} ${y1 - e}V${y0 + a}A${a} ${a} 0 0 1 ${x0 + a} ${y0}Z`;
+}
+function layoutTrace(svg, w, h, r, d, cut, on) {
+  svg.classList.toggle('hidden', !on);
+  if (!on) return;
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  const path = outlinePath(w, h, r, d, cut);
+  for (const p of svg.querySelectorAll('path')) {
+    p.setAttribute('d', path);
+    p.setAttribute('stroke-width', S.progressSize);
+    p.setAttribute('stroke-linecap', S.progressCaps === 'round' ? 'round' : 'butt');
+    p.setAttribute('stroke-linejoin', cut ? 'miter' : 'round');
+  }
+  svg.querySelector('circle').setAttribute('r', S.progressHead === 'none' ? 0 : Math.max(4, S.progressSize * 1.25));
+  svg.len = svg.querySelector('.tf path').getTotalLength();
+  svg.px = NaN; // redraw at the new length
+}
+function layoutShape() {
+  const plate = $('.plate');
+  const w = plate.offsetWidth, h = plate.offsetHeight;
+  if (!h) return;
+  const max = Math.min(w, h) / 2;
+  const r = [S.rTL, S.rTR, S.rBR, S.rBL].map((p) => p / 100 * max);
+  setCorners(plate, w, h, r);
+  setCorners($('.under'), w, h, r);
+  const sd = $('.sdw'), ss = S.shadowSpread;
+  sd.classList.toggle('hidden', !(S.shadow && ss > 0));
+  setCorners(sd.firstElementChild, w + 2 * ss, h + 2 * ss, r.map((x) => x + ss * (S.corner === 'cut' ? CUT_K : 1)));
+  const s = S.glowSpread;
+  setCorners($('.glow i'), w + 2 * s, h + 2 * s, r.map((x) => x + s * (S.corner === 'cut' ? CUT_K : 1)));
+
+  // outline: outside, centred on or inside the edge
+  const svg = $('.stroke'), path = svg.lastElementChild, bw = S.borderWidth;
+  svg.classList.toggle('hidden', !(bw > 0));
+  if (bw > 0) {
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    const d = { outside: -bw / 2, center: 0, inside: bw / 2 }[S.borderAlign];
+    path.setAttribute('d', outlinePath(w, h, r, d));
+    const dash = { solid: '', dashed: `${bw * 3} ${bw * 2}`, dotted: `0 ${bw * 2}` }[S.borderStyle];
+    path.setAttribute('stroke-dasharray', dash);
+    path.setAttribute('stroke-linecap', S.borderStyle === 'dotted' ? 'round' : 'butt');
+    path.setAttribute('stroke-linejoin', S.corner === 'cut' ? 'miter' : 'round');
+    path.setAttribute('stroke-width', bw);
+    path.style.stroke = { custom: S.borderColor, accent: S.accent, cover: 'var(--c1)', palette: 'url(#sg)' }[S.borderSource];
+    path.style.setProperty('--dash', S.borderStyle === 'solid' ? 0 : bw * (S.borderStyle === 'dashed' ? 5 : 2));
+    path.classList.toggle('march', S.borderMotion === 'march' && S.borderStyle !== 'solid');
+    const grad = $('#sg');
+    grad.querySelector('animateTransform')?.remove();
+    if (S.borderMotion === 'spin' && S.borderSource === 'palette') {
+      grad.insertAdjacentHTML('beforeend', '<animateTransform attributeName="gradientTransform" type="rotate" from="0 .5 .5" to="360 .5 .5" dur="4s" repeatCount="indefinite"/>');
+    }
+  }
+
+  const m = S.mediaSize;
+  let mr;
+  if (S.cornersSoft) {
+    // the inner corner sits one padding further in: for a cut, its leg is shorter by p(2 - √2)
+    const inset = S.corner === 'cut' ? S.padding * CUT_K : S.padding;
+    const top = Math.max(0, r[0] - inset), bottom = Math.max(0, r[3] - inset);
+    mr = [top, top, bottom, bottom];
+  } else mr = Array(4).fill(S.mediaRadius / 100 * m / 2);
+  setCorners($('.art'), m, m, mr.map((x) => Math.min(x, m / 2)));
+
+  layoutTrace($('.ptrace.card'), w, h, r, S.progressSize / 2, S.corner === 'cut', S.progress === 'outline');
+  const square = S.media === 'cover' && S.coverStyle !== 'disc'; // the cover itself; a record, icon or indicator is round
+  layoutTrace($('.pring'), m, m, square ? mr.map((x) => Math.min(x, m / 2)) : Array(4).fill(m / 2), -(3 + S.progressSize / 2),
+    square && S.corner === 'cut', S.progress === 'ring' && S.media !== 'none');
+}
+new ResizeObserver(layoutShape).observe($('.plate'));
+
+// pixel cover: the image squeezed into N×N and stretched back without smoothing
+function drawPixels() {
+  const img = $('.cover');
+  if (S.coverStyle !== 'pixel' || !img.complete || !img.naturalWidth) return;
+  const c = $('.pix'), n = S.pixelSize;
+  c.width = c.height = n;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, n, n);
+  ctx.drawImage(img, 0, 0, n, n);
+}
+
+// The cover's three main colours: average the pixels in coarse colour buckets, prefer the
+// big and saturated ones, and skip colours too close to one already taken.
+function extractPalette(img) {
+  try {
+    const n = 24, c = document.createElement('canvas');
+    c.width = c.height = n;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, n, n);
+    const d = ctx.getImageData(0, 0, n, n).data;
+    const buckets = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const key = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5;
+      const b = buckets.get(key) || [0, 0, 0, 0];
+      b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++;
+      buckets.set(key, b);
+    }
+    const ranked = [...buckets.values()].map(([r, g, b, k]) => {
+      const rgb = [r / k, g / k, b / k], hi = Math.max(...rgb), lo = Math.min(...rgb);
+      return { rgb, score: k * (0.35 + (hi ? (hi - lo) / hi : 0)) * (hi > 35 ? 1 : 0.4) };
+    }).sort((x, y) => y.score - x.score);
+    const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 70;
+    const out = [];
+    for (const { rgb } of ranked) { if (out.every((o) => far(o, rgb))) out.push(rgb); if (out.length === 3) break; }
+    if (!out.length) return null;
+    while (out.length < 3) out.push(out[out.length - 1].map((v) => v * 0.6));
+    return out;
+  } catch { return null; } // a cover from another origin cannot be read
+}
+$('.cover').addEventListener('load', () => {
+  $('.art').classList.remove('empty');
+  drawPixels();
+  PAL = extractPalette($('.cover')) || PAL;
+  paint(); renderCard();
+});
+$('.cover').addEventListener('error', () => { $('.art').classList.add('empty'); PAL = PAL0; paint(); renderCard(); });
+function setCover(src = '') {
+  const cover = $('.cover');
+  if ((cover.getAttribute('src') || '') === src) return;
+  if (src) cover.src = src;
+  else { cover.removeAttribute('src'); $('.art').classList.add('empty'); PAL = PAL0; paint(); renderCard(); }
+  el.style.setProperty('--cover-img', src ? `url("${src}")` : 'none');
+}
+
+// ---- text
+function piece(role, text) {
+  const e = document.createElement('span');
+  e.className = 'txt ' + role;
+  e.textContent = text;
+  e.dir = 'auto'; // Arabic or Hebrew keeps its own order
+  e.classList.toggle('boxed', S[role + 'Box'] === 'box');
+  return e;
+}
+
+function oneLine(t) {
+  if (!t.title || !t.artist) return [piece(t.title ? 't' : 'a', t.title || t.artist)];
+  const first = S.lineOrder === 'artist' ? ['a', t.artist] : ['t', t.title];
+  const second = S.lineOrder === 'artist' ? ['t', t.title] : ['a', t.artist];
+  const sep = document.createElement('span');
+  sep.className = 'sep';
+  sep.textContent = S.separator;
+  return [piece(...first), sep, piece(...second)];
+}
+
+function fill(box, parts) {
+  box.className = 'line';
+  box.classList.toggle('hidden', !parts.length);
+  box.firstElementChild.replaceChildren(...parts);
+}
+
+// Spotify titles carry release notes: "Song - Remastered 2011", "Song (2009 Remaster)", "Song (feat. X)".
+// Keep the song; a featured artist moves to the artist line unless it is already there.
+const REMASTER = /\s+[-–—]\s+(\d{4}\s+)?(digital(ly)?\s+)?remaster(ed)?(\s+(version|\d{4}))*\s*$|\s*[([](\d{4}\s+)?(digital(ly)?\s+)?remaster(ed)?[^)\]]*[)\]]/i;
+const FEAT = /\s*[([]\s*(feat\.?|ft\.?|featuring|with)\s+([^)\]]+)[)\]]/i;
+function tidy(t) {
+  if (!S.cleanTitle || !t.title) return t;
+  let title = t.title.replace(REMASTER, ''), artist = t.artist;
+  const f = title.match(FEAT);
+  if (f) {
+    title = title.replace(FEAT, '');
+    const split = (x) => x.split(/\s*(?:,|&| and | и )\s*/).filter(Boolean);
+    const have = split(artist).map((n) => n.toLowerCase());
+    const names = split(f[2]).filter((n) => !have.includes(n.toLowerCase()));
+    if (names.length) artist = [artist, ...names].filter(Boolean).join(', ');
+  }
+  return { ...t, title: title.trim() || t.title, artist };
+}
+
+function render(raw) {
+  const t = tidy(raw);
+  const [l1, l2] = [$('#l1'), $('#l2')];
+  const gap = () => Object.assign(document.createElement('span'), { textContent: '   ' });
+  const P = (role, text) => text ? [piece(role, text)] : []; // an empty line takes no room
+  const layouts = {
+    'title-artist': [P('t', t.title), P('a', t.artist)],
+    'artist-title': [P('a', t.artist), P('t', t.title)],
+    'title': [P('t', t.title || t.artist), []],
+    'artist': [P('a', t.artist || t.title), []],
+    'line': [oneLine(t), []],
+    'ticker': [[...oneLine(t), gap(), ...oneLine(t), gap()], []],
+  };
+  const [p1, p2] = layouts[S.text];
+  fill(l1, p1);
+  fill(l2, p2);
+  setCover(t.cover);
+  barsKey = t.key || t.title + t.artist;
+  applyBars();
+  requestAnimationFrame(() => {
+    if (S.text === 'ticker') {
+      l1.classList.add('ticker');
+      l1.style.setProperty('--ticker-time', l1.firstElementChild.scrollWidth / 2 / 40 + 's');
+    } else { fitMarquee(l1); fitMarquee(l2); }
+    layoutShape();
+  });
+}
+
+// a web font arriving late changes the text's width: measure the lines again
+document.fonts.addEventListener('loadingdone', () => { if (cur) render(cur); });
+
+// Long lines scroll back and forth instead of being cut.
+function fitMarquee(box) {
+  box.classList.remove('marquee');
+  if (el.classList.contains('tf-ellipsis') || el.classList.contains('tf-wrap')) return;
+  const over = box.firstElementChild.scrollWidth - box.clientWidth;
+  if (over > 2) {
+    box.style.setProperty('--shift', -over + 'px');
+    box.style.setProperty('--marquee-time', Math.max(3, over / 30) + 's');
+    box.classList.add('marquee');
+  }
+}
+
+// ---- the journal: what the card did and why, sent to server.ps1 so the settings page can show it
+const logBuf = [];
+function log(msg, lvl = 'info') {
+  logBuf.push({ t: Date.now(), src: 'тост', lvl, msg });
+  if (EMBED || DEMO) console.log('[тост]', msg);
+}
+addEventListener('error', (e) => log(`ошибка JS: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`, 'err'));
+addEventListener('unhandledrejection', (e) => log(`ошибка JS: ${e.reason}`, 'err'));
+if (!EMBED && !DEMO) setInterval(() => {
+  const state = { view, pinned, mode: S.showMode, scene, live, card: cardOn, obs: !!window.obsstudio,
+    script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '' };
+  fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), state }), signal: AbortSignal.timeout(2000) }).catch(() => {});
+}, 2000);
+
+// ---- when the card is on screen. One director for the modes, the triggers and the conditions.
+// view: 'hidden' | 'full' | 'mini' | 'dim'. The mode says where the card rests while music plays;
+// a trigger (a new track, a resume, a reminder, a hotkey) brings it up in full for showSec, then it
+// settles back to that rest.
+let view = 'hidden', pinned = false, scenario = false;
+let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
+let scene = '', live = null, scriptSeen = 0, lastAnnounce = 0, midDone = '';
+const REST = { change: 'hidden', mini: 'mini', dim: 'dim', always: 'full', hotkey: 'hidden' };
+const VIEW_RU = { hidden: 'скрыт', full: 'показан', mini: 'свёрнут', dim: 'притушен' };
+const preview = () => EMBED && !scenario; // the settings preview keeps the card up while you edit it
+
+function blocked() {
+  const names = (S.quietScenes || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (scene && names.some((n) => scene.toLowerCase().includes(n))) return `сцена «${scene}» в списке тихих`;
+  if (S.onlyLive && live === false) return 'нет эфира и записи';
+  return '';
+}
+function restView() {
+  if (!cur || (!cur.playing && S.hideOnPause)) return 'hidden';
+  if (pinned || preview()) return 'full';
+  if (blocked()) return 'hidden';
+  return REST[S.showMode] || 'hidden';
+}
+
+function miniWidth() { return (S.media === 'none' ? 40 : S.mediaSize) + 2 * S.padding; }
+// narrow to the picture or back: measure both widths, then let the width transition run between them
+function morph(toMini) {
+  const from = el.offsetWidth;
+  el.classList.remove('morph');
+  el.style.width = '';
+  el.classList.toggle('mini', toMini);
+  const to = toMini ? miniWidth() : el.offsetWidth;
+  el.style.width = from + 'px';
+  void el.offsetWidth;
+  el.classList.add('morph');
+  el.style.width = to + 'px';
+  clearTimeout(morphTimer);
+  morphTimer = setTimeout(() => {
+    el.classList.remove('morph');
+    if (!toMini) { el.style.width = ''; if (cur) render(cur); } // full again: measure the lines anew
+  }, S.enterMs + 80);
+}
+
+function reportState() { if (EMBED) parent.postMessage({ type: 'state', view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
+// the preview frames what is on the stage: tell it whenever the toast or the card changes size
+if (EMBED) { const ro = new ResizeObserver(() => reportState()); ro.observe($('#toast')); ro.observe($('#card')); }
+function present(next, why, replay = false) {
+  const prev = view;
+  if (next === prev && !replay) return;
+  view = next;
+  clearTimeout(morphTimer);
+  if (next === 'hidden') {
+    el.classList.remove('show', 'dim', 'morph');
+  } else if (prev === 'hidden' || (replay && prev === next)) {
+    // enter: straight into the target form, with the entrance restarted
+    el.classList.remove('show', 'dim', 'morph');
+    el.classList.toggle('mini', next === 'mini');
+    el.style.width = next === 'mini' ? miniWidth() + 'px' : '';
+    void el.offsetWidth;
+    el.classList.add('show');
+    el.classList.toggle('dim', next === 'dim');
+  } else {
+    el.classList.toggle('dim', next === 'dim');
+    if ((prev === 'mini') !== (next === 'mini')) morph(next === 'mini');
+  }
+  if (prev !== next) log(`${VIEW_RU[next]}: ${why}`);
+  reportState();
+}
+
+// bring the card up in full for showSec (0: until something else moves it), then settle
+function announce(why, force = false) {
+  if (!cur) return;
+  const b = blocked();
+  if (b && !force) { log(`не показываю (${why}): ${b}`); return; }
+  present('full', why, true);
+  lastAnnounce = Date.now();
+  clearTimeout(settleTimer);
+  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => present(restView(), `прошло ${S.showSec} с`), S.showSec * 1000);
+}
+
+function settingsChanged() {
+  if (preview()) return;
+  if (!settleTimer || view !== 'full') present(restView(), 'новые настройки');
+}
+
+let pauseLogged = false;
+// t: {key, title, artist, cover, durationMs, positionMs, playing}
+function onTrack(t) {
+  if (!t) { if (cur) log('Spotify: трека нет'); cur = null; present('hidden', 'трека нет'); return; }
+  // the same track again (repeat one): it jumps from the end back to the start
+  const changed = !cur || cur.key !== t.key || (t.positionMs < 3000 && cur.positionMs > t.positionMs + 10000);
+  const resumed = cur && !cur.playing && t.playing;
+  t.sampledAt = performance.now();
+  // each poll brings a position a few tens of ms off our own count: keep counting smoothly and take
+  // the server's only on a real jump (a seek, a stall)
+  if (cur && !changed && cur.playing && t.playing) {
+    const ours = cur.positionMs + (t.sampledAt - cur.sampledAt);
+    if (Math.abs(ours - t.positionMs) < 600) t.positionMs = ours + (t.positionMs - ours) * 0.1; // drift back gently
+  }
+  if (cur && cur.playing && !t.playing) pausedAt = Date.now();
+  cur = t;
+  el.classList.toggle('paused', !t.playing);
+  el.classList.toggle('nodur', !(t.durationMs > 0));
+  if (changed) {
+    render(t);
+    log(`трек: ${t.title}${t.artist ? ' — ' + t.artist : ''}${t.durationMs ? ' (' + fmt(t.durationMs) + ')' : ''}`);
+    midDone = t.durationMs && t.positionMs / t.durationMs > 0.45 ? t.key : '';
+    if (S.cardSource !== 'custom') renderCard();
+  } else setCover(t.cover); // the cover can come a poll after the title
+
+  if (!t.playing) {
+    if (!pauseLogged) { log('пауза'); pauseLogged = true; }
+    // a skip passes through a short pause, so wait a moment before hiding
+    if (S.hideOnPause && view !== 'hidden' && !pauseTimer) pauseTimer = setTimeout(() => { pauseTimer = 0; present(restView(), 'пауза'); }, 2000);
+    return;
+  }
+  pauseLogged = false;
+  clearTimeout(pauseTimer); pauseTimer = 0;
+  if (changed) {
+    clearTimeout(playTimer);
+    const key = t.key, wait = (S.minPlaySec || 0) * 1000;
+    if (S.showMode === 'hotkey' && !preview()) present(restView(), 'новый трек, режим «по хоткею»');
+    else if (wait > 0 && !preview()) playTimer = setTimeout(() => { if (cur && cur.key === key && cur.playing) announce('новый трек'); }, wait);
+    else announce('новый трек');
+  } else if (resumed) {
+    const away = (Date.now() - pausedAt) / 1000;
+    if (away >= (S.resumeSec || 0) && S.showMode !== 'hotkey') announce(`продолжение после паузы ${Math.round(away)} с`);
+    else present(restView(), 'продолжение');
+  }
+}
+
+// reminders, the middle of the track, the card on a schedule
+setInterval(() => {
+  if (cur && cur.playing && !preview() && view !== 'full') {
+    if (S.remindMin > 0 && Date.now() - lastAnnounce > S.remindMin * 60000) announce('напоминание');
+    else if (S.remindMid && cur.durationMs >= 120000 && midDone !== cur.key &&
+      cur.positionMs + (performance.now() - cur.sampledAt) > cur.durationMs / 2) { midDone = cur.key; announce('середина трека'); }
+  }
+  if (S.cardEvery > 0 && !EMBED && !cardOn && Date.now() - cardLast > S.cardEvery * 60000 && !blocked()) cardShow('по расписанию');
+}, 1000);
+
+// ---- OBS: scenes, going live, the hotkeys script
+function setScene(name, from) {
+  if (!name || name === scene) return;
+  const was = blocked();
+  scene = name;
+  log(`сцена: ${name} (${from})`);
+  const now = blocked();
+  if (now && view !== 'hidden' && !pinned) present('hidden', now);
+  else if (was && !now && cur && cur.playing) announce('тихая сцена позади');
+}
+function setLive(on, from) {
+  if (on === live) return;
+  const first = live === null;
+  live = on;
+  log(on ? `идёт эфир или запись (${from})` : `эфир и запись остановлены (${from})`);
+  if (on && !first && S.onLive && cur && cur.playing) announce('начало эфира');
+  else if (!on && blocked() && view !== 'hidden' && !pinned) present('hidden', blocked());
+}
+let streaming = false, recording = false;
+const liveFrom = (from) => setLive(streaming || recording, from);
+addEventListener('obsSceneChanged', (e) => setScene(e.detail && e.detail.name, 'OBS'));
+addEventListener('obsStreamingStarted', () => { streaming = true; liveFrom('OBS'); });
+addEventListener('obsStreamingStopped', () => { streaming = false; liveFrom('OBS'); });
+addEventListener('obsRecordingStarted', () => { recording = true; liveFrom('OBS'); });
+addEventListener('obsRecordingStopped', () => { recording = false; liveFrom('OBS'); });
+addEventListener('obsSourceActiveChanged', (e) => {
+  const on = !!(e.detail && e.detail.active);
+  log(on ? 'источник с тостом вышел в эфир' : 'источник с тостом ушёл из эфира');
+  if (on && S.onScene && cur && cur.playing) announce('сцена с тостом в эфире');
+});
+// the hotkeys script reports every 2 s: the scene on air and whether OBS streams or records
+addEventListener('tunaToast:script', (e) => {
+  const d = e.detail || {};
+  if (Date.now() - scriptSeen > 6000) log('скрипт хоткеев OBS на связи');
+  scriptSeen = Date.now();
+  setScene(d.scene, 'скрипт');
+  streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
+});
+addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'хоткей'));
+if (window.obsstudio) {
+  log(`в OBS: obs-browser ${window.obsstudio.pluginVersion || '?'}`);
+  try { window.obsstudio.getStatus((st) => { streaming = !!st.streaming; recording = !!st.recording; liveFrom('статус OBS'); }); } catch { /* no permission */ }
+}
+
+function command(cmd, from) {
+  if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
+  switch (cmd) {
+    case 'toast.show': announce(from, true); break;
+    case 'toast.hide': clearTimeout(settleTimer); settleTimer = 0; present('hidden', from); break;
+    case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
+    case 'toast.pin':
+      pinned = !pinned;
+      clearTimeout(settleTimer); settleTimer = 0;
+      if (pinned) announce('закреплён', true); else present(restView(), 'откреплён');
+      break;
+    case 'card.show': cardShow(from); break;
+    case 'card.peek': if (!cardOn) cardShow(from); break; // the editor: show it, without replaying it on every key
+    case 'card.hide': cardHide(from); break;
+    case 'card.toggle': cardOn ? cardHide(from) : cardShow(from); break;
+    // Spotify itself: through server.ps1, by Spicetify or by Windows
+    case 'sp.toggle': case 'sp.next': case 'sp.prev': case 'sp.like':
+      if (DEMO) break;
+      fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: cmd.slice(3) }), signal: AbortSignal.timeout(5000) })
+        .then((r) => { if (!r.ok) log(`Spotify не выполнил «${cmd}»: см. строки сервера`, 'warn'); }).catch(() => log('сервер не ответил на команду Spotify', 'warn'));
+      break;
+    default: log(`неизвестная команда «${cmd}»`, 'warn');
+  }
+}
+
+// ---- readable text: with «Авто», a colour that would sink into the fill is swapped for black or white
+const rgbMix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+// the colours the text can sit on: the fills of the plate (all of them, a split has two); null: nothing under the text but the stream
+function plateColors() {
+  if (S.bg === 'none') return null;
+  const a = rgbOf(S.bgColor);
+  if (DYNAMIC.includes(S.bg)) return PAL.map((c) => rgbMix(c, a, S.bgOpacity));
+  if (S.bg === 'solid') return [a];
+  return [a, rgbOf(S.bgColor2), ...(S.bgThree ? [rgbOf(S.bgColor3)] : [])];
+}
+const SOFT_SHADOW = '0 1px 3px rgba(0, 0, 0, .75), 0 0 12px rgba(0, 0, 0, .35)';
+const rgbCss = (c) => `rgb(${c.map((v) => Math.round(v)).join(', ')})`;
+function inkOn(color, unders, min) {
+  const c = rgbOf(color);
+  const worst = (x) => Math.min(...unders.map((u) => contrast(x, u)));
+  if (worst(c) >= min) return color;
+  const w = [255, 255, 255], b = [14, 14, 16];
+  return rgbCss(worst(w) >= worst(b) ? w : b);
+}
+// text, subtext and, over no fill at all, a shadow to keep the letters apart from the picture
+// an outline is what the letters sit on, so it is what they are measured against
+const strokeUnder = (r, fallback) => S[r + 'Stroke'] > 0 ? [rgbOf(S[r + 'StrokeColor'])] : fallback;
+// per block «inversion»: white text that flips against whatever is under it
+function withInvert(r) {
+  if (S.tInvert) { r.text = '#ffffff'; r.tBlend = 'difference'; }
+  if (S.aInvert) { r.sub = '#ffffff'; r.aBlend = 'difference'; }
+  return r;
+}
+function cardInk(unders) {
+  if (S.textContrast === 'off') return withInvert({ text: S.textColor, sub: S.subColor });
+  const t = strokeUnder('t', S.tBox === 'box' ? [rgbOf(S.tBoxColor)] : unders), a = strokeUnder('a', S.aBox === 'box' ? [rgbOf(S.aBoxColor)] : unders);
+  const r = { text: t ? inkOn(S.textColor, t, 4.5) : S.textColor, sub: a ? inkOn(S.subColor, a, 3.5) : S.subColor };
+  if (!unders && !(S.tStroke > 0 && S.aStroke > 0)) r.shadow = SOFT_SHADOW;
+  return withInvert(r);
+}
+function toastInk() {
+  if (S.textContrast === 'off') return withInvert({ text: S.textColor, sub: S.subColor });
+  const plate = plateColors();
+  const t = strokeUnder('t', S.tBox === 'box' ? [rgbOf(S.tBoxColor)] : plate), a = strokeUnder('a', S.aBox === 'box' ? [rgbOf(S.aBoxColor)] : plate);
+  const r = { text: t ? inkOn(S.textColor, t, 4.5) : S.textColor, sub: a ? inkOn(S.subColor, a, 3.5) : S.subColor };
+  if (!plate) r.shadow = SOFT_SHADOW;
+  return withInvert(r);
+}
+
+// ---- the card: a QR code and two lines, in the toast's look
+const card = $('#card');
+let cardOn = false, cardTimer = 0, cardLast = Date.now(), cardKey = '';
+const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
+  '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--margin', '--fx', '--enter', '--exit',
+  '--ease-enter', '--ease-exit', '--c1', '--c2', '--c3', '--t-box', '--a-box', '--tw', '--th', '--pat-opacity', '--pat-inset', '--pat-x', '--pat-y', '--pat-angle', '--pat-blend',
+  '--under', '--under-move', '--u-o', '--u-blur'];
+function renderCard() {
+  for (const k of CARD_VARS) card.style.setProperty(k, el.style.getPropertyValue(k));
+  const tint = background();
+  const bg = DYNAMIC.includes(S.bg) ? `linear-gradient(${tint}, ${tint}), linear-gradient(135deg, var(--c1), var(--c2))`
+    : S.bg === 'none' ? 'rgba(14, 14, 18, .86)' : tint;
+  const r = Math.min(S.rTL, S.rTR, S.rBR, S.rBL) / 100 * 30;
+  const line = { custom: S.borderColor, accent: S.accent, cover: 'var(--c1)', palette: 'var(--c2)' }[S.borderSource];
+  const cut = S.corner === 'cut' && r > 0
+    ? `polygon(${r}px 0, calc(100% - ${r}px) 0, 100% ${r}px, 100% calc(100% - ${r}px), calc(100% - ${r}px) 100%, ${r}px 100%, 0 calc(100% - ${r}px), 0 ${r}px)` : 'none';
+  const [v, h] = S.cardPos, st = S.cardStyle;
+  const own = S.cardFill === 'custom' ? S.cardFillColor : null;
+  const cr = S.corner === 'cut' ? 0 : (S.cardRadius > 0 ? S.cardRadius : r);
+  // each design decides its fill, edge and radius; the toast look stays the base
+  let cbg = own || bg, cinset = S.borderWidth > 0 ? `inset 0 0 0 ${S.borderWidth}px ${line}` : 'none', cline = 'none', crad = cr, crot = S.cardRotate, ccut = cut, unders;
+  const colors = plateColors();
+  unders = own ? [rgbOf(own)] : colors;
+  if (st === 'sticker') { cbg = own || S.accent; cline = '0 0 0 5px #fff'; cinset = 'none'; crad = Math.max(cr, 22); if (!crot) crot = -3; ccut = 'none'; unders = [rgbOf(cbg)]; }
+  if (st === 'minimal' || st === 'brackets') { cbg = 'transparent'; cline = cinset = 'none'; ccut = 'none'; unders = null; }
+  if (st === 'brackets') { crad = 0; const c = S.accent, g = (a, b) => `linear-gradient(${c}, ${c}) ${a} ${b} / 30px 4px no-repeat, linear-gradient(${c}, ${c}) ${a} ${b} / 4px 30px no-repeat`;
+    cbg = [g('left', 'top'), g('right', 'top'), g('left', 'bottom'), g('right', 'bottom')].join(', '); }
+  const noText = !((S.cardTitleOn && S.cardTitle) || (S.cardTextOn && S.cardText));
+  if (st === 'capsule') { crad = noText ? Math.max(cr, 20) : 999; ccut = 'none'; }
+  if (st === 'ticket') ccut = 'none';
+  const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
+  // the entrance of the toast, toward the card's own corner
+  const inh = S.cardInherit, mv = motion(FX, S.cardPos, inh ? S.skew : 0, 0);
+  for (const k of ['--from', '--pose', '--origin', '--clip', '--clip-from', '--o-from', '--fx', '--fx-from']) card.style.setProperty(k, mv[k]);
+  card.style.setProperty('--pat-bg', $('.pattern').style.getPropertyValue('--pat-bg'));
+  const ci = cardInk(unders);
+  card.style.setProperty('--text', ci.text); card.style.setProperty('--sub', ci.sub);
+  card.style.setProperty('--title-size', S.titleSize * S.cardTextScale + 'px'); card.style.setProperty('--artist-size', S.artistSize * S.cardTextScale + 'px');
+  card.style.setProperty('--t-blend', ci.tBlend || 'normal'); card.style.setProperty('--a-blend', ci.aBlend || 'normal');
+  if (ci.shadow) { card.style.setProperty('--t-shadow', ci.shadow); card.style.setProperty('--a-shadow', ci.shadow); }
+  // the card's own text colours and fonts, when they are not taken from the toast
+  if (S.cardTextSource === 'custom') {
+    card.style.setProperty('--text', S.cardTitleColor); card.style.setProperty('--sub', S.cardSubColor);
+    card.style.setProperty('--t-blend', 'normal'); card.style.setProperty('--a-blend', 'normal');
+  }
+  if (S.cardFontSource === 'custom') {
+    card.style.setProperty('--t-font', fontStack(S.cardTFont)); card.style.setProperty('--a-font', fontStack(S.cardAFont));
+    loadToastFont(S.cardTFont); loadToastFont(S.cardAFont);
+  }
+  Object.entries({
+    '--card-bg': cbg, '--card-r': crad + 'px', '--card-cut': ccut,
+    '--card-pad': (S.cardPadding > 0 ? S.cardPadding : st === 'capsule' ? Math.round(S.padding * .7) : st === 'brackets' ? S.padding + 12 : S.padding) + 'px', '--card-rot': crot + 'deg',
+    '--card-line': cline, '--card-inset': cinset,
+    '--card-origin': `${{ l: 'left', c: 'center', r: 'right' }[h]} ${v === 't' ? 'top' : 'bottom'}`,
+    '--qr': (st === 'capsule' && !noText ? Math.round(S.cardQR * .6) : S.cardQR) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
+  }).forEach(([k, x]) => card.style.setProperty(k, x));
+  card.className = `card pos-${S.cardPos} ${layout} cs-${st}` + (cardOn ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' && ccut === 'none' ? ' rev' : '');
+  cardIdle();
+  card.querySelector('.cpat').className = 'cpat' + (S.pattern === 'halftone' ? ' fade' : '');
+  card.querySelector('.ct').classList.toggle('boxed', S.tBox === 'box'); card.querySelector('.cs').classList.toggle('boxed', S.aBox === 'box');
+  const link = cardLink();
+  const key = link + '|' + S.cardQRStyle;
+  if (key !== cardKey) {
+    cardKey = key;
+    const g = link ? toastQR(link) : null;
+    if (link && !g) log('ссылка слишком длинная для QR', 'warn');
+    // two modules of quiet zone, on the paper colour, so phones read it
+    card.querySelector('.qr').innerHTML = g ? `<svg viewBox="-2 -2 ${g.length + 4} ${g.length + 4}" aria-hidden="true"><path d="${toastQRPath(g, S.cardQRStyle)}"/></svg>` : '';
+    card.querySelector('.qr').hidden = !g;
+  }
+  card.querySelector('.ct').textContent = S.cardTitleOn ? S.cardTitle : '';
+  card.querySelector('.cs').textContent = S.cardTextOn ? S.cardText : '';
+}
+// your own link, or the playing track's, album's or artist's from Spicetify (an example one in the preview)
+function cardLink() {
+  if (S.cardSource === 'custom') return S.cardLink;
+  const l = cur && cur.links && cur.links[S.cardSource];
+  return l || (DEMO ? `https://open.spotify.com/${S.cardSource}/4uLU6hMCjMI75M1A2tKUQC` : '');
+}
+function cardShow(why) {
+  cardOn = true; cardLast = Date.now();
+  card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
+  clearTimeout(cardTimer);
+  if (S.cardShowSec > 0 && !EMBED && !(ONLY === 'card' && !S.cardEvery)) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
+  log(`карточка показана: ${why}`); reportState();
+}
+function cardHide(why) {
+  if (!cardOn) return;
+  cardOn = false; clearTimeout(cardTimer);
+  card.classList.remove('show');
+  log(`карточка спрятана: ${why}`); reportState();
+}
+
+// the M3 wavy indicator: amplitude 3/4 of the stroke, wavelength 10 strokes, moving one wavelength
+// a second; flat below 10% and above 95% (and, here, on pause), easing in and out over 500 ms
+function cubic(x1, y1, x2, y2) {
+  const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x) => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (at(x1, x2, m) < x) lo = m; else hi = m; } return at(y1, y2, (lo + hi) / 2); };
+}
+const AMP_UP = cubic(0.2, 0, 0, 1), AMP_DOWN = cubic(0.3, 0, 0.8, 0.15);
+function drawWave(bar, p, now) {
+  const svg = bar.querySelector('.pwave'), W = bar.clientWidth, H = bar.clientHeight, t = S.progressSize, c = H / 2;
+  if (svg.w !== W || svg.h !== H) { // only on a resize: setting these relayouts the bar
+    svg.w = W; svg.h = H;
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.querySelector('linearGradient').setAttribute('x2', W);
+  }
+  const st = bar.amp || (bar.amp = { a: 0, from: 0, to: 0, t0: 0 });
+  const target = cur.playing && p < 0.95 ? 1 : 0;
+  if (target !== st.to) Object.assign(st, { from: st.a, to: target, t0: now });
+  const k = Math.min(1, (now - st.t0) / 500);
+  st.a = st.from + (st.to - st.from) * (st.to > st.from ? AMP_UP(k) : AMP_DOWN(k));
+  const L = 10 * t, phase = S.calm ? 0 : (now / 1000 * L) % L;
+  const round = S.progressCaps === 'round' ? t / 2 : 0, x0 = round, x1 = p * W - round;
+  const A = 0.75 * t * st.a * Math.min(1, (x1 - x0) / (1.5 * L)); // a short stretch ripples less, so the wave grows with the track
+  let d = '';
+  if (x1 > x0) for (let x = x0; ; x = Math.min(x1, x + 2)) {
+    d += (d ? 'L' : 'M') + x.toFixed(1) + ' ' + (c + A * Math.sin(2 * Math.PI * (x - phase) / L)).toFixed(2);
+    if (x >= x1) break;
+  }
+  svg.querySelector('.wf').setAttribute('d', d);
+  if (bar.classList.contains('edge')) {
+    const yE = bar.classList.contains('top') ? 0 : H;
+    svg.querySelector('.wa').setAttribute('d', d ? `${d}L${x1.toFixed(1)} ${yE}L${x0.toFixed(1)} ${yE}Z` : '');
+  }
+  const xs = p * W + t + round, xe = W - round; // the track starts one stroke after the wave
+  svg.querySelector('.wt').setAttribute('d', xs < xe ? `M${xs} ${c}H${xe}` : '');
+  const stop = svg.querySelector('.ws');
+  stop.setAttribute('cx', W - t / 2);
+  stop.setAttribute('cy', c);
+  // the head rides the wave: one shape with it, so it never jumps; the stop dot gives way to it
+  let head = svg.querySelector('.wh');
+  if (!head) { head = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); head.setAttribute('class', 'wh'); svg.append(head); }
+  const hy = c + A * Math.sin(2 * Math.PI * (x1 - phase) / L);
+  head.style.display = S.progressHead === 'dot' && x1 > x0 ? '' : 'none';
+  head.setAttribute('cx', x1.toFixed(1)); head.setAttribute('cy', hy.toFixed(2)); head.setAttribute('r', (t * 0.9 + 1).toFixed(1));
+  stop.style.display = xs < W - t && S.progressHead !== 'dot' ? '' : 'none';
+}
+
+const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+(function tickProgress() {
+  if (cur && cur.durationMs > 0 && (el.classList.contains('show') || EMBED)) {
+    const pos = Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0));
+    const p = pos / cur.durationMs;
+    // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
+    // this looks the same as every frame at a fraction of the work. --p goes on the pieces themselves,
+    // since on the card it would restyle the whole card.
+    const moved = (n, len) => { const px = p * len; if (Math.abs(px - n.px) < 0.25) return false; n.px = px; return true; };
+    const now = performance.now();
+    for (const n of document.querySelectorAll('.pbar:not(.hidden), .wash:not(.hidden)')) {
+      const go = moved(n, n.clientWidth);
+      if (go) n.style.setProperty('--p', p.toFixed(5));
+      // the wave runs every frame while it ripples; flat and still, it waits like the rest
+      if (n.classList.contains('s-wave') && (go || !n.amp || n.amp.a || n.amp.to)) drawWave(n, p, now);
+    }
+    for (const tr of document.querySelectorAll('.ptrace:not(.hidden)')) {
+      if (!tr.len || !moved(tr, tr.len)) continue;
+      tr.querySelector('.tf path').setAttribute('stroke-dasharray', `${p * tr.len} ${tr.len + 1}`);
+      if (S.progressHead !== 'none') {
+        const pt = tr.querySelector('.tf path').getPointAtLength(p * tr.len), c = tr.querySelector('circle');
+        c.setAttribute('cx', pt.x);
+        c.setAttribute('cy', pt.y);
+      }
+    }
+    const split = $('.foot').classList.contains('split');
+    const rest = { elapsed: '', both: fmt(cur.durationMs), left: '−' + fmt(cur.durationMs - pos), none: '' }[S.time];
+    const t0 = split ? fmt(pos) : '';
+    const t1 = split ? rest : { elapsed: fmt(pos), both: `${fmt(pos)} / ${fmt(cur.durationMs)}`, left: rest, none: '' }[S.time];
+    if ($('.t0').textContent !== t0) $('.t0').textContent = t0;
+    if ($('.t1').textContent !== t1) $('.t1').textContent = t1;
+  }
+  requestAnimationFrame(tickProgress);
+})();
+
+
+// The look is made for a 1920×1080 source. On any other size the whole stage is scaled, so a 1280×720
+// or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
+function fitStage() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080), b = document.body.style;
+  if (EMBED || !k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = ''; return; }
+  Object.assign(b, { transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
+}
+addEventListener('resize', fitStage);
+fitStage();
+
+// ---- live data from server.ps1
+let settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1;
+async function poll() {
+  try {
+    const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
+    fails = 0;
+    if (now.settingsRev !== settingsRev) {
+      settingsRev = now.settingsRev;
+      applySettings(await (await fetch('/api/settings', { cache: 'no-store' })).json());
+    }
+    if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
+    // a command from the dock: run new ones only, not the last one again after a reload
+    const n = now.cmd ? now.cmd.n : 0;
+    if (cmdN >= 0 && n !== cmdN && now.cmd) command(now.cmd.cmd, 'пульт');
+    cmdN = n;
+    onTrack(now.hasTrack ? {
+      key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,
+      durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
+    } : null);
+  } catch (e) { if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
+  setTimeout(poll, 500);
+}
+
+// ---- demo mode
+// real tracks with their sleeves (demo-covers.js, loaded only for the preview); no cover, artist or length = a Spotify Free ad
+const DEMO_TRACKS = [
+  { title: 'TUNAMATICA', artist: 'femtunyl', durationMs: 127000, cv: 'w' },
+  { title: 'song for my lost coast friends', artist: 'shellcasting', durationMs: 142000, cv: 's' },
+  { title: '≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞', artist: 'femtunyl', durationMs: 111000, cv: 'q' },
+  { title: 'Can! Pow! Tuna!', artist: 'Insane Clown Poisson', durationMs: 158000, cv: 'a' },
+  { title: 'Рекламная пауза', artist: '', durationMs: 0, cover: '' },
+];
+// the covers arrive as a script: tracks wait for it, or the first one would start without a picture
+const coversReady = new Promise((done) => { if (!DEMO) return done(); const sc = document.createElement('script'); sc.src = 'demo-covers.js'; sc.onload = sc.onerror = done; document.head.appendChild(sc); });
+let demoIndex = -1;
+function demoNext(index) {
+  demoIndex = Number.isInteger(index) ? index % DEMO_TRACKS.length : (demoIndex + 1) % DEMO_TRACKS.length;
+  const t = DEMO_TRACKS[demoIndex];
+  coversReady.then(() => onTrack({ ...t, cover: t.cover ?? (window.DEMO_COVERS || {})[t.cv] ?? '', key: 'demo' + demoIndex + ':' + Date.now(), positionMs: 15000, playing: true }));
+}
+function demoLoop() {
+  demoNext();
+  setTimeout(demoLoop, (S.showSec > 0 ? S.showSec : 8) * 1000 + 2500);
+}
+
+// The settings page drives the preview through postMessage.
+let cycleTimer = 0;
+window.addEventListener('message', (e) => {
+  // only the settings page around us (a file:// page reports origin "null", and no web page can frame a file)
+  if (e.source !== window.parent || (e.origin !== location.origin && location.protocol !== 'file:')) return;
+  const m = e.data || {};
+  if (m.type === 'settings') { applySettings(m.settings); requestAnimationFrame(reportState); }
+  if (m.type === 'replay' && cur) { scenario = false; if (!cur.playing) cur.playing = true; announce('кнопка «Показать»', true); }
+  if (m.type === 'next') demoNext();
+  if (m.type === 'track') demoNext(m.index);
+  if (m.type === 'playing' && cur) onTrack({ ...cur, playing: !!m.value, positionMs: Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0)) });
+  if (m.type === 'ask') reportState();
+  if (m.type === 'rest') { scenario = false; clearTimeout(settleTimer); present(REST[S.showMode] || 'hidden', 'кнопка «В покое»'); }
+  if (m.type === 'hide') { scenario = false; present('hidden', 'кнопка «Спрятать»'); }
+  if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); clearTimeout(cycleTimer); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }
+  // play the mode once in the preview: the entrance, showSec, then where the mode rests
+  if (m.type === 'scenario' && cur) { scenario = true; if (!cur.playing) cur.playing = true; present('hidden', 'сценарий'); setTimeout(() => announce('сценарий: новый трек'), S.exitMs + 250); }
+  if (m.type === 'cmd') command(m.cmd, 'настройки');
+});
+
+if (DEMO) {
+  try { applySettings(JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch { applySettings({}); }
+  if (params.has('embed')) demoNext(); else demoLoop();
+} else {
+  applySettings({});
+  poll();
+  if (ONLY === 'card') setTimeout(() => { if (!S.cardEvery) cardShow('источник карточки'); }, 800);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,2610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunaToast — настройки</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="/fonts/css?family=Golos+Text:wght@400;500;600&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --app: #141416; --panel: #1d1d20; --field: #28282c; --field-hi: #34343a; --line: #2b2b30; --edge: #3d3d44;
+    --fg: #e9e9ec; --muted: #9d9da6; --faint: #72727b; --sel: #0c8ce9;
+    --scene: radial-gradient(circle at 28% 30%, #44506a, transparent 55%), radial-gradient(circle at 78% 75%, #6a444c, transparent 50%), #202228;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--app); color: var(--fg); font: 12px/1.4 'Golos Text', 'Segoe UI', system-ui, sans-serif;
+         display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top h1 { font-size: 13px; font-weight: 600; margin: 0; }
+  .top .sel { width: 216px; height: 34px; }
+  .pbtn { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 10px 0 9px; border: 0; background: none; text-align: start; }
+  .pbtn #presetName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pbtn .i { color: var(--muted); }
+  /* template drawer: rises from the bottom edge, as the inspector's lists open from its side */
+  .drawer { position: fixed; z-index: 40; left: 0; right: 336px; bottom: 0; padding: 14px 18px 18px; background: #1f1f23; border-top: 1px solid var(--edge);
+            border-radius: 14px 14px 0 0; box-shadow: 0 -16px 40px rgb(0 0 0 / .5); max-height: 62vh; overflow: auto; overscroll-behavior: contain;
+            transform: translateY(104%); visibility: hidden; transition: transform .3s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .3s; }
+  .drawer.open { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, 0, 0, 1), visibility 0s; }
+  .drawer h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  .drawer h3 small { color: var(--faint); font-weight: 400; }
+  .drawer h3 .dact { margin-inline-start: auto; display: flex; gap: 6px; }
+  .drawer h3 .dact button { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 400; }
+  .drawer h3 .dact button:hover { background: var(--field-hi); color: var(--fg); }
+  .drawer h4 { margin: 14px 0 8px; font-size: 11px; font-weight: 500; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
+  .drawer h3 + h4 { margin-top: 0; }
+  .drawer.drop { box-shadow: 0 -16px 40px rgb(0 0 0 / .5), inset 0 0 0 2px var(--sel); }
+  .pc { position: relative; display: flex; min-width: 0; }
+  .pc .pcard { flex: 1; min-width: 0; }
+  .pc.mod .pcard::after { content: 'изменён'; position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--sel); color: #fff; font-size: 10px; line-height: 14px; }
+  .pc .acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .pc:hover .acts, .pc:focus-within .acts { opacity: 1; }
+  @media (hover: none) { .pc .acts { opacity: 1; } }
+  .acts button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: rgb(24 24 28 / .88); color: var(--muted); }
+  .acts button:hover { background: #000; color: #fff; }
+  .acts button:last-child:hover { color: #ff8a8a; }
+  .acts button:focus-visible { outline: 2px solid var(--sel); }
+  .pcard.padd { justify-content: center; border: 1.5px dashed #4a4d5a; background: none; min-height: 112px; }
+  .pcard.padd:hover { border-color: var(--sel); background: var(--field); }
+  .pcard.padd .plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--field-hi); color: #fff; }
+  .pcard.padd .nm { white-space: normal; text-align: center; line-height: 1.25; }
+  .pcard.padd[hidden] { display: none; }
+  .pcard.sform { grid-column: span 2; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; cursor: default; background: var(--field-hi); box-shadow: inset 0 0 0 2px var(--sel); }
+  .sform .fc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 11px; }
+  .sform label { display: flex; flex-direction: column; gap: 4px; }
+  .sform input, .pc input.rn { height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: #121316; color: var(--fg); font: inherit; font-size: 13px; }
+  .pc input.rn { width: 100%; height: 22px; font-size: 12px; text-align: center; }
+  .sform .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sform .row button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--field); color: var(--fg); font-size: 12px; }
+  .sform .row .primary { background: var(--sel); color: #fff; }
+  .drawer .hint { grid-column: span 3; align-self: center; margin: 0; color: var(--faint); font-size: 12px; line-height: 1.45; max-width: 36ch; }
+  #pmine:has(.sform) .hint { display: none; }
+  .snack { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; width: fit-content; margin: 12px auto 0; padding: 8px 8px 8px 14px; border-radius: 8px; background: #2c2d34; box-shadow: 0 4px 16px rgb(0 0 0 / .5); font-size: 12px; }
+  .snack[hidden] { display: none; }
+  .snack button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-size: 12px; }
+  .snack button[hidden] { display: none; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+  .pcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border: 0; border-radius: 10px; background: var(--field); color: var(--muted); }
+  .pcard:hover { background: var(--field-hi); color: var(--fg); }
+  .pcard:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
+  .pcard[aria-pressed=true] { background: var(--field-hi); color: #fff; box-shadow: inset 0 0 0 2px var(--sel); }
+  .pcard .nm { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the style icon: plate (fill, pattern, corners, outline), cover (disc / square / pixels), text strip (weight, caps, slant, boxes), progress, label */
+  .pw { display: block; flex: none; width: calc(96px * var(--z, 1)); height: calc(72px * var(--z, 1)); }
+  .pi { display: block; position: relative; width: 96px; height: 72px; transform: scale(var(--z, 1)); transform-origin: 0 0; }
+  .pi > * { position: absolute; }
+  .pi .pl { left: 22px; top: 3px; width: 70px; height: 46px; overflow: hidden; }
+  .pi .pl i { position: absolute; inset: 0; }
+  .pi .nof { background: repeating-conic-gradient(#3a3c46 0 25%, #2a2c34 0 50%) 0 0 / 8px 8px; outline: 2px dashed #6a7086; outline-offset: -2px; }
+  .pi .cv { left: 3px; top: 20px; width: 34px; height: 34px; box-shadow: 0 2px 5px rgb(0 0 0 / .55); }
+  .pi .st { left: 30px; top: 42px; width: 64px; height: 28px; padding: 4px 6px 0; box-shadow: 0 3px 7px rgb(0 0 0 / .5); display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+  .pi .st b { display: block; height: 7px; border-radius: 1.5px; }
+  .pi .lab { left: 34px; top: 36px; height: 5px; width: 18px; border-radius: 2px; z-index: 2; }
+  .pi .pr { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; }
+  .pi .pr i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; }
+  #status { color: var(--muted); margin-inline-start: auto; }
+  .primary { height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-weight: 500; }
+
+  .ghost { height: 28px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; background: none; }
+  .ghost:hover { background: var(--field); }
+  dialog#journal { width: min(920px, calc(100vw - 48px)); height: min(640px, calc(100vh - 48px)); padding: 0; border: 1px solid var(--edge);
+    border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 24px 64px rgb(0 0 0 / .55); }
+  dialog#journal[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+  dialog#journal::backdrop { background: rgb(0 0 0 / .5); }
+  .jhead { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
+  .jhead h2 { font-size: 13px; font-weight: 600; margin: 0 auto 0 0; }
+  .jhead > button:not(.icon-btn) { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); }
+  .jhead > button:hover { background: var(--field-hi); }
+  .jfilter { width: auto; }
+  .jstate { margin: 0; padding: 0 16px 10px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .jlist { overflow: auto; padding: 6px 0; font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+  .jrow { display: grid; grid-template-columns: 64px 56px minmax(0, 1fr); gap: 8px; padding: 1px 16px; }
+  .jrow:hover { background: var(--field); }
+  .jrow time { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .jrow .jsrc { color: var(--muted); }
+  .jrow .jmsg { overflow-wrap: anywhere; }
+  .jrow.warn .jmsg { color: #f2c46b; }
+  .jrow.err .jmsg { color: #ff8a80; }
+  .jlist .note { padding: 8px 16px; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 336px; min-height: 0; overflow: hidden; }
+
+  /* canvas with the preview */
+  .canvas { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 20px 28px; min-width: 0; min-height: 0; overflow: hidden auto; }
+  .stage { position: relative; width: 100%; max-width: 1120px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--scene);
+           box-shadow: 0 0 0 1px rgb(255 255 255 / .07), 0 16px 48px rgb(0 0 0 / .45); }
+  /* the empty "stream" behind the toast: a drawing board with crosses on a 120 px grid, or a few plain backdrops to test legibility on */
+  .stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: calc(100% / 16) calc(100% / 9); }
+  .stage[data-bg=plan] { background: #172033; }
+  .stage[data-bg=plan]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%237d93c4' stroke-opacity='.55' stroke-width='1.4' fill='none'/%3E%3Cpath d='M0 0h120M0 0v120' stroke='%237d93c4' stroke-opacity='.10' fill='none'/%3E%3C/svg%3E"); }
+  .stage[data-bg=light] { background: #e8e8ee; }
+  .stage[data-bg=light]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%23000' stroke-opacity='.3' stroke-width='1.4' fill='none'/%3E%3C/svg%3E"); }
+  .stage[data-bg=checker] { background: conic-gradient(#33353b 0 25%, #26282d 0 50%, #33353b 0 75%, #26282d 0) 0 0 / 24px 24px; }
+  .stage[data-bg=scene] { background: var(--scene); }
+  .stage > .guides { position: absolute; inset: 0; pointer-events: none; display: none; }
+  .stage.guides > .guides { display: block; }
+  .guides i { position: absolute; border: 1px dashed rgb(255 190 90 / .55); border-radius: 2px; }
+  .guides b { position: absolute; background: rgb(255 190 90 / .35); }
+  .stage .badge { position: absolute; z-index: 3; top: 10px; inset-inline-start: 10px; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px;
+                  background: rgb(10 12 18 / .72); color: #cfd3de; font-size: 11px; pointer-events: none; backdrop-filter: blur(6px); }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7080; }
+  .badge[data-v=full] .dot { background: #5bd18b; } .badge[data-v=mini] .dot, .badge[data-v=dim] .dot { background: #f2c46b; }
+  .stage .size { position: absolute; z-index: 3; bottom: 8px; inset-inline-end: 12px; color: rgb(255 255 255 / .28); font: 10px ui-monospace, Consolas, monospace; pointer-events: none; }
+  .stage[data-bg=light] .size { color: rgb(0 0 0 / .35); }
+  .stage.zooming iframe { transition: transform .3s cubic-bezier(.2, 0, 0, 1); }
+  .stage iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; color-scheme: normal; z-index: 1; }
+  .dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1120px; }
+  .grp { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .grp > .cap { margin: 0 6px 0 8px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+  .grp button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 7px; background: none; color: var(--muted); }
+  .grp button:hover { background: var(--field); color: var(--fg); }
+  .grp button[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+  .grp button.main { color: var(--fg); }
+  .grp button.main svg.i { color: #5bd18b; }
+  .grp .sw { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); }
+  .grp .div { width: 1px; height: 16px; background: var(--edge); margin: 0 4px; }
+  .hint { color: var(--muted); margin: 0; width: 100%; max-width: 1120px; }
+  /* sources for OBS: one tile to drag, one address to click */
+  .sources { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 1120px; }
+  .src { flex: 1 1 420px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+  .src .tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--field); border: 1px dashed var(--edge); color: var(--fg); cursor: grab; text-decoration: none; transition: background .12s, border-color .12s; }
+  .src .tile:hover { background: var(--field-hi); border-color: var(--sel); }
+  .src .tile:active { cursor: grabbing; }
+  .src .tile svg.i { width: 22px; height: 22px; }
+  .src .body { display: grid; gap: 4px; min-width: 0; flex: 1; overflow: hidden; }
+  .src .name { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12px; }
+  .src .name small { font-weight: 400; color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .src .name { white-space: nowrap; }
+  .src .url { min-width: 0; max-width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: #14151a; color: #c9d1e4; text-align: start;
+              font: 12px ui-monospace, 'Cascadia Mono', Consolas, monospace; cursor: copy; box-shadow: inset 0 0 0 1px var(--line); }
+  .src .url span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src .url svg.i { width: 14px; height: 14px; color: var(--muted); }
+  .src .url:hover { box-shadow: inset 0 0 0 1px var(--sel); }
+  .src .url.done { box-shadow: inset 0 0 0 1px #5bd18b; color: #d6f5e3; } .src .url.done svg.i { color: #5bd18b; }
+  .src .how { color: var(--faint); font-size: 11px; line-height: 1.35; }
+  .srcbar { flex: 0 0 100%; display: flex; justify-content: center; }
+  .srcmode { width: auto; }
+  .srcmode button { flex: none; padding: 0 14px; height: 26px; }
+  .hint .sub { color: var(--faint); font-size: 11px; }
+  code.url { display: inline-block; background: #14151a; box-shadow: inset 0 0 0 1px var(--line); color: #c9d1e4; border-radius: 5px; padding: 1px 7px; font: 12px ui-monospace, 'Cascadia Mono', Consolas, monospace; user-select: all; cursor: copy; }
+  .top h1 { display: flex; align-items: center; gap: 8px; }
+  .top h1 img { width: 20px; height: 20px; }
+  .top button svg.i { margin-inline-end: 6px; }
+  .top .ghost, .top .primary { display: inline-flex; align-items: center; }
+  .top .mode button { gap: 5px; }
+  #health { color: var(--muted); display: flex; gap: 12px; white-space: nowrap; }
+  #health span::before { content: '●'; margin-inline-end: 5px; color: var(--faint); }
+  #health .ok::before { color: #5bd18b; } #health .warn::before { color: #f2c46b; } #health .err::before { color: #ff8a80; }
+  #update { color: #f2c46b; }
+  .top .mode { width: auto; }
+  .top .mode button { flex: none; padding: 0 12px; height: 26px; }
+
+  .focus { position: sticky; top: 0; z-index: 6; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .focus .seg button { gap: 6px; height: 28px; }
+  .focus.off { opacity: .45; }
+  .focus.off .seg button { cursor: not-allowed; }
+  /* inspector */
+  .inspector { background: var(--panel); border-inline-start: 1px solid var(--line); overflow: auto; overscroll-behavior: contain; }
+  .sec { position: relative; display: grid; gap: 8px; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); }
+  .sec.empty { padding-bottom: 12px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; height: 24px; }
+  .sec-head > .i { color: var(--muted); }
+  .sec-head h2 { flex: 1; margin: 0; font-size: 12px; font-weight: 600; }
+  .sec.empty h2 { color: var(--muted); font-weight: 500; }
+  .icon-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); flex-shrink: 0; }
+  .row { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 8px; }
+  /* hints: a plain caption, a group heading, or a callout with an icon (tip / warning) */
+  .note { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin: -2px 0 0; text-wrap: pretty; }
+  .note b { color: var(--fg); font-weight: 500; }
+  .note.head { margin: 8px 0 -2px; color: var(--fg); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .note.tip, .note.warn { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; padding: 8px 10px; border-radius: 6px;
+                          background: rgb(90 150 255 / .09); box-shadow: inset 2px 0 0 var(--sel); color: #b9c3d6; font-size: 11.5px; }
+  .note.warn { background: rgb(242 196 107 / .10); box-shadow: inset 2px 0 0 #f2c46b; color: #e3cfa2; }
+  .note.tip > svg.i, .note.warn > svg.i { width: 14px; height: 14px; margin-top: 1px; color: var(--sel); }
+  .note.warn > svg.i { color: #f2c46b; }
+  .note.tip b { color: #e9eefc; } .note.warn b { color: #fff3d6; }
+  .note > span { min-width: 0; }
+  /* captions over fields: only in «Просто», where there are no icons-only guesses */
+  .field { display: grid; gap: 4px; min-width: 0; align-content: start; }
+  .fl { display: none; color: var(--muted); font-size: 11px; }
+  body.simple .fl { display: block; }
+  /* a hint bubble that replaces the slow, unstyled native title */
+  #tip { position: fixed; z-index: 60; max-width: 260px; padding: 6px 9px; border-radius: 6px; background: #2c2c32; border: 1px solid var(--edge);
+         box-shadow: 0 6px 20px rgb(0 0 0 / .45); color: var(--fg); font-size: 11.5px; line-height: 1.35; pointer-events: none;
+         opacity: 0; transform: translateY(2px); transition: opacity .08s, transform .08s; }
+  #tip.on { opacity: 1; transform: none; }
+  .cap { color: var(--muted); font-size: 11px; margin: 0 0 4px; }
+
+  /* layers: things added with + and removed with − */
+  .layer { display: grid; gap: 8px; }
+  .layer-head { display: flex; align-items: center; gap: 8px; height: 24px; }
+  .layer-head span { flex: 1; }
+  .layer-head small { color: var(--faint); font-size: 11px; }
+  .menu { position: absolute; z-index: 30; inset-inline-end: 12px; top: 38px; min-width: 168px; padding: 4px; background: #2a2a2f; border: 1px solid var(--edge); border-radius: 8px;
+          box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+  .menu button { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: none; text-align: start; }
+
+  /* fields share one shape: 28px tall, filled, outlined on hover and focus */
+  .num, .sel, .clr, .txtin { display: flex; align-items: center; min-width: 0; height: 28px; background: var(--field); border: 1px solid transparent; border-radius: 5px; }
+  .num:focus-within, .sel:focus-within, .clr:focus-within, .txtin:focus-within { border-color: var(--sel); }
+  .num input, .clr .hex, .txtin input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; }
+  .num .k { display: grid; place-items: center; width: 28px; height: 100%; color: var(--muted); cursor: ew-resize; touch-action: none; user-select: none; flex-shrink: 0; }
+  .num .k.t { width: auto; padding-inline: 8px 6px; font-size: 11px; }
+  .num input { font-variant-numeric: tabular-nums; }
+  .num { cursor: ew-resize; }
+  .num input:focus { cursor: text; }
+  .num .u { padding-inline-end: 8px; color: var(--faint); }
+  .sel { position: relative; }
+  .sel select { appearance: none; width: 100%; height: 100%; padding: 0 26px 0 8px; background: none; border: 0; outline: 0; cursor: pointer; }
+  .sel select option { background: var(--field); }
+  .sel .i { position: absolute; inset-inline-end: 6px; color: var(--muted); pointer-events: none; }
+  .clr { gap: 8px; padding-inline-start: 4px; }
+  .clr .sw { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: var(--v); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); cursor: pointer; }
+  .clr .sw:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  .pop.cpop { width: 252px; padding: 12px; border-radius: 12px; overflow: visible; max-height: none; }
+  .cpop .sv { position: relative; height: 156px; border-radius: 6px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--h) 100% 50%)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+  .cpop .hue { position: relative; flex: 1; height: 12px; border-radius: 6px; cursor: pointer; touch-action: none; background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+  .cpop .kn { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: var(--k); box-shadow: 0 0 0 1px rgb(0 0 0 / .45), 0 2px 5px rgb(0 0 0 / .4); pointer-events: none; }
+  .cpop .hue .kn { top: 50%; }
+  .cpop .sv:focus-visible, .cpop .hue:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+  .cpop .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .cpop .eye { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: var(--field); color: var(--muted); }
+  .cpop .eye:hover { background: var(--field-hi); color: #fff; }
+  .cpop .now { flex: none; width: 28px; height: 28px; border-radius: 6px; background: var(--v); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); }
+  .cpop .hexrow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--field); border: 1px solid transparent; flex: 1; min-width: 0; }
+  .cpop .hexrow:focus-within { border-color: var(--sel); }
+  .cpop .hexrow span { color: var(--faint); font-size: 11px; }
+  .cpop .hexrow input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+  .cpop h5 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; color: var(--faint); }
+  .cpop .sws { display: grid; grid-template-columns: repeat(auto-fill, 20px); gap: 6px; min-height: 20px; }
+  .cpop .sws button { all: unset; box-sizing: border-box; width: 20px; height: 20px; border-radius: 5px; background: var(--v); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); cursor: pointer; }
+  .cpop .sws button:hover { transform: scale(1.12); }
+  .cpop .sws button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  .cpop .sws em { grid-column: 1 / -1; color: var(--faint); font-size: 11px; font-style: normal; }
+  .clr .hex { text-transform: uppercase; font-variant-numeric: tabular-nums; }
+  .txtin { padding-inline: 8px 2px; }
+  .txtin .icon-btn { width: 26px; height: 24px; }
+  .txtin.hid input { opacity: .45; text-decoration: line-through; text-decoration-color: var(--faint); }
+  .txtin.hid .icon-btn { color: var(--faint); }
+
+  .seg { display: flex; gap: 2px; min-height: 28px; padding: 2px; background: var(--field); border-radius: 6px; }
+  .seg button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-width: 0; padding: 0 6px; border: 0; border-radius: 4px;
+                background: none; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg button[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+  .flags { display: flex; gap: 2px; }
+  .flags .icon-btn { width: 28px; height: 28px; }
+  .flags .icon-btn[aria-pressed=true] { background: var(--field-hi); color: var(--fg); }
+  .check { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+  .check input { width: 14px; height: 14px; margin: 0; accent-color: var(--sel); flex-shrink: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips button { height: 24px; padding: 0 9px; border: 0; border-radius: 12px; background: var(--field); color: var(--muted); }
+  .chips button[aria-pressed=true] { color: var(--fg); box-shadow: inset 0 0 0 1px var(--sel); }
+
+  /* visual choices: a preview over a name; the chosen one gets a ring in the selection colour */
+  .cards { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px; }
+  .cards + .cap { margin-top: 6px; }
+  .cards button { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px 4px 5px; border: 0; border-radius: 6px; background: var(--field); color: var(--muted);
+                  font-size: 10.5px; line-height: 1.2; text-align: center; overflow-wrap: break-word; hyphens: none; padding-inline: 2px; }
+  .cards.c4.tight button { font-size: 9.4px; letter-spacing: -.25px; }
+  .cards.c4 button { font-size: 10px; padding-inline: 1px; letter-spacing: -.1px; }
+  .cards .pv { position: relative; display: grid; place-items: center; height: 30px; border-radius: 4px; background: #1a1a1d; overflow: hidden; color: var(--fg); }
+  .cards .pv > svg.mini { width: min(48px, 100%); height: 26px; }
+  /* the live indicators as on the toast (a copy of its CSS), for the cards */
+  .lv { display: flex; align-items: center; justify-content: center; gap: 12%; width: 20px; height: 20px; position: relative; --accent: var(--fg); --speed: 1; }
+  .lv i { flex: 1; height: 100%; background: var(--accent); border-radius: 1px; }
+  .lv.eq { align-items: flex-end; }
+  .lv.eq i { transform-origin: bottom; animation: eq calc(.9s / var(--speed)) ease-in-out infinite alternate; }
+  .lv.eq i:nth-child(2) { animation-duration: calc(.65s / var(--speed)); }
+  .lv.eq i:nth-child(3) { animation-duration: calc(.8s / var(--speed)); }
+  .lv.wave { gap: 9%; }
+  .lv.wave i { animation: wave calc(1s / var(--speed)) ease-in-out infinite; animation-delay: calc(var(--n) * -.15s / var(--speed)); }
+  .lv.dot b { position: relative; width: 40%; height: 40%; border-radius: 50%; background: var(--accent); animation: blink calc(1.2s / var(--speed)) ease-in-out infinite; }
+  .lv.dot b::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: halo calc(1.2s / var(--speed)) ease-out infinite; }
+  .lv.disc b { width: 100%; height: 100%; border-radius: 50%; animation: spin calc(2.4s / var(--speed)) linear infinite;
+    background: radial-gradient(circle, var(--accent) 0 17%, #0d0d0f 18% 23%, transparent 24%),
+      conic-gradient(transparent 0 18%, rgba(255, 255, 255, .2) 24%, transparent 30% 68%, rgba(255, 255, 255, .2) 74%, transparent 80%),
+      repeating-radial-gradient(circle, #19191c 0 2px, #26262a 2px 3px); }
+  .lv.ring b { position: absolute; inset: 0; border: 1.5px solid var(--accent); border-radius: 50%; animation: ripple calc(1.6s / var(--speed)) ease-out infinite; }
+  .lv.ring b:nth-child(2) { animation-delay: calc(-.8s / var(--speed)); }
+  .lv.ring u { width: 30%; height: 30%; border-radius: 50%; background: var(--accent); }
+  .lvm { display: grid; }
+  .lvm.pulse { animation: pulse 1.2s ease-in-out infinite; }
+  .lvm.spin { animation: spin 2.4s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .lv *, .lvm { animation: none !important; } }
+  @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  @keyframes wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+  @keyframes blink { 50% { opacity: .45; } }
+  @keyframes halo { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes ripple { from { transform: scale(.3); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+  @keyframes pulse { 50% { transform: scale(.85); opacity: .7; } }
+  .cards .pv > svg.mini.line { height: 12px; }
+  .cards .pv.disc::after { content: ''; width: 26px; height: 26px; border-radius: 50%; background: var(--d); }
+  .cards .live::before { content: ''; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgb(0 0 0 / .35); }
+  .cards button[aria-pressed=true], .tiles button[aria-pressed=true], .picks button[aria-pressed=true], .pack button[aria-pressed=true] {
+    color: var(--fg); box-shadow: inset 0 0 0 1px var(--sel); }
+
+  /* options that do not work in the current setup stay visible, dimmed, with the reason in the hint */
+  .cards button.na, .seg button.na, .pop button.na { opacity: .38; cursor: not-allowed; }
+  .na-block { opacity: .4; }
+  .na-block > * { pointer-events: none; }
+  /* idle presets: a small plate that plays its motion on hover and when chosen */
+  .ib { --idle-amp: 1; --idle-speed: 1; position: relative; width: 26px; height: 13px; border-radius: 3px; background: currentColor; opacity: .85; overflow: hidden;
+        animation-play-state: paused; }
+  .cards button:hover .ib, .cards button[aria-pressed=true] .ib { animation-play-state: running; }
+  .ib.float { animation: i-float 2.2s ease-in-out infinite alternate paused; }
+  .ib.sway { animation: i-sway 1.9s ease-in-out infinite alternate paused; }
+  .ib.breathe { animation: i-breathe 1.6s ease-in-out infinite alternate paused; }
+  .ib.drift { animation: i-drift 4.5s ease-in-out infinite paused; }
+  .ib.paper { animation: i-paper .9s steps(1, end) infinite paused; }
+  .ib.flip { animation: i-flip 3s ease-in-out infinite paused; }
+  .ib.glint::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgb(0 0 0 / .35) 50%, transparent 62%) -120% 0 / 220% 100% no-repeat; animation: i-glint 2.4s ease-in-out infinite paused; }
+  .cards button:hover .ib.float, .cards button[aria-pressed=true] .ib.float, .cards button:hover .ib.sway, .cards button[aria-pressed=true] .ib.sway,
+  .cards button:hover .ib.breathe, .cards button[aria-pressed=true] .ib.breathe, .cards button:hover .ib.drift, .cards button[aria-pressed=true] .ib.drift,
+  .cards button:hover .ib.paper, .cards button[aria-pressed=true] .ib.paper, .cards button:hover .ib.flip, .cards button[aria-pressed=true] .ib.flip,
+  .cards button:hover .ib.glint::after, .cards button[aria-pressed=true] .ib.glint::after { animation-play-state: running; }
+  @keyframes i-float { from { translate: 0 3px; rotate: -.5deg; } to { translate: 0 -3px; rotate: .5deg; } }
+  @keyframes i-sway { from { rotate: -6deg; } to { rotate: 6deg; } }
+  @keyframes i-breathe { from { scale: 1; } to { scale: 1.12; } }
+  @keyframes i-drift { 0%, 100% { translate: 0 0; } 25% { translate: 4px -2px; } 50% { translate: -2px -4px; } 75% { translate: -4px 2px; } }
+  @keyframes i-paper { 0%, 100% { translate: 0 0; rotate: -2deg; } 17% { translate: 1.5px -1.5px; rotate: 2deg; } 33% { translate: -1px 1px; rotate: -1deg; }
+    50% { translate: 1px 1.5px; rotate: 2.5deg; } 67% { translate: -1.5px -1px; rotate: -2.5deg; } 83% { translate: .8px -1.4px; rotate: 1deg; } }
+  @keyframes i-flip { 0%, 60% { rotate: 0 1 0 0deg; } 80% { rotate: 0 1 0 90deg; } 80.01% { rotate: 0 1 0 -90deg; } 100% { rotate: 0 1 0 0deg; } }
+  @keyframes i-glint { 0%, 40% { background-position: -120% 0; } 100% { background-position: 120% 0; } }
+  @media (prefers-reduced-motion: reduce) { .ib, .ib::after { animation: none !important; } }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .tiles button { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 36px; padding: 0 7px; border: 0; border-radius: 5px; background: var(--field); color: var(--muted); }
+  .tiles i { display: block; height: 5px; border-radius: 1px; background: currentColor; width: 100%; }
+  .tiles i.a { height: 3px; width: 65%; opacity: .7; }
+  .tiles .r { display: flex; align-items: center; gap: 3px; }
+  .tiles .r i { flex: 1; }
+  .tiles i.run { -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); }
+  .sepbox { display: flex; gap: 8px; }
+  .sepbox .txtin { width: 56px; flex-shrink: 0; }
+  .sepbox .txtin input { text-align: center; }
+  .picks { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; flex: 1; }
+  .picks button { height: 28px; padding: 0; border: 0; border-radius: 4px; background: var(--field); }
+
+  .icons { display: grid; gap: 8px; }
+  .pack small { display: block; margin-bottom: 4px; color: var(--faint); font-size: 11px; }
+  .pack > div { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; }
+  .pack button { aspect-ratio: 1; padding: 5px; border: 0; border-radius: 4px; background: none; color: var(--fg); }
+  .pack svg, .upload img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .upload { display: flex; align-items: center; gap: 8px; }
+  .upload .load { height: 28px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--field); }
+  .upload .thumb { width: 28px; height: 28px; padding: 3px; border-radius: 4px; background: var(--field); }
+  .upload .thumb:empty { display: none; }
+  .upload span:last-child { color: var(--faint); font-size: 11px; }
+
+  /* dropdowns that try the hovered choice on the preview: fonts, weights, curves */
+  .pick { position: relative; }
+  .pick > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 6px 0 8px; border: 1px solid transparent;
+                   border-radius: 5px; background: var(--field); white-space: nowrap; overflow: hidden; text-align: start; }
+  .pick > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pick > button > .i:last-child { color: var(--muted); }
+  .pick.font > button { font-size: 15px; }
+  .pick.small > button { height: 28px; }
+  .pop { position: fixed; z-index: 30; width: 240px; max-height: 360px; overflow: auto; overscroll-behavior: contain; padding: 4px;
+         background: #2a2a2f; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 12px 30px rgb(0 0 0 / .5); }
+  .pop small { display: block; padding: 8px 8px 4px; color: var(--faint); font-size: 11px; }
+  .pop button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 4px; background: none;
+                text-align: start; white-space: nowrap; overflow: hidden; }
+  .pop button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pop button .m { color: var(--muted); font-size: 12px; font-family: 'Golos Text', sans-serif; font-weight: 400; font-style: normal; }
+  .pop.fonts button { font-size: 16px; }
+  .pop.weights { min-width: 200px; width: max-content; }
+  .pop.fonts, .pop.curves { width: 320px; }
+  .pop.weights button { font-size: 16px; }
+  .pop button:focus-visible { background: var(--field-hi); outline: none; }
+  .pop button[aria-pressed=true] { background: var(--sel); color: #fff; }
+  .pop button[aria-pressed=true] .m { color: #fff; }
+
+  /* velocity curves */
+  .curve-row { display: flex; gap: 4px; }
+  .curve-row .pick { flex: 1; min-width: 0; }
+  .curve-row > .icon-btn { width: 28px; height: 28px; background: var(--field); }
+  .curve-row > .icon-btn[aria-pressed=true] { background: var(--field-hi); color: var(--fg); }
+  svg.thumb { width: 22px; height: 22px; flex-shrink: 0; }
+  svg.thumb path, .graph .curve { fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .pop.curves button { justify-content: flex-start; }
+  .pop.curves button > span:nth-child(2) { flex: 1; }
+  .ball { position: relative; width: 36px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .1); flex-shrink: 0; }
+  .ball i { position: absolute; left: -2px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .graph { display: grid; gap: 8px; padding: 8px; background: #18181b; border-radius: 6px; }
+  .graph > svg { width: 100%; height: auto; display: block; touch-action: none; }
+  .graph .axis { stroke: var(--edge); stroke-width: 1; fill: none; }
+  .graph .guide { stroke: var(--faint); stroke-width: 1; }
+  .graph .h { fill: var(--fg); stroke: var(--sel); stroke-width: 2; cursor: grab; }
+  .graph .curve { color: var(--sel); stroke-width: 2; }
+  .graph .foot { display: flex; align-items: center; gap: 8px; }
+  .graph code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px ui-monospace, monospace; user-select: all; }
+  .graph .ball { flex: 1; width: auto; }
+  .graph .foot button { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--field); }
+
+  /* screen position: six spots, the chosen one drawn as the toast */
+  .pos { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 22px); gap: 2px; padding: 3px; background: var(--field); border-radius: 5px; }
+  .pos button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: none; }
+  .pos button::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+  .pos button[aria-pressed=true]::before { width: 18px; height: 6px; border-radius: 2px; background: var(--sel); }
+
+  /* corners: a sketch of the plate with a field at each corner */
+  .corners { display: grid; grid-template-columns: 76px minmax(0, 1fr) 76px; grid-template-areas: 'tl mini tr' 'bl mini br' 'tools tools tools'; gap: 8px 10px; align-items: center; }
+  .mini { position: relative; height: 72px; background: var(--field-hi); }
+  .mini-media { position: absolute; left: 9px; top: 9px; width: 54px; height: 54px; background: #55555e; }
+  .hnd { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1.5px var(--sel); touch-action: none; }
+  .hnd:nth-of-type(odd) { cursor: nwse-resize; }
+  .hnd:nth-of-type(even) { cursor: nesw-resize; }
+  .ctools { display: flex; align-items: center; gap: 2px; }
+  .ctools .icon-btn[aria-pressed=true], .soft[aria-pressed=true] { background: var(--field-hi); color: var(--fg); }
+  .ctools .div { width: 1px; height: 16px; background: var(--edge); margin: 0 6px; }
+  .soft { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; margin-inline-start: auto; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+
+  @media (hover: hover) {
+    .num:hover, .sel:hover, .clr:hover, .txtin:hover, .pick > button:hover { border-color: var(--edge); }
+    .icon-btn:hover, .soft:hover { background: var(--field); color: var(--fg); }
+    .seg button:hover, .dock button:hover, .tiles button:hover, .cards button:hover, .chips button:hover { color: var(--fg); }
+    .menu button:hover, .pop button:hover { background: var(--sel); color: #fff; }
+    .pop button:hover .m { color: #fff; }
+    .pack button:hover, .picks button:hover, .upload .load:hover, .graph .foot button:hover { background: var(--field-hi); }
+    .pos button:hover::before { background: var(--fg); }
+  }
+  @media (max-width: 860px) {
+    body { display: block; height: auto; overflow: auto; }
+    .app { overflow: visible; } .canvas { overflow: visible; }
+    .app { grid-template-columns: 1fr; }
+    .canvas { padding: 16px; }
+    .inspector { overflow: visible; border: 0; }
+  }
+  @media (max-width: 760px) {
+    .top { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px 12px; }
+    .top .sel { width: auto; flex: 1 1 140px; }
+    #status { margin-inline-start: 0; order: 9; flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><img src="logo.svg" alt="">TunaToast</h1>
+  <div class="sel pbtnwrap" title="Шаблоны"><select id="preset" aria-label="Шаблон" hidden tabindex="-1"></select><button id="presetBtn" class="pbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer"><span class="pw" style="--z:.34"></span><span id="presetName"></span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 9.5 3.5-3.5 3.5 3.5"/></svg></button></div>
+  <div class="seg mode" role="group" aria-label="Сколько настроек показывать">
+    <button data-expert="0" data-i="simple" aria-pressed="true" title="Главное: место, цвет, шрифт, когда показывать, карточка">Просто</button><button data-expert="1" data-i="all" aria-pressed="false" title="Все настройки вида и поведения">Всё</button>
+  </div>
+  <span id="health" aria-live="polite"></span>
+  <a id="update" hidden target="_blank" rel="noopener"></a>
+  <span id="status" role="status"></span>
+  <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
+  <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button>
+</header>
+<main class="app">
+  <section class="canvas">
+    <div class="stage" id="stage" data-bg="plan">
+      <iframe id="preview" src="toast.html?demo&embed" title="Превью тоста"></iframe>
+      <div class="guides" id="guides"></div>
+      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span id="badge-text">Спрятан</span></div>
+      <span class="size">1920 × 1080</span>
+    </div>
+    <div class="dock" id="dock">
+      <div class="grp" role="group" aria-label="Показ">
+        <button id="replay" class="main" data-i="play" title="Показать тост, как при новом треке">Показать</button>
+        <button id="hide" data-i="hide" title="Спрятать совсем">Спрятать</button>
+        <button id="rest" data-i="rest" hidden title="Показать плашку в покое: свёрнутую до картинки или притушенную, как между показами">В покое</button>
+        <button id="scenario" data-i="loop" title="Проиграть режим показа целиком: появление, выдержка, куда он уходит">Сценарий</button>
+      </div>
+      <div class="grp" role="group" aria-label="Карточка QR">
+        <span class="cap">QR</span>
+        <button id="cardshow" class="main" data-i="qr" aria-pressed="false" title="Показать карточку с QR: она появляется так же, как тост">Показать</button>
+        <button id="cardhide" data-i="hide" title="Спрятать карточку">Спрятать</button>
+        <button id="cardagain" data-i="loop" title="Спрятать и показать снова: посмотреть появление">Повтор</button>
+      </div>
+      <div class="grp" role="group" aria-label="Трек в превью">
+        <span class="cap">Трек</span>
+        <button data-track="0" aria-pressed="true" title="TUNAMATICA — femtunyl: обычное название и обложка">Обычный</button>
+        <button data-track="1" aria-pressed="false" title="Название и исполнитель не влезают: проверьте обрезку и бегущую строку">Длинный</button>
+        <button data-track="2" aria-pressed="false" title="Тёмная обложка: проверьте контраст и свечение">Тёмная обложка</button>
+        <button data-track="3" aria-pressed="false" title="Яркая обложка: проверьте читаемость текста рядом с пёстрой картинкой">Яркая обложка</button>
+        <button data-track="4" aria-pressed="false" title="Реклама в Spotify Free: нет обложки, исполнителя и длины">Реклама</button>
+        <span class="div"></span>
+        <button id="pause" data-i="pause" aria-pressed="false" title="Поставить на паузу: бегунок встаёт, волна затихает, плашка может спрятаться">Пауза</button>
+        <button id="next" data-i="skip" title="Следующий пример по кругу">Дальше</button>
+      </div>
+      <div class="grp" role="group" aria-label="Вид превью">
+        <span class="cap">Фон</span>
+        <button data-bg="plan" class="bgb" aria-pressed="true" title="Чертёжная доска"><i class="sw" style="background:#172033"></i></button>
+        <button data-bg="checker" class="bgb" aria-pressed="false" title="Шахматка: как прозрачность"><i class="sw" style="background:conic-gradient(#555 0 25%,#2a2a2e 0 50%,#555 0 75%,#2a2a2e 0) 0 0/8px 8px"></i></button>
+        <button data-bg="light" class="bgb" aria-pressed="false" title="Светлый: проверьте тёмный текст и тени"><i class="sw" style="background:#e8e8ee"></i></button>
+        <button data-bg="scene" class="bgb" aria-pressed="false" title="Похоже на картинку стрима"><i class="sw" style="background:linear-gradient(135deg,#44506a,#6a444c)"></i></button>
+        <span class="div"></span>
+        <button id="guides-btn" data-i="guides" aria-pressed="false" title="Показать отступ от края, из которого вырастает тост, и середину кадра">Рамки</button>
+        <span class="div"></span>
+        <button data-zoom="0" aria-pressed="false" data-i="frame" title="Весь кадр 1920 × 1080">Кадр</button>
+        <button data-zoom="2" aria-pressed="true" data-i="zoomMax" title="Вплотную: для работы над видом, 150%">Вплотную</button>
+      </div>
+    </div>
+    <div class="sources" id="sources"></div>
+  </section>
+  <aside class="inspector" id="inspector" aria-label="Свойства"></aside>
+</main>
+<dialog id="journal" aria-labelledby="journal-title">
+  <div class="jhead">
+    <h2 id="journal-title">Журнал за 15 минут</h2>
+    <div class="seg jfilter" role="group" aria-label="Что показывать">
+      <button data-f="all" aria-pressed="true">Всё</button><button data-f="сервер" aria-pressed="false">Сервер</button><button data-f="тост" aria-pressed="false">Тост</button><button data-f="err" aria-pressed="false">Ошибки</button>
+    </div>
+    <button id="journal-copy">Скопировать</button>
+    <button id="journal-save">Скачать</button>
+    <button id="journal-close" class="icon-btn" aria-label="Закрыть">✕</button>
+  </div>
+  <p class="jstate" id="journal-state"></p>
+  <div class="jlist" id="journal-list" tabindex="0"></div>
+</dialog>
+<script src="fonts.js"></script>
+<script src="icons.js"></script>
+<script src="look.js"></script>
+<script src="presets.js"></script>
+<script>
+const STORE_KEY = 'tunaToastSettings';
+const SERVED = location.protocol.startsWith('http');
+
+// ---- 16px line icons
+const I = {
+  chev: '<path d="m4.5 6.5 3.5 3.5 3.5-3.5"/>',
+  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+  minus: '<path d="M3.5 8h9"/>',
+  width: '<path d="M2.5 8h11M5 5.5 2.5 8 5 10.5M11 5.5l2.5 2.5-2.5 2.5"/>',
+  padding: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><rect x="5.5" y="5.5" width="5" height="5" rx=".5"/>',
+  rotate: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.5v3h-3"/>',
+  skew: '<path d="M5.5 3.5h8l-3 9h-8z"/>',
+  size: '<path d="M3 13 13 3M8.5 3H13v4.5M3 8.5V13h4.5"/>',
+  radius: '<path d="M3 13V8a5 5 0 0 1 5-5h5"/>',
+  corner: '<path d="M4 12V7.5A3.5 3.5 0 0 1 7.5 4H12"/>',
+  fontsize: '<path d="m1.5 12.5 3.5-9 3.5 9M2.8 9.5h4.4M9.5 12.5l2-5 2 5M10.2 11h2.6"/>',
+  spacing: '<path d="M2 3v10M14 3v10M5 12l3-8 3 8M6.2 9.5h3.6"/>',
+  italic: '<path d="M7 3.5h5M4 12.5h5M10 3.5l-4 9"/>',
+  caps: '<path d="m1.5 12 3-8 3 8M2.6 9.5h3.8M8.5 12l3-8 3 8M9.6 9.5h3.8"/>',
+  speed: '<path d="M3.2 11.5a5.5 5.5 0 1 1 9.6 0M8 9l2.5-2.5"/>',
+  pixel: '<rect x="3" y="3" width="4" height="4"/><rect x="9" y="9" width="4" height="4"/><path d="M9 3h4v4M3 9v4h4"/>',
+  angle: '<path d="M2.5 13h11M2.5 13l8-8M7.5 13a5 5 0 0 0-1.5-3.5"/>',
+  blur: '<circle cx="8" cy="8" r="5.5" stroke-dasharray="2 2"/>',
+  opacity: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>',
+  step: '<path d="M3 3v10M8 3v10M13 3v10"/>',
+  stroke: '<path d="M2.5 4h11"/><path d="M2.5 8h11" stroke-width="2"/><path d="M2.5 12.5h11" stroke-width="3"/>',
+  dx: '<path d="M2.5 8h10M10 5.5l2.5 2.5-2.5 2.5"/>',
+  dy: '<path d="M8 2.5v10M5.5 10 8 12.5l2.5-2.5"/>',
+  margin: '<rect x="6" y="6" width="7.5" height="7.5" rx="1"/><path d="M2.5 6.5v-4h4"/>',
+  spread: '<rect x="5" y="5" width="6" height="6" rx="1"/><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" stroke-dasharray="2 2"/>',
+  split: '<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M7 3.5 9 12.5"/>',
+  round: '<path d="M3.5 13V8.5a5 5 0 0 1 5-5H13"/>',
+  cut: '<path d="M3.5 13V7.5l4-4H13"/>',
+  link: '<path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8"/>',
+  soft: '<path d="M2.5 13.5V8a5.5 5.5 0 0 1 5.5-5.5h5.5"/><path d="M6 13.5V9a3 3 0 0 1 3-3h4.5"/>',
+  hug: '<path d="M2.5 3v10M13.5 3v10M5 8h6M6.5 6 5 8l1.5 2M9.5 6 11 8l-1.5 2"/>',
+  fixed: '<path d="M2.5 3v10M13.5 3v10M2.5 8h11"/>',
+  graph: '<path d="M2.5 13.5V2.5M2.5 13.5h11"/><path d="M2.5 13.5c5 0 4-10 11-10"/>',
+  play: '<path d="M5 3.5v9l7-4.5z"/>',
+  // sections
+  pipette: '<path d="m9.5 3.5 3 3M10.5 5.5l-6 6-.5 2.5 2.5-.5 6-6M11 2.5a1.4 1.4 0 0 1 2.5 2l-1 1-2-2z"/>',
+  eye: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
+  eyeOff: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 13.5 13.5 2.5"/>',
+  info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 5.2v.1"/>',
+  alert: '<path d="M8 2.2 14 12.8H2z"/><path d="M8 6.6v2.8M8 11.2v.1"/>',
+  frame: '<rect x="2" y="4.5" width="12" height="7" rx="2"/>',
+  fill: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 9.5l7-7M5.5 13.5l8-8"/>',
+  outline: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><rect x="5" y="5" width="6" height="6" rx=".5" stroke-dasharray="1.5 1.5"/>',
+  sparkle: '<path d="M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8 6.7 6.7z"/>',
+  image: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="m2.5 11 3.5-3.5 3 3 1.5-1.5 3 3"/><circle cx="10.5" cy="5.5" r="1"/>',
+  text: '<path d="M3 4.5v-2h10v2M8 2.5v11M6 13.5h4"/>',
+  title: '<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>',
+  person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5a5 5 0 0 1 10 0"/>',
+  tag: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.5" cy="5.5" r=".8"/>',
+  accent: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
+  clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
+  motion: '<path d="M2.5 8h5M2.5 5h3M2.5 11h3"/><circle cx="11" cy="8" r="2.5"/>',
+  // left element
+  cover: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><circle cx="8" cy="8" r="2.5"/>',
+  note: '<path d="M6 12V3.5l7-1.5V10"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10" r="1.5"/>',
+  bars: '<path d="M3.5 13V8M6.5 13V4M9.5 13V7M12.5 13v-3"/>',
+  upload: '<path d="M8 10.5V2.5M5 5.5l3-3 3 3"/><path d="M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10"/>',
+  none: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>',
+  disc: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.5"/>',
+  album: '<rect x="2" y="3.5" width="8" height="9" rx="1"/><path d="M10 4.3a4 4 0 0 1 0 7.4"/>',
+  // outline alignment and style
+  inside: '<rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke-dasharray="1.5 2"/><rect x="5" y="5" width="6" height="6" rx="1" stroke-width="2"/>',
+  center: '<rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke-width="2"/>',
+  outside: '<rect x="5" y="5" width="6" height="6" rx="1" stroke-dasharray="1.5 2"/><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" stroke-width="2"/>',
+  solid: '<path d="M2.5 8h11"/>',
+  dashed: '<path d="M2.5 8h11" stroke-dasharray="3 2.5" stroke-linecap="butt"/>',
+  dotted: '<path d="M2.5 8h11" stroke-dasharray="0 3"/>',
+  // entrances
+  aSlide: '<rect x="8" y="4.5" width="5.5" height="7" rx="1"/><path d="M2 8h4M4.5 6.5 6 8 4.5 9.5"/>',
+  aRise: '<rect x="4.5" y="2.5" width="7" height="6" rx="1"/><path d="M8 14v-3.5M6.5 12 8 10.5 9.5 12"/>',
+  aPop: '<rect x="5.5" y="5.5" width="5" height="5" rx="1"/><path d="M2.5 5V2.5H5M13.5 5V2.5H11M2.5 11v2.5H5M13.5 11v2.5H11"/>',
+  aFade: '<rect x="3" y="4.5" width="10" height="7" rx="1" stroke-dasharray="2 2"/>',
+  aBlur: '<circle cx="8" cy="8" r="2.5"/><circle cx="8" cy="8" r="5.5" stroke-dasharray="1.5 2.5"/>',
+  aWipe: '<rect x="2.5" y="4.5" width="11" height="7" rx="1"/><path d="M7.5 4.5v7"/><path d="M3.5 6.5h3M3.5 9.5h3" stroke-width="1"/>',
+  aUnfold: '<path d="M8 4v8"/><path d="M5.5 6 3 8l2.5 2M10.5 6 13 8l-2.5 2"/>',
+  aFlip: '<rect x="3" y="5" width="10" height="6" rx="1"/><path d="M8 2v12" stroke-dasharray="1.5 1.5"/>',
+  aSwing: '<path d="M3 2.5v11"/><path d="M3 3.5 11.5 5.5v5L3 12.5"/>',
+  aDrop: '<path d="M8 2v4M6.3 4.5 8 6.2l1.7-1.7"/><rect x="4" y="9" width="8" height="4.5" rx="1"/>',
+  idle: '<path d="M2 9c1.5-3.5 3-3.5 4.5 0S9.5 12.5 11 9s2-3.5 3-1"/>',
+  aExpand: '<rect x="2" y="5.5" width="12" height="5" rx="2.5"/><path d="M6 8h4"/>',
+  aStamp: '<path d="M6 2.5h4v4l2.5 1.5v2.5h-9V8L6 6.5zM3.5 13.5h9"/>',
+};
+Object.assign(I, {
+  contrast: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>',
+  invert: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M8 2.5h3.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8z" fill="currentColor"/>',
+  hide: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5 13.5 2.5"/>',
+  rest: '<rect x="2.5" y="9" width="11" height="4.5" rx="2" opacity=".55"/><rect x="2.5" y="2.5" width="4" height="4" rx="1"/>',
+  loop: '<path d="M3 8a5 5 0 0 1 8.5-3.5L13 6M13 8a5 5 0 0 1-8.5 3.5L3 10M13 3v3h-3M3 13v-3h3"/>',
+  qr: '<rect x="2.5" y="2.5" width="4" height="4" rx=".8"/><rect x="9.5" y="2.5" width="4" height="4" rx=".8"/><rect x="2.5" y="9.5" width="4" height="4" rx=".8"/><path d="M9.5 9.5h1.5v1.5H9.5zM12 12h1.5v1.5H12zM12 9.5h1.5M9.5 12.5V14"/>',
+  pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>',
+  skip: '<path d="M3.5 3.5 10 8l-6.5 4.5zM12.5 3.5v9"/>',
+  guides: '<path d="M2.5 5.5h11M2.5 10.5h11M5.5 2.5v11M10.5 2.5v11" stroke-dasharray="2 1.5"/>',
+  zoomIn: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14M7 5v4M5 7h4"/>',
+  zoomMax: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  simple: '<path d="M2.5 8h11"/><circle cx="6" cy="8" r="1.9" fill="currentColor"/>',
+  all: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="10.5" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/>',
+  journal: '<path d="M4 2.5h8v11H4zM6.5 5.5h3M6.5 8h3M6.5 10.5h2"/>',
+  save: '<path d="M3 3.5a1 1 0 0 1 1-1h6.5l2.5 2.5v7.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M5.5 2.5v3h4v-3M5.5 13.5v-4h5v4"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
+  check: '<path d="m3.5 8.5 3 3 6-7"/>',
+  drag: '<path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-.8.8M9.5 6.5a2.5 2.5 0 0 0-3.5 0L3.5 9a2.5 2.5 0 0 0 3.5 3.5l.8-.8"/>',
+});
+const svg = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${I[name]}</svg>`;
+
+// ---- curves: a small SVG of any easing, from a bezier or a sampled spring
+const bez = (t, a, b) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+function curvePoints(c, n = 48) {
+  if (Array.isArray(c)) return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [bez(t, c[0], c[2]), bez(t, c[1], c[3])]; });
+  const pts = toastSpring(c.spring, n);
+  return pts.map((y, i) => [i / n, y]);
+}
+// x 0..1 over [x0, x1], y lo..hi over [y1, y0] (SVG y grows down)
+function curvePath(c, box, lo = -0.5, hi = 1.5) {
+  const [x0, y0, x1, y1] = box;
+  return 'M' + curvePoints(c).map(([x, y]) => `${(x0 + x * (x1 - x0)).toFixed(1)} ${(y1 - (y - lo) / (hi - lo) * (y1 - y0)).toFixed(1)}`).join('L');
+}
+const thumb = (c) => `<svg class="thumb" viewBox="0 0 22 22" aria-hidden="true"><path d="${curvePath(c, [3, 3, 19, 19], -0.35, 1.35)}"/></svg>`;
+// run a dot along a track with the curve itself
+function roll(ball, easing, ms = 700) {
+  const dot = ball.firstChild;
+  dot.style.transition = 'none';
+  dot.style.transform = 'translateX(0)';
+  void dot.offsetWidth;
+  dot.style.transition = `transform ${ms}ms ${easing}`;
+  dot.style.transform = `translateX(${ball.clientWidth - 4}px)`;
+}
+
+// sample palette for previews of fills drawn from the cover
+const P1 = '#e4572e', P2 = '#21304f', P3 = '#ecdfc6';
+
+// ---- what the inspector shows
+const cover = (s) => s.media === 'cover';
+const live = (s) => s.media === 'live';
+const oneLine = (s) => s.text === 'line' || s.text === 'ticker';
+const DYNAMIC = ['cover', 'liveBlur', 'coverColor', 'coverGradient', 'flow', 'aura', 'duotone'];
+const DYNAMIC_FILLS = ['cover', 'liveBlur', 'coverColor', 'coverGradient', 'flow', 'aura', 'duotone'];
+const dyn = (s) => DYNAMIC.includes(s.bg);
+const num = (key, label, icon, min, max, step, unit = '', more = {}) => ({ t: 'num', key, label, icon, min, max, step, unit, ...more });
+const pct = (key, label, more) => num(key, label, 'opacity', 0, 1, 0.01, '%', { scale: 100, ...more });
+const WEIGHT_NAMES = { 100: 'Тонкий', 200: 'Сверхсветлый', 300: 'Светлый', 400: 'Обычный', 500: 'Средний', 600: 'Полужирный', 700: 'Жирный', 800: 'Сверхжирный', 900: 'Чёрный' };
+
+// the same block for the title (t) and the artist (a)
+function textSection(r, title, icon, sizeKey, colorKey, when) {
+  return { title, icon, when, rows: [
+    { t: 'font', key: r + 'Font' },
+    [{ t: 'weight', key: r + 'Weight', font: r + 'Font' }, num(sizeKey, 'Размер шрифта', 'fontsize', 9, 72, 1, 'px')],
+    [num(r + 'Spacing', 'Разрядка', 'spacing', -10, 50, 1), { t: 'flags', opts: { [r + 'Italic']: ['italic', 'Курсив'], [r + 'Upper']: ['caps', 'Прописные'] } }],
+    { t: 'color', key: colorKey, label: 'Цвет текста' },
+  ], layers: [
+    { name: 'Обводка', has: (s) => s[r + 'Stroke'] > 0, add: { [r + 'Stroke']: 2 }, remove: { [r + 'Stroke']: 0 },
+      rows: [[{ t: 'color', key: r + 'StrokeColor', label: 'Цвет обводки' }, num(r + 'Stroke', 'Толщина обводки', 'stroke', 0.5, 8, 0.5, 'px')]] },
+    { name: 'Тень', has: (s) => s[r + 'Shadow'] !== 'none', add: { [r + 'Shadow']: 'soft' }, remove: { [r + 'Shadow']: 'none' },
+      rows: [[{ t: 'seg', key: r + 'Shadow', label: 'Вид тени', opts: { soft: 'Мягкая', hard: 'Жёсткая' } },
+              { t: 'color', key: r + 'ShadowColor', label: 'Цвет тени', when: (s) => s[r + 'Shadow'] === 'hard' }]] },
+    { name: 'Подложка', has: (s) => s[r + 'Box'] === 'box', add: { [r + 'Box']: 'box' }, remove: { [r + 'Box']: 'none' },
+      rows: [{ t: 'color', key: r + 'BoxColor', label: 'Цвет подложки' }] },
+    { name: 'Инверсия', has: (s) => !!s[r + 'Invert'], add: { [r + 'Invert']: true }, remove: { [r + 'Invert']: false },
+      rows: [{ t: 'note', kind: 'tip', text: 'Белый текст, который переворачивает цвет того, что под ним: на светлом станет тёмным, на цветном — контрастным. Работает по плашке, обложке и узору внутри тоста и карточки, поверх видео в OBS — нет.' }] },
+  ] };
+}
+
+const FILLS = [
+  ['Статичные', {
+    solid: { label: 'Цвет', bg: '#3a3d46' },
+    split: { label: 'Два цвета', bg: `linear-gradient(110deg, ${P1} 50%, ${P2} 50%)` },
+    gradient: { label: 'Градиент', bg: `linear-gradient(110deg, ${P1}, ${P2})` },
+    radial: { label: 'Радиальный', bg: `radial-gradient(circle at 30% 50%, ${P1}, ${P2} 75%)` },
+    none: { label: 'Без заливки', bg: 'conic-gradient(#3a3a40 0 25%, #26262a 0 50%, #3a3a40 0 75%, #26262a 0) 0 0 / 10px 10px' },
+  }],
+  ['По обложке трека', {
+    cover: { label: 'Размытие', bg: `radial-gradient(circle at 25% 30%, ${P1}, transparent 60%), radial-gradient(circle at 80% 75%, ${P2}, transparent 60%), ${P3}` },
+    liveBlur: { label: 'Живое размытие', live: true, bg: `radial-gradient(circle at 65% 35%, ${P1}, transparent 60%), radial-gradient(circle at 20% 80%, ${P2}, transparent 60%), ${P3}` },
+    coverColor: { label: 'Цвет обложки', bg: P1 },
+    coverGradient: { label: 'Градиент', bg: `linear-gradient(110deg, ${P1}, ${P2}, ${P3})` },
+    flow: { label: 'Переливы', live: true, bg: `radial-gradient(circle at 25% 20%, ${P3}, transparent 55%), radial-gradient(circle at 75% 85%, ${P2}, transparent 55%), ${P1}` },
+    aura: { label: 'Аура', live: true, bg: `conic-gradient(from 40deg, ${P1}, ${P2}, ${P3}, ${P1})` },
+    duotone: { label: 'Дуотон', bg: `linear-gradient(110deg, ${P2}, ${P1})` },
+  }],
+];
+const PATTERN_NAMES = { dots: 'Точки', halftone: 'Полутон', lines: 'Штрих', grid: 'Сетка', scan: 'Строки', checker: 'Шахматка', cross: 'Плюсы', waves: 'Волны', noise: 'Зерно' };
+const patternCards = Object.fromEntries(Object.entries(PATTERN_NAMES).map(([k, label]) => {
+  const p = toastPattern(k, '#d6d6de', k === 'noise' ? 14 : 8);
+  return [k, { label, bg: `${p.bg}, #1a1a1d`, mask: k === 'halftone' }];
+}));
+const DISC = (layers) => `radial-gradient(circle closest-side, #0b0b0c 0 8%, transparent 9%), ${layers}`;
+const PRINT = `conic-gradient(from 30deg, ${P1}, ${P2}, ${P3}, ${P1})`;
+
+// mini drawings of where the progress goes and how it looks
+const FG = '#e9e9ec', DIM = '#4a4a52';
+const MINI = (inner, plain) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true"><rect x="1" y="1" width="46" height="24" rx="4" fill="#2c2c31"/>` +
+  `<rect x="5" y="5" width="11" height="11" rx="2" fill="#55555c"/><rect x="20" y="6" width="17" height="3" rx="1.5" fill="#8a8a93"/>` +
+  (plain ? '' : `<rect x="20" y="11" width="11" height="2" rx="1" fill="#5e5e66"/>`) + inner + '</svg>';
+const LINE = (inner) => `<svg class="mini line" viewBox="0 0 48 12" aria-hidden="true">${inner}</svg>`;
+const range = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const TL = (inner) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true"><path d="M2 23.5h44" stroke="${DIM}"/>` +
+  `<path d="M4 20v7M27 20v7" stroke="${FG}" stroke-opacity=".5"/>${inner}</svg>`;
+const BLOCK = (x, w, h = 12, o = 1) => `<rect x="${x}" y="${21 - h}" width="${w}" height="${h}" rx="2" fill="${FG}" fill-opacity="${o}"/>`;
+const SHOW_MODES = {
+  change: { label: 'Смена', html: TL(BLOCK(4, 11) + BLOCK(27, 11)) },
+  mini: { label: 'Мини', html: TL(BLOCK(4, 10) + BLOCK(14, 13, 6) + BLOCK(27, 10) + BLOCK(37, 9, 6)) },
+  dim: { label: 'Тускло', html: TL(BLOCK(4, 10) + BLOCK(14, 13, 12, 0.3) + BLOCK(27, 10) + BLOCK(37, 9, 12, 0.3)) },
+  always: { label: 'Всегда', html: TL(BLOCK(4, 42)) },
+  hotkey: { label: 'Хоткей', html: TL(`<rect x="13" y="3" width="10" height="7" rx="1.5" fill="none" stroke="${FG}"/>` + BLOCK(16, 14)) },
+};
+SHOW_MODES.mini.off = (s) => s.media === 'none' ? 'Нет картинки: сворачивать нечего' : '';
+const MODE_HELP = {
+  change: 'Появляется при смене трека на время ниже и уходит. Самый ненавязчивый вариант.',
+  mini: 'Появляется целиком при смене трека, потом сворачивается до обложки и остаётся. Следующий трек, хоткей или напоминание снова раскрывают название.',
+  dim: 'Появляется при смене трека, потом остаётся полупрозрачным: видно, что играет, но не отвлекает.',
+  always: 'Висит, пока играет музыка. На каждом новом треке заново проигрывает появление.',
+  hotkey: 'Сам не появляется: только по хоткею «Тост: показать» и по напоминаниям ниже, если они включены.',
+};
+const QR_CONTRAST = (s) => { // QR needs dark modules on a light paper; warn when they are too close
+  const l = (h) => { const n = parseInt(h.slice(1), 16), f = (v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
+  return (l(s.cardPaper) + .05) / (l(s.cardInk) + .05);
+};
+const PROGRESS_WHERE = {
+  none: { label: 'Нет', icon: 'none' },
+  inline: { label: 'Под текстом', html: MINI(`<rect x="20" y="18" width="23" height="2" rx="1" fill="${DIM}"/><rect x="20" y="18" width="12" height="2" rx="1" fill="${FG}"/>`) },
+  edge: { label: 'Снизу', html: MINI(`<path d="M1 22.5h46" stroke="${DIM}" stroke-width="2"/><path d="M1 22.5h24" stroke="${FG}" stroke-width="2"/>`) },
+  top: { label: 'Сверху', html: MINI(`<path d="M1 2.5h46" stroke="${DIM}" stroke-width="2"/><path d="M1 2.5h24" stroke="${FG}" stroke-width="2"/>`) },
+  outline: { label: 'По контуру', html: MINI(`<rect x="1" y="1" width="46" height="24" rx="4" fill="none" stroke="${DIM}" stroke-width="1.5"/>` +
+    `<path d="M24 1H43a4 4 0 0 1 4 4V21a4 4 0 0 1-4 4H30" fill="none" stroke="${FG}" stroke-width="1.5"/>`) },
+  ring: { label: 'Вокруг обложки', html: MINI(`<rect x="3" y="3" width="15" height="15" rx="3" fill="none" stroke="${DIM}" stroke-width="1.5"/>` +
+    `<path d="M10.5 3H15a3 3 0 0 1 3 3V15a3 3 0 0 1-3 3H10" fill="none" stroke="${FG}" stroke-width="1.5"/>`) },
+  wash: { label: 'Заливкой', html: MINI(`<path d="M5 1H26V25H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="${FG}" opacity=".18"/><path d="M26 1v24" stroke="${FG}" stroke-width="1.5"/>`, true) },
+};
+const LINE_STYLES = ['line', 'segments', 'dots'];
+const PROGRESS_STYLES = {
+  line: { label: 'Линия', html: LINE(`<path d="M3 6h42" stroke="${DIM}" stroke-width="3" stroke-linecap="round"/><path d="M3 6h22" stroke="${FG}" stroke-width="3" stroke-linecap="round"/>`) },
+  segments: { label: 'Блоки', html: LINE(range(8, (i) => `<rect x="${2 + i * 5.6}" y="4.5" width="4" height="3" fill="${i < 4 ? FG : DIM}"/>`)) },
+  dots: { label: 'Точки', html: LINE(range(11, (i) => `<circle cx="${3 + i * 4.2}" cy="6" r="1.4" fill="${i < 6 ? FG : DIM}"/>`)) },
+  wave: { label: 'Волна', html: LINE(`<path d="M3 6q2.5-4 5 0t5 0 5 0 5 0" fill="none" stroke="${FG}" stroke-width="1.6" stroke-linecap="round"/><path d="M27 6h18" stroke="${DIM}" stroke-width="1.6" stroke-linecap="round"/>`) },
+  bars: { label: 'Пики', html: LINE(range(15, (i) => { const h = [3, 5, 8, 6, 10, 7, 9, 5, 8, 10, 6, 7, 4, 6, 3][i];
+    return `<rect x="${2 + i * 3}" y="${6 - h / 2}" width="2" height="${h}" fill="${i < 8 ? FG : DIM}"/>`; })) },
+};
+const PROGRESS_FAMILIES = { line: PROGRESS_STYLES.line, wave: PROGRESS_STYLES.wave, bars: PROGRESS_STYLES.bars };
+PROGRESS_FAMILIES.line = { ...PROGRESS_STYLES.line, label: 'Линия' };
+PROGRESS_WHERE.ring.off = PROGRESS_WHERE.wash.off = (s) => s.media === 'none' ? 'Нет картинки: включите её в разделе «Картинка»' : '';
+const bar = (s) => ['inline', 'edge', 'top'].includes(s.progress);
+const trace = (s) => ['outline', 'ring'].includes(s.progress);
+const drawn = (s) => bar(s) || trace(s);
+
+const ANIM_ICON = { slide: 'aSlide', rise: 'aRise', fade: 'aFade', reveal: 'aWipe', flip: 'aFlip', swing: 'aSwing', drop: 'aDrop' };
+const ANIM_CARDS = Object.fromEntries(Object.entries(TOAST_ANIMS).map(([k, f]) => [k, { label: f.label, icon: ANIM_ICON[k] }]));
+// variants that read best with an overshoot: the curve follows them, unless the user chose their own
+const CURVE_HINT = { 'flip/x': 'out-back', 'flip/y': 'out-back', 'slide/stretch': 'out-back', 'rise/stretch': 'out-back', 'drop/sticker': 'out-back', 'drop/toss': 'out-back', 'drop/fall': 'spring-bouncy' };
+function curveFor(anim, variant) {
+  const mine = new Set([TOAST_DEFAULTS.enterCurve, ...Object.values(CURVE_HINT)]);
+  if (!mine.has(S.enterCurve)) return {};
+  return { enterCurve: CURVE_HINT[anim + '/' + variant] || TOAST_DEFAULTS.enterCurve };
+}
+const IDLE = Object.fromEntries([['none', 'Нет'], ['float', 'Левитация'], ['paper', 'Бумага'], ['sway', 'Качание'], ['breathe', 'Дыхание'], ['drift', 'Дрейф'], ['flip', 'Флип'], ['glint', 'Блик']]
+  .map(([k, label]) => [k, k === 'none' ? { label, icon: 'none' } : { label, html: `<span class="ib ${k}"></span>` }]));
+// a QR card sketch: the code and the lines of text beside or under it
+const QRM = (stack, title, text) => {
+  const qr = stack ? 'x="17" y="3"' : 'x="6" y="5"', q = stack ? [17, 3] : [6, 5];
+  const tx = stack ? 14 : 24, w = stack ? 20 : 18, y0 = stack ? 18 : 8;
+  return `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true"><rect x="1" y="1" width="46" height="24" rx="4" fill="#2c2c31"/>` +
+    `<rect ${qr} width="14" height="14" rx="2" fill="#e6e6ea"/><path d="M${q[0] + 2} ${q[1] + 2}h4v4h-4zM${q[0] + 8} ${q[1] + 8}h4v4h-4zM${q[0] + 8} ${q[1] + 2}h2v2h-2z" fill="#2c2c31"/>` +
+    (title ? `<rect x="${tx}" y="${y0}" width="${w}" height="3" rx="1.5" fill="${FG}"/>` : '') +
+    (text ? `<rect x="${tx}" y="${y0 + (title ? 5 : 0)}" width="${w * .75}" height="2" rx="1" fill="#8a8a93"/>` : '') + '</svg>';
+};
+const QRD = (kind) => {
+  const qr = (x, y, n = 14) => `<rect x="${x}" y="${y}" width="${n}" height="${n}" rx="2" fill="#e6e6ea"/><path d="M${x + 2} ${y + 2}h4v4h-4zM${x + 8} ${y + 8}h4v4h-4z" fill="#2c2c31"/>`;
+  const line = (x, y, w, c = FG) => `<rect x="${x}" y="${y}" width="${w}" height="2.6" rx="1.3" fill="${c}"/>`;
+  const wrap = (b) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true">${b}</svg>`;
+  return {
+    toast: wrap(`<rect x="1" y="1" width="46" height="24" rx="4" fill="#2c2c31"/>${qr(6, 6, 14)}${line(24, 9, 18)}${line(24, 14, 12, DIM)}`),
+    ticket: wrap(`<path d="M3 3h42a2 2 0 0 1 2 2v5.5a2.5 2.5 0 0 0 0 5V21a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-5.5a2.5 2.5 0 0 0 0-5V5a2 2 0 0 1 2-2z" fill="#2c2c31" transform="translate(0 0)"/><path d="M22 4v18" stroke="${DIM}" stroke-dasharray="1.5 1.5"/>${qr(5, 6, 14)}${line(26, 9, 16)}${line(26, 14, 10, DIM)}`),
+    sticker: wrap(`<g transform="rotate(-4 24 13)"><rect x="9" y="1.5" width="30" height="23" rx="5" fill="#e8b03a" stroke="#fff" stroke-width="1.6"/>${qr(17, 4, 10).replace('width="10"', 'width="10"')}${line(14, 17, 20, '#222')}</g>`),
+    minimal: wrap(`${qr(17, 2, 13)}${line(14, 18, 20)}${line(18, 22, 12, DIM)}`),
+    brackets: wrap(`<path d="M9 8V4h4M35 4h4v4M39 18v4h-4M13 22H9v-4" fill="none" stroke="${FG}" stroke-width="1.4"/>${qr(17, 6, 14)}${line(18, 22.5, 12, DIM)}`),
+    capsule: wrap(`<rect x="2" y="6" width="44" height="14" rx="7" fill="#2c2c31"/>${qr(5, 8, 10)}${line(19, 10, 20)}${line(19, 14.5, 13, DIM)}`),
+  }[kind];
+};
+const QRS = (dots) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true"><rect x="1" y="1" width="46" height="24" rx="4" fill="#2c2c31"/>` +
+  [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => (r + c) % 2 === 0 || (r === 1 && c === 1) ? (dots ? `<circle cx="${17 + c * 7}" cy="${6.5 + r * 6.5}" r="2.4" fill="${FG}"/>` : `<rect x="${14.8 + c * 7}" y="${4.3 + r * 6.5}" width="4.4" height="4.4" fill="${FG}"/>`) : '')).join('') + '</svg>';
+
+const SECTIONS = [
+  { title: 'Плашка', icon: 'frame', rows: [
+    { t: 'corners' },
+    { t: 'seg', key: 'fit', label: 'Ширина', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
+      off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
+    [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px'), num('padding', 'Поля', 'padding', 4, 36, 1, 'px')],
+    [num('rotate', 'Поворот', 'rotate', -12, 12, 0.5, '°'), num('skew', 'Наклон', 'skew', -20, 20, 0.5, '°')],
+    [num('padX', 'Поля слева и справа, 0 — как общие', 'Лево/право', 0, 60, 1, 'px', { zero: 'как все' }), num('padY', 'Поля сверху и снизу, 0 — как общие', 'Верх/низ', 0, 60, 1, 'px', { zero: 'как все' })],
+    num('gap', 'Зазор между картинкой и текстом, 0 — по полям', 'Зазор', 0, 60, 1, 'px', { zero: 'авто' }),
+    { t: 'seg', key: 'accentBar', label: 'Полоса акцента', cap: 'Полоса акцента на краю', opts: { none: 'Нет', left: 'Слева', top: 'Сверху', right: 'Справа', bottom: 'Снизу' } },
+    num('accentBarW', 'Толщина полосы', 'Толщина', 1, 24, 1, 'px', { when: (s) => s.accentBar !== 'none' }),
+    pct('toastOpacity', 'Прозрачность всей плашки, вместе с текстом', { cap: 'Прозрачность всего' }),
+  ] },
+  { title: 'Заливка', icon: 'fill', rows: [
+    // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
+    { t: 'cards', key: 'bg', groups: FILLS, pick: (v, s) => {
+      const to = DYNAMIC_FILLS.includes(v), from = dyn(s);
+      return { bg: v, ...(to && !from && s.bgOpacity > 0.65 ? { bgOpacity: 0.45 } : {}), ...(!to && from && s.bgOpacity < 0.85 ? { bgOpacity: 0.94 } : {}) };
+    } },
+    [{ t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' },
+     pct('bgOpacity', 'Непрозрачность заливки', { when: (s) => !dyn(s) && s.bg !== 'none' })],
+    [{ t: 'color', key: 'bgColor2', label: 'Второй цвет', when: (s) => ['split', 'gradient', 'radial'].includes(s.bg) },
+     num('bgAngle', 'Угол', 'angle', 0, 360, 1, '°', { when: (s) => ['split', 'gradient', 'coverGradient', 'duotone'].includes(s.bg) }),
+     num('bgSplit', 'Граница цветов', 'split', 0, 100, 1, '%', { when: (s) => s.bg === 'split' }),
+     num('bgSplit', 'Центр по горизонтали', 'dx', 0, 100, 1, '%', { when: (s) => s.bg === 'radial' })],
+    { t: 'check', key: 'bgThree', label: 'Третий цвет посередине', when: (s) => ['gradient', 'radial'].includes(s.bg) },
+    [{ t: 'color', key: 'bgColor3', label: 'Третий цвет', when: (s) => ['gradient', 'radial'].includes(s.bg) && s.bgThree },
+     num('bgMid', 'Где третий цвет', 'mid', 5, 95, 1, '%', { when: (s) => ['gradient', 'radial'].includes(s.bg) && s.bgThree })],
+    [num('bgCenterY', 'Центр по вертикали', 'dy', 0, 100, 1, '%', { when: (s) => s.bg === 'radial' }),
+     num('bgRadius', 'Размер радиального', 'Размер', 20, 200, 1, '%', { when: (s) => s.bg === 'radial' })],
+    { t: 'seg', key: 'bgShape', label: 'Форма', opts: { circle: 'Круг', ellipse: 'Эллипс' }, when: (s) => s.bg === 'radial' },
+    { t: 'note', text: 'Затемнение поверх обложки — чтобы текст читался на любой', when: dyn },
+    [{ t: 'color', key: 'bgColor', label: 'Цвет затемнения', when: dyn }, pct('bgOpacity', 'Сила затемнения', { when: dyn })],
+    [num('coverBlur', 'Размытие', 'blur', 0, 80, 1, 'px', { when: (s) => ['cover', 'liveBlur', 'flow', 'aura'].includes(s.bg) }),
+     num('bgSpeed', 'Скорость движения', 'speed', 0.1, 4, 0.05, '×', { when: (s) => ['liveBlur', 'flow', 'aura'].includes(s.bg) })],
+  ], layers: [
+    { name: 'Узор', has: (s) => s.pattern !== 'none', add: { pattern: 'dots' }, remove: { pattern: 'none' }, rows: [
+      { t: 'cards', key: 'pattern', groups: [[null, patternCards]] },
+      [{ t: 'color', key: 'patternColor', label: 'Цвет узора', when: (s) => s.patternSource === 'custom' }, pct('patternOpacity', 'Видимость узора')],
+      [num('patternSize', 'Шаг узора', 'step', 3, 40, 1, 'px'),
+       { t: 'select', key: 'patternMotion', label: 'Движение узора', opts: { none: 'Без движения', drift: 'Дрейф', rise: 'Вверх', slide: 'Вбок',
+         breathe: 'Дыхание', flicker: 'Мерцание', crt: 'Развёртка ЭЛТ', grain: 'Плёночное зерно' } }],
+      num('patternSpeed', 'Скорость узора', 'speed', 0.1, 4, 0.05, '×', { when: (s) => s.patternMotion !== 'none' }),
+      { t: 'seg', key: 'patternSource', label: 'Откуда цвет узора', opts: { custom: 'Свой', accent: 'Акцент', cover: 'Обложка' } },
+      [num('patternAngle', 'Поворот узора', 'rotate', -180, 180, 1, '°'), { t: 'select', key: 'patternBlend', label: 'Смешивание узора',
+        opts: { normal: 'Обычное', multiply: 'Умножение', screen: 'Экран', overlay: 'Перекрытие', 'soft-light': 'Мягкий свет', difference: 'Разница' } }],
+      [num('patternX', 'Сдвиг узора вбок', 'dx', -60, 60, 1, 'px'), num('patternY', 'Сдвиг узора вниз', 'dy', -60, 60, 1, 'px')],
+    ] },
+  ] },
+  { title: 'Обводка', icon: 'outline', layers: [
+    { name: 'Обводка', has: (s) => s.borderWidth > 0, add: { borderWidth: 2 }, remove: { borderWidth: 0 }, rows: [
+      { t: 'seg', key: 'borderSource', label: 'Цвет обводки', opts: { custom: 'Свой', accent: 'Акцент', cover: 'Обложка', palette: 'Палитра' } },
+      [{ t: 'color', key: 'borderColor', label: 'Цвет обводки', when: (s) => s.borderSource === 'custom' }, num('borderWidth', 'Толщина обводки', 'stroke', 0.5, 12, 0.5, 'px')],
+      [{ t: 'seg', key: 'borderAlign', label: 'Положение', iconOnly: true, opts: { inside: ['inside', 'Внутри'], center: ['center', 'По центру края'], outside: ['outside', 'Снаружи'] } },
+       { t: 'seg', key: 'borderStyle', label: 'Линия', iconOnly: true, opts: { solid: ['solid', 'Сплошная'], dashed: ['dashed', 'Пунктир'], dotted: ['dotted', 'Точки'] } }],
+      { t: 'select', key: 'borderMotion', label: 'Движение обводки', when: (s) => s.borderStyle !== 'solid' || s.borderSource === 'palette',
+        opts: { none: 'Без движения', march: 'Бегущий пунктир', spin: 'Вращение палитры' } },
+    ] },
+  ] },
+  { title: 'Эффекты', icon: 'sparkle', layers: [
+    { name: 'Тень', has: (s) => s.shadow, add: { shadow: true }, remove: { shadow: false }, rows: [
+      { t: 'chips', label: 'Вид тени', opts: [
+        ['Мягкая', { shadowX: 0, shadowY: 10, shadowBlur: 16, shadowOpacity: 0.45 }],
+        ['Парящая', { shadowX: 0, shadowY: 24, shadowBlur: 40, shadowOpacity: 0.35 }],
+        ['Плотная', { shadowX: 0, shadowY: 4, shadowBlur: 6, shadowOpacity: 0.6 }],
+        ['Жёсткая', { shadowX: 6, shadowY: 6, shadowBlur: 0, shadowOpacity: 1 }],
+      ] },
+      { t: 'seg', key: 'shadowTint', label: 'Цвет тени', opts: { custom: 'Свой цвет', cover: 'Цвет обложки' } },
+      [{ t: 'color', key: 'shadowColor', label: 'Цвет тени', when: (s) => s.shadowTint === 'custom' }, pct('shadowOpacity', 'Плотность тени')],
+      [num('shadowX', 'Сдвиг тени вбок', 'dx', -40, 40, 1, 'px'), num('shadowY', 'Сдвиг тени вниз', 'dy', -40, 60, 1, 'px')],
+      [num('shadowBlur', 'Размытие тени', 'blur', 0, 80, 1, 'px'), num('shadowSpread', 'Размах тени: тень шире плашки', 'spread', 0, 40, 1, 'px')],
+    ] },
+    { name: 'Внутренняя тень', has: (s) => s.shadowInner > 0, add: { shadowInner: 16 }, remove: { shadowInner: 0 }, rows: [
+      [num('shadowInner', 'Размытие внутренней тени', 'blur', 1, 60, 1, 'px'), pct('shadowInnerOpacity', 'Плотность внутренней тени')],
+    ] },
+    { name: 'Свечение', has: (s) => s.glow, add: { glow: true }, remove: { glow: false }, rows: [
+      { t: 'seg', key: 'glowSource', label: 'Цвет свечения', opts: { accent: 'Акцент', cover: 'Обложка', palette: 'Палитра', custom: 'Свой' } },
+      { t: 'color', key: 'glowColor', label: 'Цвет свечения', when: (s) => s.glowSource === 'custom' },
+      [num('glowSize', 'Размытие свечения', 'blur', 0, 80, 1, 'px'), num('glowSpread', 'Размах свечения', 'spread', 0, 40, 1, 'px')],
+      [pct('glowStrength', 'Сила свечения'), { t: 'select', key: 'glowMotion', label: 'Движение свечения', opts: { none: 'Ровное', breathe: 'Дыхание' } }],
+    ] },
+    { name: 'Второй слой', note: 'копия формы под плашкой', has: (s) => s.underOn, add: { underOn: true }, remove: { underOn: false }, rows: [
+      [{ t: 'color', key: 'underColor', label: 'Цвет слоя' }, num('underRotate', 'Поворот слоя', 'rotate', -15, 15, 0.5, '°')],
+      [num('underX', 'Сдвиг вбок', 'dx', -40, 40, 1, 'px'), num('underY', 'Сдвиг вниз', 'dy', -40, 40, 1, 'px')],
+      [pct('underOpacity', 'Прозрачность слоя'), num('underBlur', 'Размытие слоя', 'blur', 0, 20, 1, 'px')],
+      num('underScale', 'Размер слоя', 'size', 0.8, 1.3, 0.01, '%', { scale: 100 }),
+    ] },
+  ] },
+  { title: 'Картинка', icon: 'image', rows: [
+    { t: 'cards', key: 'media', cols: 4, groups: [[null, {
+      cover: { label: 'Обложка', icon: 'cover' }, icon: { label: 'Иконка', icon: 'note' }, live: { label: 'Индикатор', icon: 'bars' }, none: { label: 'Ничего', icon: 'none' },
+    }]] },
+    { t: 'cards', key: 'coverStyle', cols: 4, when: cover, groups: [[null, {
+      plain: { label: 'Обычная', icon: 'cover' }, pixel: { label: 'Пиксели', icon: 'pixel' }, disc: { label: 'Пластинка', icon: 'disc' }, album: { label: 'Альбом', icon: 'album' },
+    }]] },
+    { t: 'cards', key: 'discType', cols: 4, when: (s) => cover(s) && ['disc', 'album'].includes(s.coverStyle), groups: [[null, {
+      label: { label: 'Яблоко', disc: DISC(`radial-gradient(circle closest-side, transparent 0 36%, #111 37%), ${PRINT}`) },
+      picture: { label: 'Весь диск', disc: DISC(PRINT) },
+      rim: { label: 'По краю', disc: DISC(`radial-gradient(circle closest-side, #161618 0 32%, transparent 33%), ${PRINT}`) },
+      solid: { label: 'Цельный', disc: DISC(P1) },
+    }]] },
+    { t: 'seg', key: 'discPrint', label: 'Чем печатать', when: (s) => cover(s) && ['disc', 'album'].includes(s.coverStyle),
+      opts: { cover: 'Обложка', color: 'Её цвет', accent: 'Акцент' } },
+    { t: 'cards', key: 'live', when: live, groups: [[null, {
+      eq: { label: 'Эквалайзер', html: `<span class="lv eq">${TOAST_LIVE.eq}</span>` },
+      wave: { label: 'Волна', html: `<span class="lv wave">${TOAST_LIVE.wave}</span>` },
+      dot: { label: 'Точка', html: `<span class="lv dot">${TOAST_LIVE.dot}</span>` },
+      disc: { label: 'Пластинка', html: `<span class="lv disc">${TOAST_LIVE.disc}</span>` },
+      ring: { label: 'Круги', html: `<span class="lv ring">${TOAST_LIVE.ring}</span>` },
+      custom: { label: 'Свой файл', icon: 'upload' },
+    }]] },
+    { t: 'cards', key: 'liveMotion', cols: 3, when: (s) => live(s) && s.live === 'custom', groups: [[null, {
+      none: { label: 'Без движения', html: `<span class="lvm">${svg('note')}</span>` },
+      pulse: { label: 'Пульс', html: `<span class="lvm pulse">${svg('note')}</span>` },
+      spin: { label: 'Вращение', html: `<span class="lvm spin">${svg('note')}</span>` },
+    }]] },
+    [num('mediaSize', 'Размер', 'size', 20, 140, 2, 'px', { when: (s) => s.media !== 'none' }),
+     num('pixelSize', 'Пикселей в ряд', 'pixel', 4, 48, 1, '', { when: (s) => cover(s) && s.coverStyle === 'pixel' }),
+     num('discSpeed', 'Скорость вращения', 'speed', 0, 3, 0.05, '×', { zero: 'стоп', when: (s) => cover(s) && ['disc', 'album'].includes(s.coverStyle) })],
+    { t: 'seg', key: 'mediaPos', label: 'Где картинка', cap: 'Где картинка', opts: { left: 'Слева', right: 'Справа', top: 'Сверху' }, when: (s) => s.media !== 'none' },
+    { t: 'seg', key: 'mediaAlign', label: 'Выравнивание картинки', cap: 'Выравнивание', opts: { start: 'К началу', center: 'По центру', end: 'К концу' }, when: (s) => s.media !== 'none' },
+    [num('mediaZoom', 'Масштаб обложки внутри рамки', 'zoom', 1, 3, 0.05, '×', { when: cover }), num('mediaBright', 'Яркость обложки', 'bright', 0.4, 1.6, 0.05, '%', { scale: 100, when: cover })],
+    [num('mediaX', 'Сдвиг обложки вбок', 'dx', -50, 50, 1, '%', { when: cover }), num('mediaY', 'Сдвиг обложки вниз', 'dy', -50, 50, 1, '%', { when: cover })],
+    [num('mediaSat', 'Насыщенность обложки', 'sat', 0, 2, 0.05, '%', { scale: 100, when: cover }), num('mediaGray', 'Чёрно-белая', 'bw', 0, 1, 0.05, '%', { scale: 100, when: cover })],
+    [num('mediaShadow', 'Тень картинки, 0 — нет', 'Тень', 0, 40, 1, 'px', { zero: 'нет', when: (s) => s.media !== 'none' }), num('mediaGlow', 'Свечение картинки, 0 — нет', 'Свет', 0, 40, 1, 'px', { zero: 'нет', when: (s) => s.media !== 'none' })],
+    num('mediaRadius', 'Скругление обложки', 'radius', 0, 100, 1, '%', { when: (s) => cover(s) && s.coverStyle !== 'disc' && !s.cornersSoft }),
+    { t: 'icons', when: (s) => s.media === 'icon' },
+    { t: 'upload', key: 'liveData', hint: 'GIF, PNG или SVG до 300 КБ', when: (s) => live(s) && s.live === 'custom' },
+    [num('liveSpeed', 'Скорость индикатора', 'speed', 0.25, 3, 0.05, '×', { when: (s) => live(s) && (s.live !== 'custom' || s.liveMotion !== 'none') })],
+  ], layers: [
+    { name: 'Обводка картинки', has: (s) => s.mediaStroke > 0, add: { mediaStroke: 2 }, remove: { mediaStroke: 0 },
+      rows: [[{ t: 'color', key: 'mediaStrokeColor', label: 'Цвет обводки картинки' }, num('mediaStroke', 'Толщина обводки картинки', 'stroke', 0.5, 8, 0.5, 'px')]] },
+  ] },
+  { title: 'Текст', icon: 'text', rows: [
+    { t: 'tiles', key: 'text', opts: {
+      'title-artist': ['Название сверху, исполнитель снизу', '<i></i><i class="a"></i>'],
+      'artist-title': ['Исполнитель сверху, название снизу', '<i class="a"></i><i></i>'],
+      'title': ['Только название', '<i></i>'],
+      'artist': ['Только исполнитель', '<i class="a"></i>'],
+      'line': ['В одну строку', '<span class="r"><i></i><i class="a"></i></span>'],
+      'ticker': ['Бегущая строка', '<i class="run"></i>'],
+    } },
+    { t: 'seg', key: 'textAlign', label: 'Выравнивание текста', cap: 'Выравнивание текста', opts: { start: 'Слева', center: 'По центру', end: 'Справа' } },
+    [num('lineHeight', 'Межстрочный интервал', 'line', 1, 2, 0.05, '×'), num('maxLines', 'Сколько строк разрешено', 'Строк', 1, 4, 1, '', { when: (s) => s.textFit === 'wrap' })],
+    { t: 'seg', key: 'textFit', label: 'Длинный текст', cap: 'Если не влезает', opts: { marquee: 'Бежит', ellipsis: 'Обрезать …', wrap: 'Переносить' }, when: (s) => s.text !== 'ticker' },
+    { t: 'seg', key: 'textContrast', label: 'Читаемость', cap: 'Если цвет текста сливается с фоном', opts: { auto: 'Авто', off: 'Мой цвет' } },
+    { t: 'note', kind: 'tip', text: '**Авто** меняет цвет на чёрный или белый, только когда текст не читается на заливке (учитывает обводку и подложку). Без плашки добавляет мягкую тень. Так же работает карточка QR. Инверсию включают отдельно у названия и исполнителя, в слое «Инверсия».', when: (s) => s.textContrast !== 'off' },
+    { t: 'seg', key: 'sepSource', label: 'Цвет разделителя', cap: 'Цвет разделителя «—»', opts: { accent: 'Акцент', sub: 'Как исполнитель', text: 'Как название' }, when: oneLine },
+    { t: 'select', key: 'lineOrder', label: 'Порядок в строке', opts: { artist: 'Сначала исполнитель', title: 'Сначала название' }, when: oneLine },
+    { t: 'sep', key: 'separator', label: 'Разделитель', picks: ['—', '·', '/', '|', '•', '✦', '★', '♪', '×'], when: oneLine },
+    { t: 'check', key: 'cleanTitle', label: 'Чистить названия: без «Remastered», feat. — к исполнителю' },
+  ] },
+  textSection('t', 'Название', 'title', 'titleSize', 'textColor', (s) => s.text !== 'artist'),
+  textSection('a', 'Исполнитель', 'person', 'artistSize', 'subColor', (s) => s.text !== 'title'),
+  { title: 'Надпись сверху', icon: 'tag', layers: [
+    { name: 'Надпись', has: (s) => s.header !== 'none', add: { header: 'now' }, remove: { header: 'none' }, rows: [
+      { t: 'select', key: 'header', label: 'Надпись', opts: { now: 'Сейчас играет', air: 'В эфире', custom: 'Свой текст' } },
+      { t: 'text', key: 'headerText', label: 'Свой текст надписи', when: (s) => s.header === 'custom' },
+      [{ t: 'check', key: 'headerBox', label: 'На плашке акцента' }, { t: 'check', key: 'headerDot', label: 'Точка эфира' }],
+      [num('headerSize', 'Размер надписи', 'fontsize', 8, 40, 1, 'px'), num('headerGap', 'Отступ до текста', 'gap', 0, 24, 1, 'px')],
+      { t: 'seg', key: 'headerPos', label: 'Где надпись', opts: { above: 'Над текстом', below: 'Под текстом' } },
+      { t: 'check', key: 'hSame', label: 'Шрифт как у названия' },
+      { t: 'font', key: 'hFont', when: (s) => !s.hSame },
+      [{ t: 'weight', key: 'hWeight', font: 'hFont' }, num('hSpacing', 'Разрядка надписи', 'spacing', -10, 50, 1)],
+      { t: 'flags', opts: { hItalic: ['italic', 'Курсив'], hUpper: ['caps', 'Прописные'] } },
+      { t: 'seg', key: 'headerSource', label: 'Цвет надписи', opts: { accent: 'Акцент', text: 'Как название', sub: 'Как исполнитель', custom: 'Свой' } },
+      { t: 'color', key: 'headerColor', label: 'Цвет надписи', when: (s) => s.headerSource === 'custom' },
+    ] },
+  ] },
+  { title: 'Акцент', icon: 'accent', rows: [
+    { t: 'color', key: 'accent', label: 'Акцентный цвет' },
+    { t: 'note', text: 'Иконка, индикатор, надпись, прогресс и свечение' },
+  ] },
+  { title: 'Прогресс и время', icon: 'clock', rows: [
+    { t: 'cards', key: 'progress', cols: 4, groups: [[null, PROGRESS_WHERE]] },
+    { t: 'cards', key: 'progressStyle', cols: 3, groups: [[null, PROGRESS_FAMILIES]], val: (s) => (LINE_STYLES.includes(s.progressStyle) ? 'line' : s.progressStyle),
+      pick: (v, s) => ({ progressStyle: v === 'line' && LINE_STYLES.includes(s.progressStyle) ? s.progressStyle : v }),
+      off: (s) => bar(s) ? '' : s.progress === 'none' ? 'Прогресс выключен' : 'Стили есть только у полосы: «Под текстом», «Снизу» или «Сверху»' },
+    { t: 'seg', key: 'progressStyle', label: 'Вид линии', iconOnly: true, when: (s) => LINE_STYLES.includes(s.progressStyle),
+      opts: { line: ['solid', 'Сплошная'], segments: ['dashed', 'Блоки'], dots: ['dotted', 'Точки'] },
+      off: (s) => bar(s) ? '' : s.progress === 'none' ? 'Прогресс выключен' : 'Стили есть только у полосы: «Под текстом», «Снизу» или «Сверху»' },
+    { t: 'note', text: 'Пики рисуются по названию трека, звук Windows не отдаёт. «Снизу» и «Сверху» растут от края плашки.', when: (s) => bar(s) && s.progressStyle === 'bars' },
+    { t: 'note', text: 'На краю плашки («Снизу», «Сверху») волна становится уровнем: под ней заливка.', when: (s) => ['edge', 'top'].includes(s.progress) && s.progressStyle === 'wave' },
+    [num('progressSize', 'Толщина', 'stroke', 1, 12, 0.5, 'px', { when: drawn }),
+     { t: 'seg', key: 'progressCaps', label: 'Концы', opts: { round: 'Круглые', square: 'Прямые' },
+       when: (s) => trace(s) || (bar(s) && ['line', 'wave'].includes(s.progressStyle)) }],
+    { t: 'seg', key: 'progressFill', label: 'Цвет прогресса', opts: { accent: 'Акцент', cover: 'Обложка', palette: 'Палитра', custom: 'Свой' }, when: (s) => s.progress !== 'none' },
+    [num('progressGap', 'Отступ полосы от текста', 'gap', 0, 24, 1, 'px', { when: (s) => s.progress === 'inline' }), pct('progressOpacity', 'Прозрачность прогресса', { when: (s) => s.progress !== 'none' })],
+    [{ t: 'color', key: 'progressColor', label: 'Цвет прогресса', when: (s) => s.progress !== 'none' && s.progressFill === 'custom' },
+     pct('progressTrack', 'Видимость дорожки', { when: drawn })],
+    { t: 'seg', key: 'progressHead', label: 'Бегунок', opts: { none: 'Без бегунка', dot: 'Точка', tick: 'Черта' }, when: bar },
+    { t: 'seg', key: 'progressHead', label: 'Бегунок', opts: { none: 'Без бегунка', dot: 'Точка' }, when: trace },
+    [num('progressGlow', 'Свечение прогресса', 'sparkle', 0, 24, 1, 'px', { when: drawn }),
+     { t: 'select', key: 'progressMotion', label: 'Движение прогресса', opts: { none: 'Без движения', shimmer: 'Блик', breathe: 'Дыхание' }, when: bar,
+       off: { shimmer: (s) => s.progressStyle === 'wave' ? 'У волны своё движение' : '' } },
+     { t: 'select', key: 'progressMotion', label: 'Движение прогресса', opts: { none: 'Без движения', breathe: 'Дыхание' }, when: trace }],
+    [{ t: 'select', key: 'time', label: 'Время', opts: { none: 'Без времени', elapsed: '0:15', both: '0:15 / 3:34', left: '−3:19' } },
+     { t: 'seg', key: 'timePlace', label: 'Где время', opts: { end: 'Справа', split: 'По краям' }, when: (s) => ['both', 'left'].includes(s.time) }],
+  ] },
+  { title: 'Появление', icon: 'motion', rows: [
+    [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
+    { t: 'cards', key: 'animation', cols: 4, hover: false, groups: [[null, ANIM_CARDS]],
+      pick: (v) => ({ animation: v, animVariant: Object.keys(TOAST_ANIMS[v].variants)[0], ...curveFor(v, Object.keys(TOAST_ANIMS[v].variants)[0]) }) },
+    { t: 'variant' },
+    [num('animDistance', 'Расстояние подъёма', 'dy', 4, 120, 2, 'px', { when: (s) => s.animation === 'rise' }),
+     num('animScale', 'Начальный масштаб', 'size', 0.3, 1, 0.01, '%', { scale: 100, when: (s) => s.animation === 'fade' && ['scale', 'focus'].includes(s.animVariant) }),
+     num('animBlur', 'Начальное размытие', 'blur', 0, 40, 1, 'px', { when: (s) => (s.animation === 'fade' && ['focus', 'zoom'].includes(s.animVariant)) || (s.animation === 'rise' && s.animVariant === 'blur') })],
+    { t: 'check', key: 'stagger', label: 'Каскад: содержимое появляется следом за плашкой' },
+    [num('enterMs', 'Длительность появления', 'Вход', 100, 1500, 10, 'мс'), num('exitMs', 'Длительность исчезновения', 'Выход', 100, 1500, 10, 'мс')],
+    { t: 'curve', key: 'enterCurve', bez: 'enterBezier', ms: 'enterMs', label: 'Кривая появления' },
+    { t: 'curve', key: 'exitCurve', bez: 'exitBezier', ms: 'exitMs', label: 'Кривая исчезновения' },
+    { t: 'check', key: 'calm', label: 'Статично: без движения после появления' },
+    { t: 'note', text: 'Заливка, узор, индикатор, «Ожидание» и свечение стоят на месте. Бегущая строка всё равно движется, иначе длинное название обрежется.', when: (s) => s.calm },
+  ] },
+  { title: 'Ожидание', icon: 'idle', rows: [
+    { t: 'note', text: 'Лёгкое движение плашки, пока она на экране. Наведите на вариант, чтобы увидеть его.' },
+    { t: 'cards', key: 'idle', cols: 4, hover: true, groups: [[null, IDLE]] },
+    [num('idleAmp', 'Сила движения', 'size', 0.2, 2.5, 0.1, '×', { when: (s) => s.idle !== 'none', off: (s) => s.idle === 'flip' ? 'У флипа нет силы: он всегда переворачивается целиком' : '' }),
+     num('idleSpeed', 'Скорость', 'speed', 0.3, 3, 0.1, '×', { when: (s) => s.idle !== 'none' })],
+    { t: 'seg', key: 'idleDir', label: 'Направление', opts: { v: 'Вертикально', h: 'Горизонтально', o: 'По кругу' }, when: (s) => s.idle === 'float' },
+    { t: 'seg', key: 'idlePivot', label: 'Точка подвеса', opts: { center: 'Центр', top: 'Верх', bottom: 'Низ' }, when: (s) => s.idle === 'sway' },
+    { t: 'seg', key: 'idleAxis', label: 'Ось', opts: { y: 'Как дверь', x: 'Как страница' }, when: (s) => s.idle === 'flip' },
+    num('idleFps', 'Кадров в секунду: меньше — рванее', 'Кадры', 2, 15, 1, 'к/с', { when: (s) => s.idle === 'paper' }),
+    num('idleEvery', 'Пауза между повторами', 'Пауза', 1, 30, 1, 'с', { when: (s) => ['flip', 'glint'].includes(s.idle) }),
+    { t: 'note', text: 'Блик: широкий проходит по плашке, а по картинке — узкий, чуть позже.', when: (s) => s.idle === 'glint' },
+    { t: 'note', kind: 'warn', text: 'Включено **«Статично»** в разделе «Появление»: пока оно стоит, плашка не двигается.', when: (s) => s.idle !== 'none' && s.calm },
+  ] },
+  { title: 'Когда показывать', icon: 'clock', rows: [
+    { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
+    ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+     pct('dimOpacity', 'Прозрачность притушенного', { when: (s) => s.showMode === 'dim' })],
+    { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
+    { t: 'note', kind: 'head', text: 'Ещё показывать' },
+    [num('minPlaySec', 'Новый трек: показывать, когда отыграет столько (пролистывание не мигает)', 'Отыграет', 0, 15, 0.5, 'с', { when: (s) => s.showMode !== 'hotkey' }),
+     num('resumeSec', 'После паузы: показывать, если она была дольше', 'Пауза от', 0, 600, 5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
+    [num('remindMin', 'Напоминать каждые, 0 — нет', 'Каждые', 0, 30, 1, 'мин', { zero: 'нет', when: (s) => s.showMode !== 'always' }),
+     { t: 'check', key: 'remindMid', label: 'На середине трека', when: (s) => s.showMode !== 'always' }],
+    { t: 'check', key: 'onLive', label: 'Когда начинается эфир или запись' },
+    { t: 'check', key: 'onScene', label: 'Когда сцена с тостом выходит в эфир' },
+    { t: 'note', kind: 'head', text: 'Не показывать' },
+    { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
+    { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста, через запятую' },
+    { t: 'note', kind: 'tip', text: 'Хоткеи задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Хоткей и закрепление показывают тост даже на тихих сценах. Лайк работает только со **Spicetify**.' },
+  ] },
+  { title: 'Карточка с QR', icon: 'link', rows: [
+    { t: 'cards', key: 'cardSource', cols: 4, tight: true, cap: 'Куда ведёт QR', groups: [[null, {
+      custom: { label: 'Своя', icon: 'link' }, track: { label: 'Трек', icon: 'note' }, album: { label: 'Альбом', icon: 'album' }, artist: { label: 'Исполнитель', icon: 'person' },
+    }]] },
+    { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него карточка не покажется. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
+    { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
+    { t: 'note', kind: 'warn', text: 'Ссылка длиннее **600 символов** в QR не поместится.', when: (s) => s.cardSource === 'custom' && new TextEncoder().encode(s.cardLink).length > 600 },
+    { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
+    { t: 'text', key: 'cardText', label: 'Подпись', eye: 'cardTextOn' },
+    { t: 'cards', key: 'cardStyle', cols: 3, cap: 'Вид карточки: берёт шрифты и цвета тоста, меняет форму', groups: [[null, {
+      toast: { label: 'Как плашка', html: QRD('toast') }, ticket: { label: 'Билет', html: QRD('ticket') }, sticker: { label: 'Наклейка', html: QRD('sticker') },
+      minimal: { label: 'Без фона', html: QRD('minimal') }, brackets: { label: 'Уголки', html: QRD('brackets') }, capsule: { label: 'Капсула', html: QRD('capsule') },
+    }]] },
+    { t: 'select', key: 'cardIdle', label: 'Ожидание карточки', opts: { toast: 'Как у тоста', none: 'Нет', ...Object.fromEntries(Object.entries(IDLE).filter(([k]) => k !== 'none').map(([k, v]) => [k, v.label])) } },
+    num('cardTextScale', 'Размер текста карточки относительно тоста', 'fontsize', 0.5, 1.5, 0.05, '×'),
+    { t: 'seg', key: 'cardTextSource', label: 'Цвет текста карточки', opts: { toast: 'Как у тоста', custom: 'Свой' } },
+    [{ t: 'color', key: 'cardTitleColor', label: 'Цвет заголовка', when: (s) => s.cardTextSource === 'custom' }, { t: 'color', key: 'cardSubColor', label: 'Цвет подписи', when: (s) => s.cardTextSource === 'custom' }],
+    { t: 'seg', key: 'cardFontSource', label: 'Шрифт текста карточки', opts: { toast: 'Как у тоста', custom: 'Свой' } },
+    { t: 'font', key: 'cardTFont', cap: 'Шрифт заголовка', when: (s) => s.cardFontSource === 'custom' },
+    { t: 'font', key: 'cardAFont', cap: 'Шрифт подписи', when: (s) => s.cardFontSource === 'custom' },
+    { t: 'check', key: 'cardInherit', label: 'Брать у тоста узор, второй слой и наклон' },
+    { t: 'note', text: '**Билет** и **капсула** всегда в строку, **наклейка**, **без фона** и **уголки** столбиком. Фон «без фона» и «уголков» — сам кадр: ставьте их туда, где цвет спокойный.', when: (s) => s.cardStyle !== 'toast' },
+    { t: 'pos', key: 'cardPos' },
+    [num('cardPadding', 'Поля карточки, 0 — как у плашки (авто)', 'Поля', 0, 60, 1, 'px', { zero: 'авто' }), num('cardRadius', 'Скругление карточки, 0 — как у плашки', 'Скругл.', 0, 80, 1, 'px', { zero: 'авто' })],
+    [num('cardRotate', 'Поворот карточки', 'rotate', -15, 15, 0.5, '°'), { t: 'seg', key: 'cardFill', label: 'Фон карточки', opts: { toast: 'Плашки', custom: 'Свой' } }],
+    { t: 'color', key: 'cardFillColor', label: 'Цвет фона карточки', when: (s) => s.cardFill === 'custom' },
+    [{ t: 'cards', key: 'cardLayout', cols: 2, cap: 'Расположение', when: (s) => s.cardStyle === 'toast', groups: [[null, { stack: { label: 'Столбиком', html: QRM(true, true, true) }, side: { label: 'В строку', html: QRM(false, true, true) } }]] },
+     { t: 'cards', key: 'cardQRStyle', cols: 2, cap: 'Узор QR', groups: [[null, { square: { label: 'Квадраты', html: QRS(false) }, dots: { label: 'Точки', html: QRS(true) } }]] }],
+    num('cardQR', 'Размер QR', 'size', 96, 320, 4, 'px'),
+    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
+    { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
+    [num('cardShowSec', 'Сколько висит, 0 — до хоткея', 'Висит', 0, 120, 1, 'с', { zero: '∞' }),
+     num('cardEvery', 'Показывать саму каждые, 0 — только по хоткею', 'Каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
+    { t: 'note', text: 'Хоткей в OBS: «TunaToast: карточка с QR». Цвета, шрифты, тень и появление — как у тоста.' },
+  ] },
+];
+
+const frame = document.getElementById('preview');
+const stage = document.getElementById('stage');
+const presetSel = document.getElementById('preset');
+const status = (t) => { document.getElementById('status').textContent = t; };
+const make = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
+const button = (cls, html, label) => { const b = make('button', cls, html); b.type = 'button'; if (label) { b.title = label; b.setAttribute('aria-label', label); } return b; };
+let S = {};
+let zoom = 0;
+const views = []; // {node, when, sync}: everything refresh() updates
+
+function send(msg) { frame.contentWindow.postMessage(msg, '*'); }
+function push() { send({ type: 'settings', settings: S }); fitStage(); }
+// try a value on the preview without keeping it
+function tryOn(extra) { send({ type: 'settings', settings: { ...S, ...extra } }); }
+
+// changing how the card arrives or leaves plays the exit and the entrance once
+const MOTION_KEYS = ['position', 'margin', 'animation', 'animVariant', 'enterMs', 'exitMs', 'animDistance', 'animScale', 'animBlur', 'stagger',
+  'enterCurve', 'exitCurve', 'enterBezier', 'exitBezier'];
+let cycleTimer = 0;
+function cycle() { clearTimeout(cycleTimer); cycleTimer = setTimeout(() => send({ type: 'cycle' }), 350); }
+function set(values) {
+  Object.assign(S, values);
+  if (S.preset) { LASTBASE = S.preset; localStorage.setItem('tunatoast:base', LASTBASE); }
+  S.preset = '';
+  refresh();
+  push();
+  status('Есть несохранённые изменения');
+  if (Object.keys(values).some((k) => MOTION_KEYS.includes(k))) cycle();
+  if (Object.keys(values).some((k) => k.startsWith('card'))) send({ type: 'cmd', cmd: 'card.peek' });
+}
+const set1 = (key, value) => set({ [key]: value });
+const typed = (key, v) => (typeof TOAST_DEFAULTS[key] === 'number' ? +v : v);
+
+// A dropdown under a button: closes on Escape, outside clicks and a second press. While it is
+// open, leaving the list puts the real settings back on the preview.
+// The list opens beside the inspector, level with its button, like a Figma popover, so it never
+// covers the panel or stretches its scroll.
+function dropdown(box, trigger, list, onOpen) {
+  list.hidden = true;
+  const place = (e) => {
+    if (list.hidden || e?.target === list) return;
+    const t = trigger.getBoundingClientRect(), m = 8, vh = innerHeight, st = list.style;
+    if (t.bottom < 0 || t.top > vh) { close(); return; }
+    st.maxHeight = Math.min(560, vh - 2 * m) + 'px';
+    st.left = Math.max(m, box.closest('.inspector').getBoundingClientRect().left - m - list.offsetWidth) + 'px';
+    st.top = Math.max(m, Math.min(t.top - 5, vh - m - list.offsetHeight)) + 'px';
+  };
+  const close = () => {
+    if (list.hidden) return;
+    list.hidden = true;
+    removeEventListener('scroll', place, true);
+    removeEventListener('resize', place);
+    push();
+  };
+  trigger.onclick = () => {
+    if (!list.hidden) { close(); return; }
+    onOpen?.();
+    list.hidden = false;
+    place();
+    addEventListener('scroll', place, true);
+    addEventListener('resize', place);
+    const on = list.querySelector('[aria-pressed=true]');
+    if (on) list.scrollTop = on.offsetTop - (list.clientHeight - on.offsetHeight) / 2;
+  };
+  list.onmouseleave = () => push();
+  document.addEventListener('click', (e) => { if (!box.contains(e.target)) close(); });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !list.hidden) { close(); trigger.focus(); } });
+  return close;
+}
+
+// the weights a font really has, from its Google axis spec (system fonts: regular and bold)
+function weightsOf(name) {
+  const f = TOAST_FONTS.flatMap(([, l]) => l).find((x) => x.name === name);
+  if (!f || f.g === undefined) return [400, 700];
+  if (f.g === '') return [400];
+  const spec = f.g.split('@')[1] || '';
+  const range = spec.match(/(\d+)\.\.(\d+)/);
+  if (range) return Object.keys(WEIGHT_NAMES).map(Number).filter((w) => w >= +range[1] && w <= +range[2]);
+  return [...new Set(spec.split(';').map((p) => +p.split(',').pop()))].sort((a, b) => a - b);
+}
+
+// ---- controls: each returns [node, sync()]
+// ---- colour maths and the recently used colours (kept in the browser)
+function hexToRgb(x) { x = x.replace('#', ''); return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)); }
+const rgbToHex = (r, g, b) => '#' + [r, g, b].map((n) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0')).join('');
+function hsvToRgb(h, s, v) {
+  const f = (n) => { const k = (n + h / 60) % 6; return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255; };
+  return [f(5), f(3), f(1)];
+}
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, mx ? d / mx : 0, mx];
+}
+let RECENT = [];
+try { RECENT = JSON.parse(localStorage.getItem('tunatoast:recent') || '[]').filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 14); } catch { /* none yet */ }
+function remember(x) {
+  x = x.toLowerCase();
+  RECENT = [x, ...RECENT.filter((y) => y !== x)].slice(0, 14);
+  try { localStorage.setItem('tunatoast:recent', JSON.stringify(RECENT)); } catch { /* storage is full or off */ }
+}
+
+const CONTROL = {
+  // a number field; drag its icon sideways or use the arrow keys (Shift for ×10)
+  num(c) {
+    const keys = () => (typeof c.keys === 'function' ? c.keys() : c.keys || [c.key]);
+    const scale = c.scale || 1;
+    const box = make('div', 'num');
+    box.title = c.label;
+    const k = make('span', I[c.icon] ? 'k' : 'k t', I[c.icon] ? svg(c.icon) : c.icon);
+    if (c.turn) k.firstChild.style.transform = `rotate(${c.turn}deg)`;
+    const input = make('input');
+    Object.assign(input, { inputMode: 'decimal', spellcheck: false });
+    input.setAttribute('aria-label', c.label);
+    const unit = make('span', 'u', c.unit);
+    box.append(k, input, unit);
+    const now = () => S[keys()[0]];
+    const show = (force) => {
+      if (!force && document.activeElement === input) return;
+      const v = now();
+      const z = !!c.zero && v === 0;
+      input.value = z ? c.zero : +(v * scale).toFixed(2);
+      unit.hidden = z;
+    };
+    const put = (v) => {
+      v = +Math.min(c.max, Math.max(c.min, Math.round(v / c.step) * c.step)).toFixed(4);
+      set(Object.fromEntries(keys().map((x) => [x, v])));
+    };
+    input.onchange = () => {
+      const v = parseFloat(input.value.replace(',', '.'));
+      if (Number.isFinite(v)) put(v / scale);
+      show(true);
+    };
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') input.blur();
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      put(now() + (e.key === 'ArrowUp' ? 1 : -1) * c.step * (e.shiftKey ? 10 : 1));
+      show(true);
+    };
+    // drag anywhere on the field to change the value (a click still edits); Shift: ×10
+    let moved = false;
+    box.onpointerdown = (e) => {
+      if (e.button !== 0 || (e.target === input && document.activeElement === input)) return;
+      const onInput = e.target === input, x0 = e.clientX, v0 = now();
+      if (onInput) e.preventDefault(); // focus only if it turns out to be a click
+      moved = false;
+      box.setPointerCapture(e.pointerId);
+      box.onpointermove = (m) => {
+        const dx = m.clientX - x0;
+        if (!moved && Math.abs(dx) < 4) return;
+        moved = true;
+        put(v0 + Math.round(dx / 2) * c.step * (m.shiftKey ? 10 : 1)); show(true);
+      };
+      box.onpointerup = box.onpointercancel = () => {
+        box.onpointermove = box.onpointerup = box.onpointercancel = null;
+        if (!moved && onInput) { input.focus(); input.select(); }
+      };
+    };
+    box.onclick = (e) => { if (moved) { moved = false; return; } if (e.target === box || e.target === unit || e.target.closest?.('.k')) input.focus(); };
+    return [box, () => show()];
+  },
+  select(c) {
+    const box = make('div', 'pick small');
+    box.title = c.label;
+    const current = button(null);
+    current.setAttribute('aria-haspopup', 'listbox');
+    current.setAttribute('aria-label', c.label);
+    const name = make('span');
+    current.append(name);
+    current.insertAdjacentHTML('beforeend', svg('chev'));
+    const list = make('div', 'pop');
+    list.append(make('small', null, c.label));
+    for (const [v, label] of Object.entries(c.opts)) {
+      const b = button(null);
+      b.dataset.v = v;
+      b.append(make('span', null, label));
+      b.onmouseenter = b.onfocus = () => { if (!b.classList.contains('na')) tryOn({ [c.key]: typed(c.key, v) }); };
+      b.onclick = () => { if (b.classList.contains('na')) return; close(); set1(c.key, typed(c.key, v)); };
+      list.append(b);
+    }
+    const close = dropdown(box, current, list);
+    box.append(current, list);
+    return [box, () => {
+      name.textContent = c.opts[S[c.key]] ?? S[c.key];
+      for (const b of list.querySelectorAll('[data-v]')) {
+        b.setAttribute('aria-pressed', b.dataset.v === String(S[c.key]));
+        const why = c.off?.[b.dataset.v]?.(S) || '';
+        b.classList.toggle('na', !!why);
+        if (why) b.dataset.tip = why; else delete b.dataset.tip;
+      }
+    }];
+  },
+  // options are 'label' or [icon, label]; iconOnly keeps the label for the tooltip
+  seg(c) {
+    const box = make('div', 'seg');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', c.label);
+    for (const [v, o] of Object.entries(c.opts)) {
+      const [icon, label] = Array.isArray(o) ? o : [null, o];
+      const b = button(null, icon ? svg(icon) : '', c.iconOnly ? label : null);
+      if (!c.iconOnly) b.append(label);
+      b.dataset.v = v;
+      b.onclick = () => { if (!b.classList.contains('na')) set1(c.key, typed(c.key, v)); };
+      box.append(b);
+    }
+    return [box, () => {
+      for (const b of box.children) {
+        b.setAttribute('aria-pressed', b.dataset.v === String(S[c.key]));
+        const why = c.off?.[b.dataset.v]?.(S) || '';
+        b.classList.toggle('na', !!why);
+        b.setAttribute('aria-disabled', !!why);
+        if (why) b.dataset.tip = why; else delete b.dataset.tip;
+      }
+    }];
+  },
+  flags(c) {
+    const box = make('div', 'flags');
+    for (const [key, [icon, label]] of Object.entries(c.opts)) {
+      const b = button('icon-btn', svg(icon), label);
+      b.dataset.k = key;
+      b.onclick = () => set1(key, !S[key]);
+      box.append(b);
+    }
+    return [box, () => { for (const b of box.children) b.setAttribute('aria-pressed', !!S[b.dataset.k]); }];
+  },
+  // quick sets of several values at once
+  chips(c) {
+    const box = make('div', 'chips');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', c.label);
+    const items = c.opts.map(([label, values]) => {
+      const b = button(null);
+      b.textContent = label;
+      b.onclick = () => set(values);
+      b.onmouseenter = () => tryOn(values);
+      box.append(b);
+      return [b, values];
+    });
+    box.onmouseleave = () => push();
+    return [box, () => { for (const [b, values] of items) b.setAttribute('aria-pressed', Object.entries(values).every(([k, v]) => S[k] === v)); }];
+  },
+  // a grid of previews; hovering one tries it on the toast at once
+  cards(c) {
+    const box = make('div');
+    const buttons = [];
+    for (const [group, opts] of c.groups) {
+      if (group) box.append(make('p', 'cap', group));
+      const grid = make('div', 'cards');
+      if (c.cols) grid.style.setProperty('--cols', c.cols);
+      if (c.tight) grid.classList.add('tight');
+      if (c.cols >= 4) grid.classList.add('c4'); // four to a row: smaller type, so «Исполнитель» fits
+      for (const [v, o] of Object.entries(opts)) {
+        const b = button(null);
+        b.dataset.v = v;
+        b.dataset.tip = o.label;
+        const pv = make('span', 'pv' + (o.live ? ' live' : '') + (o.disc ? ' disc' : ''), o.icon ? svg(o.icon) : '');
+        if (o.html) pv.innerHTML = o.html;
+        if (o.bg) pv.style.background = o.bg;
+        if (o.disc) pv.style.setProperty('--d', o.disc);
+        if (o.mask) pv.style.webkitMask = 'linear-gradient(105deg, #000 5%, transparent 80%)';
+        b.append(pv, o.label);
+        const pick = () => (c.pick ? c.pick(v, S) : { [c.key]: v });
+        b.onclick = () => { if (!b.classList.contains('na')) set(pick()); };
+        if (c.hover !== false) b.onmouseenter = () => { if (!b.classList.contains('na')) tryOn(pick()); };
+        b._o = o;
+        grid.append(b);
+        buttons.push(b);
+      }
+      if (c.hover !== false) grid.onmouseleave = () => push();
+      box.append(grid);
+    }
+    return [box, () => {
+      for (const b of buttons) {
+        b.setAttribute('aria-pressed', b.dataset.v === (c.val ? c.val(S) : S[c.key]));
+        const why = b._o.off ? b._o.off(S) : '';
+        b.classList.toggle('na', !!why);
+        b.setAttribute('aria-disabled', !!why);
+        b.dataset.tip = why ? `${b._o.label}: ${why}` : b._o.label;
+      }
+    }];
+  },
+  color(c) {
+    const box = make('div', 'clr');
+    box.title = c.label;
+    const sw = make('button', 'sw'); sw.type = 'button'; sw.setAttribute('aria-label', c.label); sw.setAttribute('aria-haspopup', 'dialog');
+    const hex = Object.assign(make('input', 'hex'), { maxLength: 7, spellcheck: false });
+    hex.setAttribute('aria-label', c.label + ', код');
+    const pop = make('div', 'pop cpop'); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', c.label);
+    pop.innerHTML = `<div class="sv" tabindex="0" role="slider" aria-label="Насыщенность и яркость"><i class="kn"></i></div>
+      <div class="row"><button type="button" class="eye" title="Пипетка: взять цвет с экрана" aria-label="Пипетка" hidden>${svg('pipette')}</button><div class="hue" tabindex="0" role="slider" aria-label="Оттенок" aria-valuemin="0" aria-valuemax="360"><i class="kn"></i></div></div>
+      <div class="row"><span class="now"></span><label class="hexrow"><span>HEX</span><input maxlength="7" spellcheck="false" aria-label="Код цвета"></label></div>
+      <h5>В этом стиле</h5><div class="sws" data-s="style"></div>
+      <h5>Недавние</h5><div class="sws" data-s="recent"></div>`;
+    const $q = (s) => pop.querySelector(s);
+    const sv = $q('.sv'), hue = $q('.hue'), phex = $q('.hexrow input'), eye = $q('.eye');
+    let h = 0, s = 0, v = 0, drag = false; // the picker keeps its own hue and saturation: grey and black have none to read back
+    const toHex = () => rgbToHex(...hsvToRgb(h, s, v));
+    const draw = () => {
+      const hx = toHex();
+      pop.style.setProperty('--v', hx); pop.style.setProperty('--h', h);
+      sv.style.setProperty('--h', h);
+      const k = sv.firstChild, kh = hue.firstChild;
+      k.style.left = s * 100 + '%'; k.style.top = (1 - v) * 100 + '%'; k.style.setProperty('--k', hx);
+      kh.style.left = h / 360 * 100 + '%'; kh.style.setProperty('--k', `hsl(${h} 100% 50%)`);
+      hue.setAttribute('aria-valuenow', Math.round(h)); sv.setAttribute('aria-valuetext', `насыщенность ${Math.round(s * 100)}%, яркость ${Math.round(v * 100)}%`);
+      if (document.activeElement !== phex) phex.value = hx.slice(1);
+    };
+    const apply = () => { draw(); set1(c.key, toHex()); };
+    const fromHex = (x) => { [h, s, v] = rgbToHsv(...hexToRgb(x)); };
+    const dragOn = (el, move) => {
+      el.onpointerdown = (e) => { if (e.button) return; drag = true; try { el.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } move(e); e.preventDefault(); el.focus({ preventScroll: true }); };
+      el.onpointermove = (e) => { if (drag) move(e); };
+      el.onpointerup = el.onpointercancel = () => { if (drag) { drag = false; remember(toHex()); } };
+    };
+    const clamp01 = (x) => Math.max(0, Math.min(1, x));
+    dragOn(sv, (e) => { const r = sv.getBoundingClientRect(); s = clamp01((e.clientX - r.left) / r.width); v = 1 - clamp01((e.clientY - r.top) / r.height); apply(); });
+    dragOn(hue, (e) => { const r = hue.getBoundingClientRect(); h = clamp01((e.clientX - r.left) / r.width) * 360; apply(); });
+    sv.onkeydown = (e) => {
+      const d = (e.shiftKey ? 10 : 1) / 100, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] }[e.key];
+      if (!m) return; e.preventDefault(); s = clamp01(s + m[0]); v = clamp01(v + m[1]); apply(); remember(toHex());
+    };
+    hue.onkeydown = (e) => {
+      const d = e.shiftKey ? 10 : 1, m = { ArrowLeft: -d, ArrowDown: -d, ArrowRight: d, ArrowUp: d }[e.key];
+      if (m === undefined) return; e.preventDefault(); h = (h + m + 360) % 360; apply(); remember(toHex());
+    };
+    const commitHex = (inp) => {
+      let x = '#' + inp.value.trim().replace(/^#/, '');
+      if (/^#[0-9a-f]{3}$/i.test(x)) x = '#' + [...x.slice(1)].map((y) => y + y).join('');
+      if (/^#[0-9a-f]{6}$/i.test(x)) { x = x.toLowerCase(); fromHex(x); draw(); set1(c.key, x); remember(x); }
+      inp.value = S[c.key].slice(1);
+    };
+    phex.onchange = () => commitHex(phex);
+    phex.onkeydown = (e) => { if (e.key === 'Enter') { commitHex(phex); phex.blur(); } };
+    hex.onchange = () => commitHex(hex);
+    hex.onkeydown = (e) => { if (e.key === 'Enter') hex.blur(); };
+    if (window.EyeDropper) {
+      eye.hidden = false;
+      eye.onclick = async () => { try { const r = await new EyeDropper().open(); fromHex(r.sRGBHex); apply(); remember(toHex()); } catch { /* cancelled */ } };
+    }
+    const swatches = (where, list, empty) => {
+      const el = $q(`[data-s=${where}]`); el.replaceChildren();
+      for (const x of list) {
+        const b = make('button'); b.type = 'button'; b.style.setProperty('--v', x); b.title = x.toUpperCase(); b.setAttribute('aria-label', x.toUpperCase());
+        b.onclick = () => { fromHex(x); apply(); remember(x); };
+        el.append(b);
+      }
+      if (!list.length) el.append(Object.assign(make('em'), { textContent: empty }));
+    };
+    const close = dropdown(box, sw, pop, () => {
+      fromHex(S[c.key]); draw();
+      const used = {};
+      for (const k in S) if (k !== c.key && typeof S[k] === 'string' && /^#[0-9a-f]{6}$/i.test(S[k])) used[S[k].toLowerCase()] = (used[S[k].toLowerCase()] || 0) + 1;
+      swatches('style', Object.keys(used).sort((a, b) => used[b] - used[a]).slice(0, 18), 'Других цветов нет');
+      swatches('recent', RECENT, 'Выбранные цвета появятся здесь');
+    });
+    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); sw.focus(); } });
+    box.append(sw, hex, pop);
+    const sync = () => {
+      const x = S[c.key];
+      sw.style.setProperty('--v', x);
+      if (document.activeElement !== hex) hex.value = x.slice(1);
+      if (!drag && rgbToHex(...hsvToRgb(h, s, v)) !== x) { fromHex(x); }
+      if (!pop.hidden) draw();
+    };
+    return [box, sync];
+  },
+  text(c) {
+    const box = make('div', 'txtin');
+    const input = make('input');
+    input.setAttribute('aria-label', c.label);
+    input.placeholder = c.label;
+    input.oninput = () => set1(c.key, input.value);
+    box.append(input);
+    let eye = null;
+    if (c.eye) { // like a layer in Figma: the eye hides the text, a crossed eye means hidden
+      eye = button('icon-btn', '', 'Показать или скрыть: ' + c.label);
+      eye.onclick = () => set1(c.eye, !S[c.eye]);
+      box.append(eye);
+    }
+    return [box, () => {
+      if (input.value !== S[c.key]) input.value = S[c.key];
+      if (eye) {
+        const on = S[c.eye] !== false;
+        eye.innerHTML = svg(on ? 'eye' : 'eyeOff');
+        eye.setAttribute('aria-pressed', String(!on));
+        box.classList.toggle('hid', !on);
+      }
+    }];
+  },
+  check(c) {
+    const box = make('label', 'check');
+    const input = Object.assign(make('input'), { type: 'checkbox' });
+    input.onchange = () => set1(c.key, input.checked);
+    box.append(input, c.label);
+    return [box, () => { input.checked = S[c.key]; }];
+  },
+  // kinds: (none) caption · head — group heading · tip / warn — callout with an icon. **bold** marks the key words
+  note(c) {
+    const p = make('p', 'note' + (c.kind ? ' ' + c.kind : ''));
+    const span = make(c.kind === 'tip' || c.kind === 'warn' ? 'span' : 'b');
+    if (c.kind === 'tip' || c.kind === 'warn') {
+      p.innerHTML = svg(c.kind === 'tip' ? 'info' : 'alert');
+      const parts = c.text.split('**');
+      parts.forEach((t, i) => span.append(i % 2 ? Object.assign(make('b'), { textContent: t }) : document.createTextNode(t)));
+      p.append(span);
+    } else if (c.kind === 'head') p.textContent = c.text;
+    else c.text.split('**').forEach((t, i) => p.append(i % 2 ? Object.assign(make('b'), { textContent: t }) : document.createTextNode(t)));
+    return [p, () => {}];
+  },
+  // the variants of the chosen entrance family; the list is rebuilt when the family changes
+  variant() {
+    const box = make('div', 'seg');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Вариант появления');
+    let fam = null;
+    return [box, () => {
+      if (fam !== S.animation) {
+        fam = S.animation;
+        box.textContent = '';
+        for (const [v, label] of Object.entries(TOAST_ANIMS[fam].variants)) {
+          const b = button(null, '');
+          b.textContent = label;
+          b.dataset.v = v;
+          b.onclick = () => set({ animVariant: v, ...curveFor(S.animation, v) });
+          box.append(b);
+        }
+      }
+      for (const b of box.children) b.setAttribute('aria-pressed', b.dataset.v === S.animVariant);
+    }];
+  },
+  tiles(c) {
+    const box = make('div');
+    const grid = make('div', 'tiles');
+    const cap = make('p', 'note');
+    for (const [v, [title, glyph]] of Object.entries(c.opts)) {
+      const b = button(null, glyph, title);
+      b.dataset.v = v;
+      b.onclick = () => set1(c.key, v);
+      grid.append(b);
+    }
+    box.append(grid, cap);
+    cap.style.marginTop = '6px';
+    return [box, () => {
+      for (const b of grid.children) b.setAttribute('aria-pressed', b.dataset.v === S[c.key]);
+      cap.textContent = c.opts[S[c.key]][0];
+    }];
+  },
+  sep(c) {
+    const box = make('div', 'sepbox');
+    const [field, syncField] = CONTROL.text({ key: c.key, label: c.label });
+    field.querySelector('input').maxLength = 6;
+    const picks = make('div', 'picks');
+    for (const p of c.picks) {
+      const b = button(null);
+      b.textContent = p;
+      b.onclick = () => set1(c.key, p);
+      picks.append(b);
+    }
+    box.append(field, picks);
+    return [box, () => {
+      syncField();
+      for (const b of picks.children) b.setAttribute('aria-pressed', b.textContent === S[c.key]);
+    }];
+  },
+  font(c) {
+    const box = make('div', 'pick font');
+    const current = button(null);
+    current.setAttribute('aria-haspopup', 'listbox');
+    const name = make('span');
+    current.append(name);
+    current.insertAdjacentHTML('beforeend', svg('chev'));
+    const list = make('div', 'pop fonts');
+    for (const [group, fonts] of TOAST_FONTS) {
+      list.append(Object.assign(make('small'), { textContent: group }));
+      for (const font of fonts) {
+        const b = button(null);
+        b.dataset.font = font.name;
+        b.style.fontFamily = `'${font.name}', 'Golos Text', sans-serif`;
+        b.append(make('span', null, font.name), make('span', 'm', 'Сейчас играет'));
+        b.lastChild.style.fontFamily = 'inherit';
+        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: font.name });
+        b.onclick = () => { close(); set1(c.key, font.name); };
+        list.append(b);
+      }
+    }
+    const close = dropdown(box, current, list, () => { for (const font of TOAST_FONTS.flatMap(([, l]) => l)) loadToastFont(font.name); });
+    box.append(current, list);
+    return [box, () => {
+      const font = S[c.key];
+      loadToastFont(font);
+      name.textContent = font;
+      current.style.fontFamily = `'${font}', 'Golos Text', sans-serif`;
+      current.setAttribute('aria-label', 'Шрифт: ' + font);
+      for (const b of list.querySelectorAll('[data-font]')) b.setAttribute('aria-pressed', b.dataset.font === font);
+    }];
+  },
+  // weights of the current font, each shown in itself; hovering one tries it on the toast
+  weight(c) {
+    const box = make('div', 'pick small');
+    const current = button(null);
+    const name = make('span');
+    current.append(name);
+    current.insertAdjacentHTML('beforeend', svg('chev'));
+    const list = make('div', 'pop weights');
+    let shownFor = '';
+    const fill = () => {
+      const font = S[c.font];
+      const ws = weightsOf(font);
+      if (!ws.includes(S[c.key])) ws.push(S[c.key]);
+      shownFor = font + ws.join();
+      list.replaceChildren(...ws.sort((a, b) => a - b).map((w) => {
+        const b = button(null);
+        b.dataset.w = w;
+        b.style.font = `${w} 16px '${font}', 'Golos Text', sans-serif`;
+        b.append(make('span', null, WEIGHT_NAMES[w] || w), make('span', 'm', String(w)));
+        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: w });
+        b.onclick = () => { close(); set1(c.key, w); };
+        b.setAttribute('aria-pressed', w === S[c.key]);
+        return b;
+      }));
+    };
+    const close = dropdown(box, current, list, fill);
+    box.append(current, list);
+    box.title = 'Насыщенность';
+    current.setAttribute('aria-haspopup', 'listbox');
+    return [box, () => {
+      const w = S[c.key];
+      name.textContent = WEIGHT_NAMES[w] || w;
+      current.style.font = `${w} 13px '${S[c.font]}', 'Golos Text', sans-serif`;
+      current.setAttribute('aria-label', 'Насыщенность: ' + (WEIGHT_NAMES[w] || w));
+      if (!list.hidden && shownFor !== S[c.font] + weightsOf(S[c.font]).join()) fill();
+    }];
+  },
+  // a velocity curve: a list with a thumbnail of each (hover runs a dot with it), and a graph
+  // whose two handles bend a cubic-bezier
+  curve(c) {
+    const box = make('div');
+    box.style.display = 'grid';
+    box.style.gap = '8px';
+    const row = make('div', 'curve-row');
+    const pick = make('div', 'pick small');
+    const current = button(null);
+    current.setAttribute('aria-haspopup', 'listbox');
+    const cThumb = make('span');
+    cThumb.style.display = 'contents';
+    const name = make('span');
+    current.append(cThumb, name);
+    current.insertAdjacentHTML('beforeend', svg('chev'));
+    const list = make('div', 'pop curves');
+    const items = [];
+    for (const [group, curves] of TOAST_EASINGS) {
+      list.append(make('small', null, group));
+      for (const [id, label, note, curve] of curves) {
+        const b = button(null, thumb(curve));
+        b.dataset.id = id;
+        const ball = make('span', 'ball', '<i></i>');
+        b.append(make('span', null, label + (note ? ` <span class="m">· ${note}</span>` : '')), ball);
+        b.onmouseenter = b.onfocus = () => { tryOn({ [c.key]: id }); roll(ball, toastEasing(id)); };
+        b.onclick = () => { close(); set1(c.key, id); };
+        list.append(b);
+        items.push(b);
+      }
+    }
+    const close = dropdown(pick, current, list);
+    pick.append(current, list);
+    const open = button('icon-btn', svg('graph'), 'График кривой');
+    row.append(pick, open);
+
+    // the graph: x 0..1 → 20..220, y −0.5..1.5 → 190..10
+    const G = [20, 10, 220, 190], LO = -0.5, HI = 1.5;
+    const gx = (x) => G[0] + x * (G[2] - G[0]), gy = (y) => G[3] - (y - LO) / (HI - LO) * (G[3] - G[1]);
+    const graph = make('div', 'graph');
+    graph.hidden = true;
+    graph.innerHTML = `<svg viewBox="0 0 240 200" role="img" aria-label="${c.label}">
+      <rect class="axis" x="${G[0]}" y="${gy(1)}" width="${G[2] - G[0]}" height="${gy(0) - gy(1)}"/>
+      <line class="guide l1"/><line class="guide l2"/><path class="curve"/>
+      <circle class="h" r="6" data-h="0"/><circle class="h" r="6" data-h="1"/></svg>
+      <div class="foot"><code></code></div>
+      <div class="foot"><span class="ball"><i></i></span><button type="button">${svg('play')}Проиграть</button></div>`;
+    const gsvg = graph.querySelector('svg');
+    const [h1, h2] = graph.querySelectorAll('.h');
+    const code = graph.querySelector('code');
+    const gball = graph.querySelector('.ball');
+    graph.querySelector('.foot button').onclick = () => { roll(gball, toastEasing(S[c.key], S[c.bez]), S[c.ms]); send({ type: 'cycle' }); };
+    open.onclick = () => { graph.hidden = !graph.hidden; open.setAttribute('aria-pressed', !graph.hidden); };
+    for (const h of [h1, h2]) {
+      h.onpointerdown = (e) => {
+        e.preventDefault();
+        h.setPointerCapture(e.pointerId);
+        h.onpointermove = (m) => {
+          const r = gsvg.getBoundingClientRect(), k = 240 / r.width;
+          const x = Math.min(1, Math.max(0, ((m.clientX - r.left) * k - G[0]) / (G[2] - G[0])));
+          const y = Math.min(HI, Math.max(LO, LO + (G[3] - (m.clientY - r.top) * k) / (G[3] - G[1]) * (HI - LO)));
+          const cur = toastCurve(S[c.key], S[c.bez]);
+          const b = Array.isArray(cur) ? [...cur] : [0.2, 0, 0, 1];
+          b.splice(+h.dataset.h * 2, 2, +x.toFixed(2), +y.toFixed(2));
+          set({ [c.key]: 'custom', [c.bez]: b });
+        };
+        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; };
+      };
+    }
+    box.append(row, graph);
+    return [box, () => {
+      const id = S[c.key], curve = toastCurve(id, S[c.bez]);
+      const found = TOAST_EASINGS.flatMap(([, l]) => l).find((e) => e[0] === id);
+      name.textContent = found ? found[1] : 'Своя кривая';
+      cThumb.innerHTML = thumb(curve);
+      for (const b of items) b.setAttribute('aria-pressed', b.dataset.id === id);
+      graph.querySelector('.curve').setAttribute('d', curvePath(curve, G, LO, HI));
+      const bezier = Array.isArray(curve);
+      for (const el of [h1, h2, ...graph.querySelectorAll('.guide')]) el.style.display = bezier ? '' : 'none';
+      if (bezier) {
+        const [x1, y1, x2, y2] = curve;
+        Object.entries({ cx: gx(x1), cy: gy(y1) }).forEach(([a, v]) => h1.setAttribute(a, v));
+        Object.entries({ cx: gx(x2), cy: gy(y2) }).forEach(([a, v]) => h2.setAttribute(a, v));
+        const [l1, l2] = graph.querySelectorAll('.guide');
+        Object.entries({ x1: gx(0), y1: gy(0), x2: gx(x1), y2: gy(y1) }).forEach(([a, v]) => l1.setAttribute(a, v));
+        Object.entries({ x1: gx(1), y1: gy(1), x2: gx(x2), y2: gy(y2) }).forEach(([a, v]) => l2.setAttribute(a, v));
+      }
+      code.textContent = bezier ? `cubic-bezier(${curve.join(', ')})` : `пружина, затухание ζ ${curve.spring}`;
+    }];
+  },
+  icons() {
+    const box = make('div', 'icons');
+    const buttons = [];
+    for (const p of TOAST_ICONS) {
+      const pack = make('div', 'pack');
+      const row = make('div');
+      for (const i of p.icons) {
+        const b = button(null, i.svg, `${i.name} (${p.name})`);
+        b.dataset.v = i.id;
+        b.onclick = () => set1('icon', i.id);
+        row.append(b);
+        buttons.push(b);
+      }
+      pack.append(Object.assign(make('small'), { textContent: `${p.name} · ${p.license}` }), row);
+      box.append(pack);
+    }
+    const [own, syncOwn] = CONTROL.upload({ key: 'iconData', hint: 'Своя: SVG, PNG или GIF до 300 КБ', also: { icon: 'custom' } });
+    const thumbBox = own.querySelector('.thumb');
+    thumbBox.onclick = () => S.iconData && set1('icon', 'custom');
+    box.append(own);
+    return [box, () => {
+      for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.v === S.icon);
+      thumbBox.style.boxShadow = S.icon === 'custom' ? 'inset 0 0 0 1px var(--sel)' : '';
+      syncOwn();
+    }];
+  },
+  // a picture from disk, kept in the settings as a data URL
+  upload(c) {
+    const box = make('div', 'upload');
+    const file = Object.assign(make('input'), { type: 'file', accept: 'image/*', hidden: true });
+    const load = button('load');
+    load.textContent = 'Загрузить файл';
+    const pic = make('span', 'thumb');
+    const hint = make('span');
+    hint.textContent = c.hint;
+    load.onclick = () => file.click();
+    file.onchange = () => {
+      const f = file.files[0];
+      file.value = '';
+      if (!f) return;
+      if (f.size > 300 * 1024) { status(`Файл ${Math.round(f.size / 1024)} КБ, нужно до 300 КБ`); return; }
+      const r = new FileReader();
+      r.onload = () => set({ ...c.also, [c.key]: r.result });
+      r.readAsDataURL(f);
+    };
+    box.append(file, load, pic, hint);
+    return [box, () => {
+      const src = S[c.key];
+      if (pic.firstChild?.src !== src) pic.replaceChildren(...(src ? [Object.assign(make('img'), { src, alt: '' })] : []));
+    }];
+  },
+  pos(c) {
+    const box = make('div', 'pos');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Место на экране');
+    const names = { tl: 'Сверху слева', tc: 'Сверху по центру', tr: 'Сверху справа', bl: 'Снизу слева', bc: 'Снизу по центру', br: 'Снизу справа' };
+    for (const [v, label] of Object.entries(names)) {
+      const b = button(null, '', label);
+      b.dataset.v = v;
+      b.onclick = () => set1(c.key, v);
+      box.append(b);
+    }
+    return [box, () => { for (const b of box.children) b.setAttribute('aria-pressed', b.dataset.v === S[c.key]); }];
+  },
+  // a sketch of the plate: drag a corner, or type its value; the cover inside shows the soft link
+  corners() {
+    const KEYS = ['rTL', 'rTR', 'rBR', 'rBL'];
+    const NAMES = ['Левый верхний угол', 'Правый верхний угол', 'Правый нижний угол', 'Левый нижний угол'];
+    const box = make('div', 'corners');
+    const mini = make('div', 'mini');
+    const media = make('div', 'mini-media');
+    mini.append(media);
+    mini.style.gridArea = 'mini';
+    const H = 72, P = 9; // sketch height and padding
+    const fields = KEYS.map((k, i) => {
+      const [node, sync] = CONTROL.num({ keys: () => (S.cornersSplit ? [k] : KEYS), label: NAMES[i], icon: 'corner', turn: i * 90, min: 0, max: 100, step: 1, unit: '%' });
+      node.style.gridArea = ['tl', 'tr', 'br', 'bl'][i];
+      box.append(node);
+      return sync;
+    });
+    const handles = KEYS.map((k, i) => {
+      const h = make('span', 'hnd');
+      h.onpointerdown = (e) => {
+        e.preventDefault();
+        h.setPointerCapture(e.pointerId);
+        h.onpointermove = (m) => {
+          const r = mini.getBoundingClientRect();
+          const dx = i === 0 || i === 3 ? m.clientX - r.left : r.right - m.clientX;
+          const dy = i < 2 ? m.clientY - r.top : r.bottom - m.clientY;
+          // the handle is the centre of the corner's arc: its distance from the corner is the radius
+          const v = Math.round(Math.min(100, Math.max(0, (dx + dy) / 2 / (Math.min(r.width, H) / 2) * 100)));
+          set(Object.fromEntries((S.cornersSplit ? [k] : KEYS).map((x) => [x, v])));
+        };
+        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; };
+      };
+      mini.append(h);
+      return h;
+    });
+    const tools = make('div', 'ctools');
+    tools.style.gridArea = 'tools';
+    const round = button('icon-btn', svg('round'), 'Скруглённые углы');
+    const cut = button('icon-btn', svg('cut'), 'Срезанные углы');
+    const link = button('icon-btn', svg('link'), 'Все углы одинаковые');
+    const soft = button('soft', svg('soft') + '<span>Мягкая связь</span>', 'Мягкая связь: обложка повторяет углы плашки');
+    round.onclick = () => set1('corner', 'round');
+    cut.onclick = () => set1('corner', 'cut');
+    link.onclick = () => set(S.cornersSplit ? { cornersSplit: false, rTR: S.rTL, rBR: S.rTL, rBL: S.rTL } : { cornersSplit: true });
+    soft.onclick = () => set1('cornersSoft', !S.cornersSoft);
+    tools.append(round, cut, make('span', 'div'), link, soft);
+    box.append(mini, tools);
+
+    const shape = (node, w, h, r) => {
+      if (S.corner === 'cut') {
+        const [a, b, c, d] = r;
+        node.style.borderRadius = '0';
+        node.style.clipPath = `polygon(${a}px 0, ${w - b}px 0, ${w}px ${b}px, ${w}px ${h - c}px, ${w - c}px ${h}px, ${d}px ${h}px, 0 ${h - d}px, 0 ${a}px)`;
+      } else { node.style.clipPath = 'none'; node.style.borderRadius = r.map((x) => x + 'px').join(' '); }
+    };
+    // the same geometry as layoutShape() in toast.html
+    const draw = () => {
+      const w = mini.clientWidth || 150, max = Math.min(w, H) / 2;
+      const r = KEYS.map((k) => S[k] / 100 * max);
+      shape(mini, w, H, r);
+      const m = H - 2 * P;
+      media.hidden = !cover(S);
+      if (S.coverStyle === 'disc') { media.style.clipPath = 'none'; media.style.borderRadius = '50%'; }
+      else {
+        const inset = S.corner === 'cut' ? P * (2 - Math.SQRT2) : P;
+        const top = Math.max(0, r[0] - inset), bottom = Math.max(0, r[3] - inset);
+        const mr = S.cornersSoft ? [top, top, bottom, bottom] : Array(4).fill(S.mediaRadius / 100 * m / 2);
+        shape(media, m, m, mr.map((x) => Math.min(x, m / 2)));
+      }
+      handles.forEach((h, i) => {
+        const d = Math.max(8, r[i]);
+        h.style.left = (i === 0 || i === 3 ? d : w - d) + 'px';
+        h.style.top = (i < 2 ? d : H - d) + 'px';
+      });
+    };
+    new ResizeObserver(draw).observe(mini);
+    return [box, () => {
+      fields.forEach((sync) => sync());
+      round.setAttribute('aria-pressed', S.corner === 'round');
+      cut.setAttribute('aria-pressed', S.corner === 'cut');
+      link.setAttribute('aria-pressed', !S.cornersSplit);
+      soft.setAttribute('aria-pressed', S.cornersSoft);
+      draw();
+    }];
+  },
+};
+
+// ---- building the inspector
+const CAPS = { position: 'Где на экране', margin: 'Отступ от края', width: 'Ширина', tFont: 'Шрифт', accent: 'Акцентный цвет', bgColor: 'Цвет заливки',
+  cardLink: 'Ссылка для QR', cardTitle: 'Заголовок над QR', cardText: 'Подпись', cardPos: 'Где на экране', dimOpacity: 'Яркость притушенного' };
+function row(spec) {
+  const cells = (Array.isArray(spec) ? spec : [spec]).map((c) => {
+    let [node, sync] = CONTROL[c.t](c);
+    const when = c.adv ? (s) => EXPERT && (!c.when || c.when(s)) : c.when;
+    const cap = c.cap || CAPS[c.key];
+    if (cap) { // «Просто» shows a caption over the field; «Всё» keeps the compact icon form
+      const f = make('div', 'field');
+      f.append(make('span', 'fl', cap), node);
+      node = f;
+    }
+    views.push({ node, when, sync });
+    if (c.off && typeof c.off === 'function') views.push({ node, sync: () => {
+      const why = c.off(S);
+      node.classList.toggle('na-block', !!why);
+      if (why) node.dataset.tip = why; else delete node.dataset.tip;
+    } });
+    return { node, when };
+  });
+  const el = make('div', 'row');
+  el.append(...cells.map((c) => c.node));
+  // a row is as many columns as it has visible cells
+  views.push({ node: el, sync: () => {
+    const n = cells.filter((c) => !c.when || c.when(S)).length;
+    el.hidden = !n;
+    el.style.setProperty('--n', n);
+  } });
+  return el;
+}
+
+let openMenu = null;
+function closeMenu() { openMenu?.remove(); openMenu = null; }
+document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target) && !e.target.closest('.add')) closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+function section(sec) {
+  const el = make('section', 'sec');
+  const head = make('div', 'sec-head', sec.icon ? svg(sec.icon) : '');
+  head.append(make('h2', null, sec.title));
+  el.append(head);
+  for (const r of sec.rows || []) el.append(row(r));
+  const layers = sec.layers || [];
+  // a section that is only one thing (the outline, the header) turns it on and off from its title
+  const toggle = !sec.rows && layers.length === 1;
+  for (const l of layers) {
+    const box = make('div', 'layer');
+    if (!toggle) {
+      const lh = make('div', 'layer-head');
+      lh.append(make('span', null, l.name));
+      if (l.note) lh.append(make('small', null, l.note));
+      const rm = button('icon-btn', svg('minus'), 'Убрать: ' + l.name);
+      rm.onclick = () => set(l.remove);
+      lh.append(rm);
+      box.append(lh);
+    }
+    for (const r of l.rows || []) box.append(row(r));
+    el.append(box);
+    views.push({ node: box, when: l.has });
+  }
+  if (layers.length) {
+    const add = button('icon-btn add', svg('plus'), 'Добавить');
+    const rm = button('icon-btn', svg('minus'), 'Убрать');
+    head.append(add);
+    add.onclick = () => {
+      const missing = layers.filter((l) => !l.has(S));
+      if (missing.length === 1) { set(missing[0].add); return; }
+      if (openMenu) { closeMenu(); return; }
+      openMenu = make('div', 'menu');
+      openMenu.setAttribute('role', 'menu');
+      for (const l of missing) {
+        const b = button(null);
+        b.setAttribute('role', 'menuitem');
+        b.textContent = l.name;
+        b.onclick = () => { closeMenu(); set(l.add); };
+        openMenu.append(b);
+      }
+      el.append(openMenu);
+      openMenu.firstChild.focus();
+    };
+    if (toggle) { head.append(rm); rm.onclick = () => set(layers[0].remove); }
+    views.push({ node: el, sync: () => {
+      const on = layers.filter((l) => l.has(S)).length;
+      add.hidden = on === layers.length;
+      rm.hidden = !toggle || !on;
+      const missing = layers.filter((l) => !l.has(S));
+      add.title = missing.length === 1 ? 'Добавить: ' + missing[0].name.toLowerCase() : 'Добавить';
+      add.setAttribute('aria-label', add.title);
+      el.classList.toggle('empty', !sec.rows && !on);
+    } });
+  }
+  views.push({ node: el, when: sec.when });
+  return el;
+}
+
+function refresh() {
+  for (const v of views) {
+    if (v.when) v.node.hidden = !v.when(S);
+    v.sync?.();
+  }
+  document.getElementById('rest').hidden = !['mini', 'dim'].includes(S.showMode);
+  presetSel.value = S.preset || '';
+  syncPresetBtn();
+}
+
+// ---- template drawer and the style icon
+const SLEEVE = ['#e0629f', '#4fcfc2', '#f6d44c'];
+const hx = (h) => { h = String(h || '#000').replace('#', ''); if (h.length === 3) h = [...h].map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const rgbaOf = (h, a = 1) => `rgba(${hx(h).join(',')},${a})`;
+function plateCss(s) {
+  const o = s.bgOpacity ?? 1, a = s.bgAngle ?? 115;
+  switch (s.bg) {
+    case 'none': return null;
+    case 'solid': return rgbaOf(s.bgColor, Math.max(.85, o));
+    case 'split': { const p = s.bgSplit ?? 50; return `linear-gradient(${a}deg, ${s.bgColor} ${p}%, ${s.bgColor2} ${p}%)`; }
+    case 'gradient': return s.bgThree ? `linear-gradient(${a}deg, ${s.bgColor}, ${s.bgColor3} ${s.bgMid ?? 50}%, ${s.bgColor2})` : `linear-gradient(${a}deg, ${s.bgColor}, ${s.bgColor2})`;
+    case 'cover': return `linear-gradient(${a}deg, ${SLEEVE[0]}aa, ${SLEEVE[1]}aa), #2a2d35`;
+    case 'coverGradient': return `linear-gradient(${a}deg, ${SLEEVE[0]}, ${SLEEVE[1]})`;
+    default: return `linear-gradient(${a}deg, ${rgbaOf(s.bgColor, o)}, ${rgbaOf(s.bgColor2, o)})`;
+  }
+}
+function patternCss(s) {
+  if (!s.pattern || s.pattern === 'none') return '';
+  const c = rgbaOf(s.patternColor || '#fff', Math.min(.8, (s.patternOpacity ?? .15) * 3));
+  if (/line|stripe|diag|hatch/i.test(s.pattern)) return `repeating-linear-gradient(135deg, ${c} 0 2px, transparent 2px 7px)`;
+  if (/grid|check/i.test(s.pattern)) return `linear-gradient(${c} 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, ${c} 1px, transparent 1px) 0 0 / 8px 8px`;
+  return `radial-gradient(circle, ${c} 1.6px, transparent 2px) 0 0 / 7px 7px`;
+}
+function styleIcon(s, z = 1) {
+  const f = plateCss(s), has = s.progress && s.progress !== 'none';
+  const cr = (v) => Math.min(16, Math.round((v ?? 0) * .55));
+  const rad = s.cornersSplit ? [s.rTL, s.rTR, s.rBR, s.rBL].map(cr).join('px ') + 'px' : cr(s.rTL) + 'px';
+  const ring = s.borderWidth > 0 ? `inset 0 0 0 2px ${rgbaOf(s.borderColor || '#fff', .9)}` : '';
+  const cov = `linear-gradient(135deg, ${SLEEVE[0]}, ${SLEEVE[1]} 60%, ${SLEEVE[2]})`;
+  let cv;
+  if (s.coverStyle === 'disc') cv = `border-radius:50%;background:radial-gradient(circle,#111 0 11%,${SLEEVE[2]} 12% 26%,transparent 27%),repeating-radial-gradient(#26282f 0 2px,#16171b 2px 4px)`;
+  else if (s.coverStyle === 'album') cv = `border-radius:50%;background:radial-gradient(circle,#111 0 7%,transparent 8%),${cov}`;
+  else if (s.coverStyle === 'pixel') cv = `border-radius:2px;background:conic-gradient(rgb(0 0 0 / .32) 25%, transparent 0 50%, rgb(0 0 0 / .32) 0 75%, transparent 0) 0 0 / 12px 12px,${cov}`;
+  else cv = `border-radius:${Math.min(50, Math.round((s.mediaRadius ?? 20) * .9))}%;background:${cov}`;
+  const strip = f ? `background:${f};border-radius:${Math.min(8, cr(s.rTL))}px` : 'background:rgb(18 19 23 / .88);border-radius:5px';
+  const bar = (r, col, h, w) => {
+    const box = s[r + 'Box'] === 'box', it = s[r + 'Italic'];
+    const wt = s[r + 'Weight'] ?? (r === 't' ? 700 : 400);
+    const hh = Math.round(h * (wt >= 800 ? 1.25 : wt <= 400 ? .75 : 1));
+    return `<b style="height:${hh}px;width:${w}%;background:${col};${it ? 'transform:skewX(-18deg);' : ''}${box ? `outline:2px solid ${s[r + 'BoxColor']};outline-offset:1px;box-shadow:0 0 0 3px ${s[r + 'BoxColor']}` : ''}${s[r + 'Upper'] ? 'border-radius:0' : ''}"></b>`;
+  };
+  const head = s.header && s.header !== 'none' ? `<i class="lab" style="background:${s.accent};${s.headerBox ? 'box-shadow:0 0 0 2px ' + s.accent + '55' : ''}"></i>` : '';
+  const prog = has ? `<span class="pr"><i style="background:${s.progressFill === 'accent' || !s.progressFill ? s.accent : s.progressColor || s.accent}"></i></span>` : '';
+  return `<span class="pw" style="--z:${z}"><span class="pi"><span class="pl ${f ? '' : 'nof'}" style="border-radius:${rad};${f ? 'background:' + f + ';' : ''}${ring ? 'box-shadow:' + ring : ''}">${patternCss(s) ? `<i style="background:${patternCss(s)}"></i>` : ''}</span>
+    <i class="cv" style="${cv}"></i>${head}<span class="st" style="${strip}">${bar('t', s.textColor, 7, 82)}${bar('a', s.subColor, 4, 52)}${prog}</span></span></span>`;
+}
+// ---- my templates: saved next to the settings (presets.json), or in this browser when the page is opened from a file
+const ICO = {
+  plus: '<path d="M8 3.5v9M3.5 8h9"/>', pen: '<path d="m10.5 3.5 2 2-7 7H3.5v-2z"/>', out: '<path d="M8 10V2.5M5 5l3-3 3 3M3 9.5v3h10v-3"/>', del: '<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/>',
+};
+const ico = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICO[n]}</svg>`;
+const COLOR = /^#[0-9a-f]{6}$/i;
+// imported files are untrusted: keep only the keys the toast knows, with the type each one has by default (colors stay colors)
+function cleanSettings(raw) {
+  const o = {};
+  for (const k in TOAST_DEFAULTS) {
+    const d = TOAST_DEFAULTS[k], v = raw && raw[k];
+    if (typeof d === 'number') o[k] = typeof v === 'number' && isFinite(v) ? v : d;
+    else if (typeof d === 'boolean') o[k] = typeof v === 'boolean' ? v : d;
+    else if (typeof v !== 'string') o[k] = d;
+    else if (COLOR.test(d)) o[k] = COLOR.test(v) ? v : d;
+    else o[k] = v.length > (/Data$/.test(k) ? 700000 : 2000) ? d : v;
+  }
+  return TOAST_MIGRATE(o);
+}
+const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (a[k] !== b[k]) return false; return true; };
+let USER = [], LASTBASE = localStorage.getItem('tunatoast:base') || '';
+const ALL = () => TOAST_PRESETS.concat(USER);
+const uid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function uniqName(n, skip) {
+  n = (n || '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'Мой стиль';
+  const taken = (x) => ALL().some((p) => p.id !== skip && p.name.toLowerCase() === x.toLowerCase());
+  if (!taken(n)) return n;
+  for (let i = 2; ; i++) if (!taken(`${n} ${i}`)) return `${n} ${i}`;
+}
+async function loadUser() {
+  try {
+    const r = SERVED ? await (await fetch('/api/presets', { cache: 'no-store' })).json() : JSON.parse(localStorage.getItem('tunatoast:presets') || '[]');
+    const list = Array.isArray(r) ? r : r.presets || [];
+    USER = [];
+    for (const x of list) if (x && x.id && x.name && x.settings) USER.push({ id: String(x.id), name: String(x.name).slice(0, 40), settings: cleanSettings(x.settings) });
+  } catch { USER = []; }
+  renderDrawer(); syncPresetBtn();
+}
+const pack = (list) => JSON.stringify({ format: 'tunatoast-presets', v: 1, presets: list.map(({ id, name, settings }) => ({ id, name, settings })) }, null, 1);
+async function saveUser() {
+  try {
+    if (SERVED) { const r = await fetch('/api/presets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: pack(USER) }); if (!r.ok) throw new Error(r.status); }
+    else localStorage.setItem('tunatoast:presets', pack(USER));
+    return true;
+  } catch (e) { status('Шаблоны не сохранились: ' + e.message); return false; }
+}
+const snapshot = () => cleanSettings(S);
+
+const drawer = document.createElement('div');
+drawer.id = 'drawer'; drawer.className = 'drawer'; drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-label', 'Шаблоны');
+drawer.innerHTML = `<h3>Шаблоны <small>Esc закрывает</small><span class="dact"><button type="button" id="pImp">${ico('out').replace('<svg class="i"', '<svg class="i" style="transform:scaleY(-1)"')}Импорт</button><button type="button" id="pExp">${ico('out')}Экспорт</button></span></h3>
+  <h4>Мои</h4><div class="pgrid" id="pmine"></div>
+  <h4>Готовые</h4><div class="pgrid" id="pbuilt"></div>
+  <div class="snack" role="status" hidden><span></span><button type="button">Отменить</button></div>
+  <input type="file" id="pFile" accept=".json,application/json" hidden>`;
+document.body.appendChild(drawer);
+const pmine = drawer.querySelector('#pmine'), pbuilt = drawer.querySelector('#pbuilt'), snack = drawer.querySelector('.snack');
+const presetBtn = document.getElementById('presetBtn');
+
+let snackTimer = 0;
+function note(text, undo) {
+  clearTimeout(snackTimer);
+  snack.hidden = false; snack.firstChild.textContent = text;
+  const b = snack.querySelector('button'); b.hidden = !undo; b.onclick = () => { undo(); snack.hidden = true; };
+  snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
+}
+function pcard(p, mine) {
+  const w = document.createElement('div'); w.className = 'pc'; w.dataset.id = p.id;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pcard'; b.title = p.name;
+  b.innerHTML = styleIcon(p.settings) + '<span class="nm"></span>'; b.lastChild.textContent = p.name;
+  b.onclick = () => { usePreset(p.id); closeDrawer(); };
+  w.append(b);
+  if (mine) {
+    const acts = document.createElement('span'); acts.className = 'acts';
+    for (const [n, label, fn] of [['pen', 'Переименовать', () => renameStart(w, p)], ['out', 'Экспортировать', () => download(pack([p]), `tunatoast-${p.name}`)], ['del', 'Удалить', () => removeUser(p)]]) {
+      const x = document.createElement('button'); x.type = 'button'; x.title = label; x.setAttribute('aria-label', `${label}: ${p.name}`); x.innerHTML = ico(n); x.onclick = fn; acts.append(x);
+    }
+    w.append(acts);
+  }
+  return w;
+}
+function renderDrawer() {
+  pbuilt.replaceChildren(...TOAST_PRESETS.map((p) => pcard(p, false)));
+  const tiles = USER.map((p) => pcard(p, true));
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'pcard padd';
+  add.innerHTML = '<span class="plus">' + ico('plus') + '</span><span class="nm">Сохранить текущий</span>'; add.onclick = saveFormOpen;
+  pmine.replaceChildren(add, ...tiles);
+  if (!USER.length) { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Настройте вид тоста и сохраните: он появится здесь рядом с готовыми.'; pmine.append(h); }
+  syncPresetBtn();
+}
+function syncPresetBtn() {
+  const all = ALL();
+  const cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(p.settings, S));
+  const base = !cur && all.find((p) => p.id === LASTBASE);
+  presetBtn.querySelector('.pw').outerHTML = styleIcon(cur ? cur.settings : S, .34);
+  document.getElementById('presetName').textContent = cur ? cur.name : 'Свой';
+  presetBtn.title = cur ? cur.name : base ? `Свой, на основе «${base.name}»` : 'Свой';
+  for (const c of drawer.querySelectorAll('.pc')) { c.classList.toggle('mod', !!base && c.dataset.id === base.id); c.firstChild.setAttribute('aria-pressed', String(!!cur && c.dataset.id === cur.id)); }
+  const add = pmine.querySelector('.padd .pw'); if (add) add.outerHTML = styleIcon(S, 1);
+}
+// save form: a wide tile in place of the "save" tile
+function saveFormOpen() {
+  const old = pmine.querySelector('.sform'); if (old) { old.querySelector('input').focus(); return; }
+  const all = ALL(), cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(p.settings, S));
+  const base = cur ? null : USER.find((p) => p.id === LASTBASE);
+  const f = document.createElement('form'); f.className = 'pcard sform';
+  f.innerHTML = styleIcon(S, 1) + `<span class="fc"><label>Название<input maxlength="40" autocomplete="off" spellcheck="false"></label><span class="row"><button class="primary" type="submit">Сохранить</button>${base ? '<button type="button" class="upd"></button>' : ''}<button type="button" class="cx">Отмена</button></span></span>`;
+  const inp = f.querySelector('input'); inp.value = uniqName(base ? base.name + ' (копия)' : cur ? cur.name + ' (копия)' : 'Мой стиль');
+  if (base) f.querySelector('.upd').textContent = `Обновить «${base.name.length > 14 ? base.name.slice(0, 13) + '…' : base.name}»`;
+  pmine.querySelector('.padd').after(f);
+  pmine.querySelector('.padd').hidden = true;
+  const close = () => { f.remove(); pmine.querySelector('.padd').hidden = false; };
+  f.onsubmit = async (e) => { e.preventDefault(); const p = { id: uid(), name: uniqName(inp.value), settings: snapshot() }; USER.unshift(p); close(); await commit(p, `Сохранено: «${p.name}»`); };
+  if (base) f.querySelector('.upd').onclick = async () => { base.settings = snapshot(); close(); await commit(base, `Обновлено: «${base.name}»`); };
+  f.querySelector('.cx').onclick = () => { close(); pmine.querySelector('.padd').focus(); };
+  inp.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); f.querySelector('.cx').click(); } };
+  f.cancel = close;
+  inp.focus(); inp.select();
+}
+async function commit(p, msg) {
+  S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
+  renderDrawer(); refresh(); // a template is the current look now
+  const ok = await saveUser(); if (ok) { note(msg); save(); }
+  pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
+}
+function renameStart(w, p) {
+  const nm = w.querySelector('.nm'), inp = document.createElement('input'); inp.className = 'nm rn'; inp.value = p.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Название');
+  nm.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const end = async (ok) => { if (done) return; done = true; if (ok && inp.value.trim() && inp.value.trim() !== p.name) { p.name = uniqName(inp.value, p.id); await saveUser(); } renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
+  inp.onblur = () => end(true);
+}
+async function removeUser(p) {
+  const i = USER.indexOf(p); if (i < 0) return;
+  USER.splice(i, 1); renderDrawer(); await saveUser();
+  note(`Удалено: «${p.name}»`, async () => { USER.splice(Math.min(i, USER.length), 0, p); renderDrawer(); await saveUser(); });
+}
+function download(text, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_') + '.json'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function importFile(file) {
+  if (!file) return;
+  if (file.size > 8e6) return note('Файл слишком большой для шаблонов');
+  try {
+    const j = JSON.parse(await file.text());
+    let list = Array.isArray(j) ? j : j && j.presets ? j.presets : j && typeof j === 'object' && ('bg' in j || 'position' in j) ? [{ name: file.name.replace(/\.json$/i, ''), settings: j }] : [];
+    list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object').slice(0, 60);
+    if (!list.length) return note('В файле нет шаблонов');
+    const added = [];
+    for (const x of list) { const p = { id: uid(), name: uniqName(String(x.name || 'Импорт')), settings: cleanSettings(x.settings) }; USER.unshift(p); added.push(p); }
+    renderDrawer();
+    if (await saveUser()) note(`Добавлено шаблонов: ${added.length}`, async () => { USER = USER.filter((p) => !added.includes(p)); renderDrawer(); await saveUser(); });
+  } catch { note('Не удалось прочитать файл: это не JSON'); }
+}
+drawer.querySelector('#pImp').onclick = () => drawer.querySelector('#pFile').click();
+drawer.querySelector('#pFile').onchange = (e) => { importFile(e.target.files[0]); e.target.value = ''; };
+drawer.querySelector('#pExp').onclick = () => (USER.length ? download(pack(USER), 'tunatoast-presets') : note('Пока нечего экспортировать: сохраните свой шаблон'));
+drawer.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); drawer.classList.add('drop'); } });
+drawer.addEventListener('dragleave', (e) => { if (!drawer.contains(e.relatedTarget)) drawer.classList.remove('drop'); });
+drawer.addEventListener('drop', (e) => { e.preventDefault(); drawer.classList.remove('drop'); importFile(e.dataTransfer.files[0]); });
+
+function openDrawer() { syncPresetBtn(); drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
+function closeDrawer(back = true) { if (!drawer.classList.contains('open')) return; pmine.querySelector('.sform')?.cancel(); drawer.classList.remove('open'); presetBtn.setAttribute('aria-expanded', 'false'); if (back) presetBtn.focus(); }
+presetBtn.onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.querySelector('input:focus')) closeDrawer(); }, true);
+document.addEventListener('pointerdown', (e) => { if (drawer.classList.contains('open') && !drawer.contains(e.target) && !presetBtn.contains(e.target)) closeDrawer(false); });
+
+// ---- templates
+for (const p of TOAST_PRESETS) presetSel.add(new Option(p.name, p.id));
+presetSel.add(new Option('Свой', ''));
+renderDrawer();
+
+function usePreset(id) {
+  const p = ALL().find((x) => x.id === id) || TOAST_PRESETS[0];
+  S = { ...p.settings, preset: p.id };
+  LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
+  refresh();
+  push();
+  send({ type: 'replay' });
+}
+
+// ---- load / save
+async function load() {
+  let saved = null;
+  try {
+    saved = SERVED ? await (await fetch('/api/settings', { cache: 'no-store' })).json()
+                   : JSON.parse(localStorage.getItem(STORE_KEY));
+  } catch { /* nothing saved yet */ }
+  if (saved && Object.keys(saved).length) {
+    // keep only keys the toast knows, so settings from older versions fall back to defaults
+    S = { preset: saved.preset || '' };
+    for (const k in TOAST_DEFAULTS) S[k] = k in saved ? saved[k] : TOAST_DEFAULTS[k];
+    TOAST_MIGRATE(S);
+    refresh(); push();
+  } else usePreset(TOAST_PRESETS[0].id);
+}
+
+async function save() {
+  const body = JSON.stringify(S, null, 2);
+  try {
+    if (SERVED) {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      if (!r.ok) throw new Error(r.status);
+      status('Сохранено, тост в OBS обновится сам');
+    } else {
+      localStorage.setItem(STORE_KEY, body);
+      status('Сохранено только в этом браузере, OBS этого не увидит: откройте настройки по адресу http://127.0.0.1:8787/');
+    }
+  } catch (e) { status('Не сохранилось: ' + e.message); }
+}
+
+// ---- preview: the whole 1920x1080 frame, or the corner where the toast (or the card, while it is on) sits, magnified
+const ZOOMS = [0, 0.75, 1.5];
+let cardUp = false, FOCUS = localStorage.getItem('tunatoast:focus') || 'toast';
+// the corner to magnify: the card's when you work on it (in «Всё» by the switch, in «Просто» while it is up), else the toast's
+const cardFocus = () => (typeof EXPERT !== 'undefined' && EXPERT) ? FOCUS === 'card' : cardUp;
+let toastUp = false;
+// the layout boxes (not the animated ones) of what is on the stage now, in 1920 × 1080 units
+function stageBoxes() {
+  const d = frame.contentDocument, out = {};
+  if (!d) return out;
+  for (const [id, on] of [['toast', toastUp], ['card', cardUp]]) {
+    const e = d.getElementById(id);
+    if (on && e && e.offsetWidth) out[id] = { e, x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight };
+  }
+  return out;
+}
+// where the card stands for the close-up: beside the toast (above or below it, else at its side), in preview only
+function nudgeFor(t, c) {
+  const g = 28, W = 1920, H = 1080, above = c.y + c.h / 2 < t.y + t.h / 2;
+  let nx = Math.min(W - c.w - 8, Math.max(8, t.x + (t.w - c.w) / 2)) - c.x;
+  let ny = (above ? t.y - g - c.h : t.y + t.h + g) - c.y;
+  if (c.y + ny < 8 || c.y + ny + c.h > H - 8) {
+    const left = c.x + c.w / 2 < t.x + t.w / 2;
+    nx = (left ? t.x - g - c.w : t.x + t.w + g) - c.x; ny = t.y + (t.h - c.h) / 2 - c.y;
+  }
+  return [Math.round(nx), Math.round(ny)];
+}
+// One pass: the card's nudge and the frame's transform come from the same boxes and are set together
+let layoutQueued = false;
+const fitStage = () => { if (!layoutQueued) { layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; layoutStage(); }); } };
+function layoutStage(animate = false, frameOnly = false) {   // animate: zoom switch (frame and card glide together); frameOnly: a block came or went
+  const w = stage.clientWidth, h = stage.clientHeight, g = document.getElementById('guides');
+  let k = ZOOMS[zoom] || w / 1920, ox = 0, oy = 0;
+  const bx = stageBoxes(), both = bx.toast && bx.card, card = frame.contentDocument?.getElementById('card');
+  if (animate && !frameOnly && card) card.style.transition = getComputedStyle(card).transition + ', translate .3s cubic-bezier(.2, 0, 0, 1)';
+  if (animate || frameOnly) { stage.classList.add('zooming'); clearTimeout(layoutStage.t); layoutStage.t = setTimeout(() => { stage.classList.remove('zooming'); if (card) card.style.transition = ''; }, 380); }
+  const nudge = zoom && both ? nudgeFor(bx.toast, bx.card) : [0, 0];
+  card?.style.setProperty('--nudge', nudge[0] + 'px ' + nudge[1] + 'px');
+  if (zoom) {
+    if (both) {
+      // both on the stage: frame them together, as close as the zoom allows
+      const b = [bx.toast, { ...bx.card, x: bx.card.x + nudge[0], y: bx.card.y + nudge[1] }], pad = 56;
+      const x0 = Math.min(...b.map((v) => v.x)) - pad, y0 = Math.min(...b.map((v) => v.y)) - pad;
+      const x1 = Math.max(...b.map((v) => v.x + v.w)) + pad, y1 = Math.max(...b.map((v) => v.y + v.h)) + pad;
+      k = Math.min(k, w / (x1 - x0), h / (y1 - y0));
+      ox = Math.min(0, Math.max(w - 1920 * k, w / 2 - (x0 + x1) / 2 * k));
+      oy = Math.min(0, Math.max(h - 1080 * k, h / 2 - (y0 + y1) / 2 * k));
+    } else {
+      const toCard = bx.card ? true : bx.toast ? false : cardFocus();
+      const [v, side] = (toCard ? S.cardPos : S.position) || 'br';
+      ox = side === 'l' ? 0 : side === 'r' ? w - 1920 * k : (w - 1920 * k) / 2;
+      oy = v === 't' ? 0 : h - 1080 * k;
+    }
+  }
+  frame.style.transform = `translate(${ox}px, ${oy}px) scale(${k})`;
+  // the margin the toast grows from, and the middle of the frame
+  const m = S.margin * k;
+  g.innerHTML = `<i style="left:${ox + m}px;top:${oy + m}px;width:${1920 * k - 2 * m}px;height:${1080 * k - 2 * m}px"></i>` +
+    `<b style="left:${ox + 960 * k}px;top:${oy}px;width:1px;height:${1080 * k}px"></b><b style="left:${ox}px;top:${oy + 540 * k}px;width:${1920 * k}px;height:1px"></b>`;
+}
+const pick = (sel, attr, val) => { for (const o of document.querySelectorAll(sel)) o.setAttribute('aria-pressed', String(o.dataset[attr] === String(val))); };
+zoom = +(localStorage.getItem('tunatoast:zoom') ?? 2); if (zoom === 1) zoom = 2; pick('[data-zoom]', 'zoom', zoom);
+for (const b of document.querySelectorAll('[data-zoom]')) {
+  b.onclick = () => { zoom = +b.dataset.zoom; localStorage.setItem('tunatoast:zoom', zoom); pick('[data-zoom]', 'zoom', zoom); layoutStage(true); };
+}
+// the stage behind the toast, and the guides
+const setBg = (v) => { stage.dataset.bg = v; localStorage.setItem('tunatoast:stage', v); pick('[data-bg].bgb', 'bg', v); };
+setBg(localStorage.getItem('tunatoast:stage') || 'plan');
+for (const b of document.querySelectorAll('.bgb')) b.onclick = () => setBg(b.dataset.bg);
+const guidesBtn = document.getElementById('guides-btn');
+const setGuides = (on) => { stage.classList.toggle('guides', on); guidesBtn.setAttribute('aria-pressed', String(on)); localStorage.setItem('tunatoast:guides', on ? '1' : '0'); };
+setGuides(localStorage.getItem('tunatoast:guides') === '1');
+guidesBtn.onclick = () => setGuides(!stage.classList.contains('guides'));
+for (const b of document.querySelectorAll('[data-i]')) b.insertAdjacentHTML('afterbegin', svg(b.dataset.i));
+
+document.getElementById('replay').onclick = () => send({ type: 'replay' });
+document.getElementById('hide').onclick = () => send({ type: 'hide' });
+document.getElementById('rest').onclick = () => send({ type: 'rest' });
+document.getElementById('next').onclick = () => send({ type: 'next' });
+document.getElementById('scenario').onclick = () => send({ type: 'scenario' });
+document.getElementById('cardshow').onclick = () => send({ type: 'cmd', cmd: 'card.show' });
+document.getElementById('cardhide').onclick = () => send({ type: 'cmd', cmd: 'card.hide' });
+document.getElementById('cardagain').onclick = () => { send({ type: 'cmd', cmd: 'card.hide' }); setTimeout(() => send({ type: 'cmd', cmd: 'card.show' }), (S.exitMs || 400) + 200); };
+document.getElementById('pause').onclick = () => send({ type: 'playing', value: document.getElementById('pause').getAttribute('aria-pressed') === 'true' });
+for (const b of document.querySelectorAll('[data-track]')) b.onclick = () => send({ type: 'track', index: +b.dataset.track });
+// what the preview says about itself: shown or hidden, paused, which sample, whether the card is up
+const VIEW_LABEL = { hidden: 'Спрятан', full: 'Показан', mini: 'Свёрнут до картинки', dim: 'Притушен' };
+addEventListener('message', (e) => {
+  if (e.source !== frame.contentWindow || e.data?.type !== 'state') return;
+  const m = e.data, badge = document.getElementById('badge');
+  badge.dataset.v = m.view;
+  document.getElementById('badge-text').textContent = VIEW_LABEL[m.view] + (m.playing ? '' : ' · пауза') + (m.card ? ' · карточка QR' : '');
+  document.getElementById('pause').setAttribute('aria-pressed', String(!m.playing));
+  document.getElementById('cardshow').setAttribute('aria-pressed', String(m.card));
+  pick('[data-track]', 'track', m.track);
+  const up = m.view !== 'hidden';
+  const changed = m.card !== cardUp || up !== toastUp;
+  cardUp = m.card; toastUp = up;
+  if (changed) layoutStage(false, true); else fitStage();
+});
+frame.addEventListener('load', () => send({ type: 'ask' }));
+
+// ---- the journal: what server.ps1 and the toast in OBS did in the last 15 minutes
+const J = { box: document.getElementById('journal'), list: document.getElementById('journal-list'), state: document.getElementById('journal-state'),
+  data: null, filter: 'all', timer: 0 };
+const VIEW_NAME = { hidden: 'скрыт', full: 'показан', mini: 'свёрнут', dim: 'притушен' };
+const MODE_NAME = Object.fromEntries(Object.entries(SHOW_MODES).map(([k, v]) => [k, v.label.toLowerCase()]));
+const clock = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour12: false });
+function journalState(d) {
+  const src = d.source === 'spicetify' ? 'Данные из Spotify через Spicetify. ' : 'Данные из Windows. ';
+  return src + toastState(d);
+}
+function toastState(d) {
+  if (d.toastAgoMs < 0) return 'Тост в OBS ещё не выходил на связь. Добавьте источник «Браузер» с адресом ' + location.origin + '/toast.html';
+  if (d.toastAgoMs > 6000) return `Тост не отвечает ${Math.round(d.toastAgoMs / 1000)} с: источник выключен, скрыт с «выключать, когда не виден» или OBS закрыт`;
+  const t = d.toast || {};
+  return [`Тост на связи: ${VIEW_NAME[t.view] || t.view}`, `режим «${MODE_NAME[t.mode] || t.mode}»`, t.pinned ? 'закреплён' : '',
+    t.obs ? 'в OBS' : 'не в OBS', `скрипт хоткеев: ${t.script ? 'подключён' : 'нет'}`, t.scene ? `сцена «${t.scene}»` : '',
+    t.live === true ? 'идёт эфир или запись' : t.live === false ? 'эфира нет' : '', t.card ? 'карточка на экране' : ''].filter(Boolean).join(' · ');
+}
+function journalLines(d, filter = 'all') {
+  return [...d.entries].sort((a, b) => a.t - b.t)
+    .filter((e) => filter === 'all' || (filter === 'err' ? e.lvl !== 'info' : e.src === filter));
+}
+function journalText(d) {
+  return `Журнал тоста, ${new Date(d.now).toLocaleString('ru-RU')}\n${journalState(d)}\n\n` +
+    journalLines(d).map((e) => `${clock(e.t)}  ${e.src.padEnd(6)}  ${e.lvl === 'info' ? '' : e.lvl.toUpperCase() + ': '}${e.msg}`).join('\n');
+}
+function journalDraw() {
+  const d = J.data;
+  if (!d) return;
+  J.state.textContent = journalState(d);
+  const atEnd = J.list.scrollTop + J.list.clientHeight >= J.list.scrollHeight - 8;
+  const rows = journalLines(d, J.filter);
+  J.list.replaceChildren(...rows.map((e) => {
+    const r = make('div', 'jrow ' + e.lvl);
+    const src = make('span', 'jsrc'), msg = make('span', 'jmsg');
+    src.textContent = e.src; msg.textContent = e.msg; // track titles and toast lines are text, never markup
+    r.append(make('time', null, clock(e.t)), src, msg);
+    return r;
+  }));
+  if (!rows.length) J.list.append(make('p', 'note', 'Пока пусто'));
+  if (atEnd) J.list.scrollTop = J.list.scrollHeight; // stay at the newest line unless scrolled up
+}
+async function journalLoad() {
+  try { J.data = await (await fetch('/api/log', { cache: 'no-store' })).json(); journalDraw(); }
+  catch { J.state.textContent = 'Сервер не отвечает: OBS со скриптом tunatoast.lua запущен?'; }
+}
+document.getElementById('journal-open').onclick = () => {
+  J.box.showModal();
+  if (!SERVED) { J.state.textContent = 'Журнал ведёт сервер TunaToast: откройте настройки по адресу http://127.0.0.1:8787/'; return; }
+  journalLoad();
+  J.timer = setInterval(journalLoad, 2000);
+};
+J.box.addEventListener('close', () => clearInterval(J.timer));
+document.getElementById('journal-close').onclick = () => J.box.close();
+for (const b of J.box.querySelectorAll('.jfilter button')) b.onclick = () => {
+  J.filter = b.dataset.f;
+  for (const x of J.box.querySelectorAll('.jfilter button')) x.setAttribute('aria-pressed', x === b);
+  journalDraw();
+};
+document.getElementById('journal-copy').onclick = async () => {
+  if (!J.data) return;
+  await navigator.clipboard.writeText(journalText(J.data));
+  status('Журнал скопирован');
+};
+document.getElementById('journal-save').onclick = () => {
+  if (!J.data) return;
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([journalText(J.data)], { type: 'text/plain;charset=utf-8' })),
+    download: `toast-log-${new Date().toISOString().slice(0, 16).replace(':', '-')}.txt`,
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById('save').onclick = save;
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+
+// ---- hint bubbles: title="…" becomes a styled tip on hover and keyboard focus
+{
+  const tip = Object.assign(document.createElement('div'), { id: 'tip' });
+  tip.setAttribute('role', 'tooltip');
+  document.body.append(tip);
+  let timer = 0, cur = null;
+  const hide = () => { clearTimeout(timer); tip.classList.remove('on'); cur = null; };
+  const show = (el) => {
+    const text = el.dataset.tip;
+    if (!text) return;
+    tip.textContent = text;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    const below = r.top < h + 14;
+    tip.style.left = left + 'px';
+    tip.style.top = (below ? r.bottom + 6 : r.top - h - 6) + 'px';
+    tip.classList.add('on');
+  };
+  const arm = (e, delay) => {
+    const el = e.target.closest?.('[title], [data-tip]');
+    if (!el || el === cur) return;
+    if (el.title) { el.dataset.tip = el.title; if (!el.getAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', el.title); el.removeAttribute('title'); }
+    hide(); cur = el;
+    timer = setTimeout(() => show(el), delay);
+  };
+  document.addEventListener('mouseover', (e) => arm(e, tip.classList.contains('on') ? 0 : 120));
+  document.addEventListener('focusin', (e) => { if (e.target.matches?.(':focus-visible')) arm(e, 150); });
+  for (const ev of ['mouseout', 'focusout', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, hide, true);
+  addEventListener('scroll', hide, true);
+}
+const TOAST_URL = location.origin + '/toast.html';
+let TWO = localStorage.getItem('tunatoast:two') === '1';
+const SRC_COPY = async (btn, text) => {
+  const label = btn.querySelector('span'), was = label.textContent;
+  try { await navigator.clipboard.writeText(text); btn.classList.add('done'); label.textContent = 'Скопировано'; }
+  catch { label.textContent = 'Не вышло, выделите адрес вручную'; }
+  setTimeout(() => { btn.classList.remove('done'); label.textContent = was; }, 1600);
+};
+function sources() {
+  const box = document.getElementById('sources');
+  box.innerHTML = '';
+  if (!SERVED) {
+    box.append(make('div', 'src', `<div class="body"><div class="name">Это файл, а не страница сервера</div><div class="how">Здесь только демо, OBS ваши настройки не увидит. Запустите OBS со скриптом tunatoast.lua (или start.cmd) и откройте <code class="url">http://127.0.0.1:8787/</code></div></div>`));
+    return;
+  }
+  const list = TWO
+    ? [['TunaToast', 'Тост без карточки', '?only=toast'], ['TunaToast QR', 'Карточка с QR: висит, пока источник включён', '?only=card']]
+    : [['TunaToast', 'Тост и карточка в одном источнике', '']];
+  for (const [name, what, q] of list) {
+    const url = TOAST_URL + q, drag = `${TOAST_URL}?${q ? q.slice(1) + '&' : ''}layer-name=${encodeURIComponent(name)}&layer-width=1920&layer-height=1080`;
+    const c = make('div', 'src', `<a class="tile" href="${drag}" draggable="true" title="Схватите и бросьте в окно сцены OBS: источник добавится сам, 1920 × 1080">${svg('drag')}</a>
+      <div class="body"><div class="name">${name} <small>${what}</small></div>
+      <button type="button" class="url" title="Нажмите, чтобы скопировать адрес">${svg('copy')}<span>${url}</span></button>
+      <div class="how">Перетащите плитку в сцену OBS или вставьте адрес в источник «Браузер», 1920 × 1080.</div></div>`);
+    c.querySelector('.tile').onclick = (e) => e.preventDefault(); // it is for dragging, not opening
+    c.querySelector('.url').onclick = (e) => SRC_COPY(e.currentTarget, url);
+    box.append(c);
+  }
+  const m = make('div', 'seg srcmode', `<button type="button" aria-pressed="${!TWO}" title="Один источник: тост, а карточка появляется в нём же">Одним источником</button><button type="button" aria-pressed="${TWO}" title="Карточка с QR отдельным источником: её можно двигать, масштабировать и включать глазом в OBS">Карточка отдельно</button>`);
+  m.children[0].onclick = () => { TWO = false; localStorage.setItem('tunatoast:two', '0'); sources(); };
+  m.children[1].onclick = () => { TWO = true; localStorage.setItem('tunatoast:two', '1'); sources(); };
+  const bar = make('div', 'srcbar'); bar.append(m); box.append(bar);
+}
+sources();
+
+// ---- Просто / Всё: the simple mode keeps three sections and the main controls in them
+let EXPERT = localStorage.getItem('tunatoast:expert') === '1';
+const SIMPLE_SECTIONS = ['Когда показывать', 'Карточка с QR'];
+const SIMPLE_KEYS = new Set(['cardStyle', 'showMode', 'showSec', 'dimOpacity', 'hideOnPause',
+  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardPos', 'cardShowSec', 'cardEvery']);
+for (const sec of SECTIONS) {
+  const isCard = sec.title === 'Карточка с QR', w = sec.when;
+  const mine = () => !EXPERT || isCard === (FOCUS === 'card'); // the switch Тост / QR-карточка
+  if (!SIMPLE_SECTIONS.includes(sec.title)) { sec.when = (s) => EXPERT && mine() && (!w || w(s)); continue; }
+  sec.when = (s) => mine() && (!w || w(s));
+  // conditional notes are help for what is on screen; fixed notes and the other controls are for «Всё»
+  for (const r of sec.rows) for (const c of Array.isArray(r) ? r : [r]) {
+    if (!(SIMPLE_KEYS.has(c.key) || (c.t === 'note' && c.when))) c.adv = true;
+  }
+}
+const MAIN = { title: 'Главное', icon: 'frame', when: () => !EXPERT, rows: [
+  { t: 'note', kind: 'tip', text: 'Выберите **шаблон** сверху и поправьте здесь. Остальное — в режиме **«Всё»**.' },
+  [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
+  num('width', 'Ширина', 'width', 200, 760, 4, 'px'),
+  { t: 'font', key: 'tFont' },
+  [{ t: 'color', key: 'accent', label: 'Акцентный цвет' },
+   { t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' }],
+] };
+document.getElementById('inspector').append(...[MAIN, ...SECTIONS].map(section));
+const focusBar = make('div', 'focus', `<div class="seg" role="group" aria-label="Что настраивать">
+  <button type="button" data-focus="toast">${svg('frame')}Тост</button><button type="button" data-focus="card">${svg('qr')}QR-карточка</button></div>`);
+document.getElementById('inspector').prepend(focusBar);
+function showFocus() {
+  for (const b of focusBar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.focus === FOCUS));
+  focusBar.classList.toggle('off', !EXPERT);
+  focusBar.title = EXPERT ? '' : 'Переключатель есть в режиме «Всё». В «Просто» все главные настройки сразу перед глазами';
+}
+for (const b of focusBar.querySelectorAll('button')) b.onclick = () => {
+  if (!EXPERT) return;
+  FOCUS = b.dataset.focus; localStorage.setItem('tunatoast:focus', FOCUS);
+  if (FOCUS === 'card') send({ type: 'cmd', cmd: 'card.show' });
+  showFocus(); refresh(); fitStage();
+};
+const modeButtons = document.querySelectorAll('[data-expert]');
+const showMode = () => { document.body.classList.toggle('simple', !EXPERT); showFocus(); fitStage(); for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset.expert === '1') === EXPERT)); };
+for (const b of modeButtons) b.onclick = () => {
+  EXPERT = b.dataset.expert === '1';
+  localStorage.setItem('tunatoast:expert', EXPERT ? '1' : '0');
+  showMode(); refresh();
+};
+showMode();
+
+// ---- health: is Spotify found, is the toast in OBS alive; and a newer version, once a day
+const UPDATE_REPO = ''; // 'owner/tunatoast' once the project is published
+async function health() {
+  const h = document.getElementById('health');
+  if (!SERVED) { h.textContent = ''; return; }
+  try {
+    const now = await (await fetch('/api/now', { cache: 'no-store' })).json();
+    const spice = now.source === 'spicetify', ago = now.toastAgoMs;
+    const toastOk = ago >= 0 && ago < 6000;
+    h.innerHTML = '';
+    const lamp = (cls, text, tip) => { const e = make('span', cls); e.textContent = text; if (tip) e.title = tip; h.append(e); };
+    lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Spotify не найден',
+      spice || now.player ? '' : 'Запустите приложение Spotify. Веб-плеер в браузере не подходит');
+    lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Тост в OBS не на связи',
+      toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён');
+    checkUpdate(now.version);
+  } catch { h.innerHTML = '<span class="err">Сервер не отвечает</span>'; }
+}
+async function checkUpdate(version) {
+  if (!UPDATE_REPO || !version) return;
+  const day = 86400000, last = +localStorage.getItem('tunatoast:updateAt') || 0;
+  let latest = localStorage.getItem('tunatoast:latest') || '';
+  if (Date.now() - last > day) {
+    try {
+      const r = await (await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`)).json();
+      latest = String(r.tag_name || '').replace(/^v/, '');
+      localStorage.setItem('tunatoast:latest', latest); localStorage.setItem('tunatoast:updateAt', String(Date.now()));
+    } catch { return; }
+  }
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  const u = document.getElementById('update');
+  if (latest && newer(latest, version)) {
+    u.hidden = false; u.textContent = `Есть версия ${latest}`; u.href = `https://github.com/${UPDATE_REPO}/releases/latest`;
+  }
+}
+health();
+setInterval(health, 3000);
+// the preview takes what is left of the column, so only the inspector scrolls
+const canvasEl = document.querySelector('.canvas');
+function sizeStage() {
+  if (matchMedia('(max-width: 860px)').matches) { stage.style.width = ''; return; }
+  const cs = getComputedStyle(canvasEl), gap = parseFloat(cs.rowGap) || 0;
+  const availW = canvasEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  let below = 0, n = 0;
+  for (const e of canvasEl.children) if (e !== stage && e.offsetParent !== null) { below += e.offsetHeight; n++; }
+  const availH = canvasEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - below - n * gap;
+  const w = Math.max(360, Math.min(availW, 1120, availH * 16 / 9));
+  stage.style.width = Math.floor(w) + 'px';
+}
+const relayout = new ResizeObserver(() => { sizeStage(); fitStage(); });
+relayout.observe(canvasEl); relayout.observe(stage);
+for (const e of canvasEl.children) if (e !== stage) relayout.observe(e);
+
+frame.addEventListener('load', push); // the preview may load before or after the settings
+load();
+loadUser();
+</script>
+</body>
+</html>

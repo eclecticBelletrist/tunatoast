@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunaToast</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/fonts/css?family=Golos+Text:wght@400;500;600&display=swap">
+<style>
+  :root { color-scheme: dark; --app: #141416; --panel: #1d1d20; --field: #28282c; --field-hi: #34343a; --line: #2b2b30;
+          --fg: #e9e9ec; --muted: #9d9da6; --ok: #5bd18b; --warn: #f2c46b; --err: #ff8a80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px; background: var(--app); color: var(--fg); font: 12px/1.4 'Golos Text', 'Segoe UI', system-ui, sans-serif; }
+  .now { padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+  .now b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now span { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lamps { display: grid; gap: 3px; margin-bottom: 10px; }
+  .lamp { display: flex; gap: 8px; align-items: baseline; color: var(--muted); }
+  .lamp::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transform: translateY(-1px); }
+  .lamp.ok::before { background: var(--ok); } .lamp.warn::before { background: var(--warn); } .lamp.err::before { background: var(--err); }
+  h2 { font-size: 11px; font-weight: 500; color: var(--muted); margin: 12px 0 6px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+  .row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  button { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 7px 6px; cursor: pointer; }
+  button:hover { background: var(--field-hi); }
+  .foot { margin-top: 12px; color: var(--muted); }
+  .foot a { color: inherit; }
+</style>
+</head>
+<body>
+<div class="now"><b id="title">—</b><span id="artist">Трека нет</span></div>
+<div class="lamps">
+  <div class="lamp" id="l-server">Сервер</div>
+  <div class="lamp" id="l-spotify">Spotify</div>
+  <div class="lamp" id="l-toast">Тост в OBS</div>
+</div>
+
+<h2>Тост</h2>
+<div class="row">
+  <button data-cmd="toast.show">Показать</button>
+  <button data-cmd="toast.hide">Спрятать</button>
+  <button data-cmd="toast.pin">Закрепить</button>
+</div>
+<h2>Карточка с QR</h2>
+<div class="row">
+  <button data-cmd="card.show">Показать</button>
+  <button data-cmd="card.hide">Спрятать</button>
+</div>
+<h2>Spotify</h2>
+<div class="row two">
+  <button data-sp="prev">Назад</button>
+  <button data-sp="toggle">Пауза / играть</button>
+  <button data-sp="next">Дальше</button>
+  <button data-sp="like" id="like">Лайк</button>
+</div>
+<div class="foot">Вид и режимы: <a href="/" target="_blank" id="editor">редактор</a> <span id="ver"></span></div>
+
+<script>
+// A small remote for an OBS dock: what plays, whether the parts are alive, and the buttons the hotkeys have.
+const $ = (id) => document.getElementById(id);
+const lamp = (id, cls, text) => { const e = $(id); e.className = 'lamp ' + cls; e.textContent = text; };
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => post('/api/cmd', { cmd: b.dataset.cmd }); });
+document.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = () => post('/api/control', { cmd: b.dataset.sp }); });
+
+async function tick() {
+  try {
+    const now = await (await fetch('/api/now', { cache: 'no-store' })).json();
+    const spice = now.source === 'spicetify';
+    lamp('l-server', 'ok', 'Сервер работает');
+    lamp('l-spotify', spice || now.player ? 'ok' : 'err',
+      spice ? 'Spotify через Spicetify' : now.player ? 'Spotify найден' : 'Spotify не найден: он запущен?');
+    $('title').textContent = now.hasTrack ? now.title : '—';
+    $('artist').textContent = now.hasTrack ? now.artist : 'Трека нет';
+    $('like').textContent = now.liked ? 'Лайк ✓' : 'Лайк';
+    $('like').disabled = !spice;
+    $('like').title = spice ? '' : 'Лайк работает только со Spicetify';
+    $('ver').textContent = 'v' + now.version;
+    const ago = now.toastAgoMs, ok = ago >= 0 && ago < 6000;
+    lamp('l-toast', ok ? 'ok' : 'warn', ok ? 'Тост в OBS на связи' : 'Тост в OBS не отвечает: источник добавлен и включён?');
+  } catch {
+    lamp('l-server', 'err', 'Сервер не отвечает: OBS-скрипт TunaToast добавлен?');
+    lamp('l-spotify', '', 'Spotify');
+  }
+}
+tick();
+setInterval(tick, 1500);
+</script>
+</body>
+</html>

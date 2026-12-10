@@ -1,0 +1,642 @@
+﻿# server.ps1 - the TunaToast server: reads "now playing" from Windows media controls (SMTC), only from
+# Spotify, and serves it to toast.html at http://127.0.0.1:8787/
+#
+# The reading part is ported from the OBS plugin lingeriegoat/OBSSpotifyPlugin
+# (GetCurrentTrackNative): pick the session whose app id contains a source name,
+# read title/artist/album, timeline, playback status and the cover thumbnail.
+#
+# Needs Windows PowerShell 5.1 (powershell.exe, built into Windows 10/11), not pwsh 7.
+# The OBS script tunatoast.lua starts it hidden and it quits with OBS; start.cmd runs it in a window.
+# Settings, caches and now-playing.txt live in %APPDATA%\obs-studio\tunatoast.
+#
+# With Spicetify and its extension tunatoast-spicetify.js, Spotify itself connects here over a WebSocket
+# (/spicetify) and becomes the source: exact position, ads known for sure, the full-size cover, links
+# to the track and album, and play/next/previous/like from OBS hotkeys. Without it, Windows SMTC as before.
+
+param(
+    [int]$Port = 8787,
+    [string[]]$Sources = @('spotify'),  # substrings of the app id, in priority order
+    [string]$DataDir = '',              # settings, caches, now-playing.txt; default: next to OBS's own settings
+    [int]$ParentPid = 0                 # started by the OBS script: quit when OBS quits
+)
+
+$ErrorActionPreference = 'Stop'
+$Root = $PSScriptRoot
+$Version = '1.0.0'
+# what the user changes lives with OBS's settings, so replacing the program folder keeps it
+if (-not $DataDir) { $DataDir = if ($env:APPDATA) { Join-Path $env:APPDATA 'obs-studio\tunatoast' } else { $Root } }
+$null = New-Item -ItemType Directory -Force -Path $DataDir
+$SettingsFile = Join-Path $DataDir 'settings.json'
+$PresetsFile = Join-Path $DataDir 'presets.json'   # the user's own saved templates
+$OldSettings = Join-Path $Root 'settings.json'   # versions before 1.0 kept it next to the program
+if (-not (Test-Path -LiteralPath $SettingsFile) -and (Test-Path -LiteralPath $OldSettings)) { Copy-Item -LiteralPath $OldSettings $SettingsFile }
+$NowFile = Join-Path $DataDir 'now-playing.txt'
+$Utf8 = New-Object System.Text.UTF8Encoding($false)
+
+# ---------------------------------------------------------------- WinRT plumbing
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+
+$AsTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+} | Select-Object -First 1
+
+function Await($op, [type]$type) {
+    $task = $AsTask.MakeGenericMethod($type).Invoke($null, @($op))
+    if (-not $task.Wait(3000)) { throw 'WinRT call timed out' }   # a hung media broker must not freeze the server
+    $task.Result
+}
+
+$Manager = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
+    ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+
+# ---------------------------------------------------------------- state
+$State = [ordered]@{
+    hasTrack = $false; playing = $false
+    title = ''; artist = ''; album = ''
+    durationMs = 0; positionMs = 0
+    art = 0            # bumps when the cover changes; toast.html refetches /api/art
+    settingsRev = 1    # bumps when settings.json is saved
+    source = 'windows' # or 'spicetify'
+    links = $null      # Spicetify only: {track, album, artist} on open.spotify.com
+    liked = $false
+    player = ''        # the Windows media session read, for the status line
+    version = $Version
+    cmd = $null        # {n, cmd}: a command for the toast from the dock or another tool
+}
+$ArtBytes = $null
+$ArtType = 'image/jpeg'
+$ArtKey = ''           # track the current cover belongs to
+$ArtTries = 0
+$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
+
+# ---------------------------------------------------------------- journal: the last 15 minutes, in memory
+# The settings page shows it (Журнал); the toast in OBS posts its own lines here too.
+$Log = New-Object System.Collections.Generic.List[object]
+$ToastState = $null
+$ToastSeen = [DateTime]::MinValue
+$Pollers = @{}   # user agent -> when it last asked for /api/now
+function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер', [long]$t = 0) {
+    $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    if (-not $t -or $t -gt $now) { $t = $now }
+    $Log.Add([ordered]@{ t = $t; src = $src; lvl = $lvl; msg = $msg })
+    while ($Log.Count -gt 0 -and ($Log[0].t -lt $now - 15 * 60 * 1000 -or $Log.Count -gt 5000)) { $Log.RemoveAt(0) }
+    if ($src -eq 'сервер') { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $msg) }
+}
+$KeyAt = [DateTimeOffset]::MinValue   # when the track last changed
+$LastCmd = ''; $LastCmdAt = [DateTime]::MinValue
+
+function Find-Session {
+    $sessions = $Manager.GetSessions()
+    foreach ($name in $Sources) {
+        foreach ($s in $sessions) {
+            if ($s.SourceAppUserModelId.ToLowerInvariant().Contains($name)) { return $s }
+        }
+    }
+    return $null
+}
+
+function Read-Cover($props) {
+    if (-not $props.Thumbnail) { return $false }
+    $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    if (-not $stream -or $stream.Size -eq 0) { return $false }
+    $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+    $mem = New-Object System.IO.MemoryStream
+    $net.CopyTo($mem)
+    $net.Dispose()
+    $script:ArtBytes = $mem.ToArray()
+    if ($stream.ContentType) { $script:ArtType = $stream.ContentType }
+    $script:State.art++
+    return $true
+}
+
+# one line for chat bots (!song) and text sources: artist — title, and the link when Spicetify gives one
+function Get-Song {
+    if (-not $State.hasTrack) { return '' }
+    $line = "$($State.artist) — $($State.title)"
+    if ($State.links -and $State.links.track) { $line += " $($State.links.track)" }
+    return $line
+}
+
+# the journal lines for a new track and for play/pause, whichever source reads them
+function Note-Changes([string]$key) {
+    if ($key -ne $script:LastKey) {
+        $d = [TimeSpan]::FromMilliseconds($State.durationMs); $len = '{0}:{1:00}' -f [int][Math]::Floor($d.TotalMinutes), $d.Seconds
+        Log "трек: $($State.title) — $($State.artist) ($len)$(if ($State.album) { ", альбом «$($State.album)»" })"
+        try { [System.IO.File]::WriteAllText($NowFile, (Get-Song), $Utf8) } catch { }
+        $script:LastKey = $key
+    }
+    if ($State.playing -ne $script:LastPlaying) {
+        Log $(if ($State.playing) { 'играет' } else { 'пауза' })
+        $script:LastPlaying = $State.playing
+    }
+}
+
+function Note-Ad([bool]$ad, [string]$title) {
+    if ($ad -and -not $script:InAd) { Log "реклама: «$title», тост спрятан" }
+    if (-not $ad -and $script:InAd) { Log 'реклама закончилась' }
+    $script:InAd = $ad
+}
+
+function Update-State {
+    $session = Find-Session
+    $app = if ($session) { $session.SourceAppUserModelId } else { '' }
+    $State.player = $app
+    if ($app -ne $script:LastApp) {
+        if ($app) { Log "Spotify найден: $app" } else { Log 'Spotify не найден среди медиасессий Windows' 'warn' }
+        $script:LastApp = $app
+    }
+    if (-not $session) { $State.hasTrack = $false; return }
+
+    $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+    if (-not $props) { $State.hasTrack = $false; return }
+    $timeline = $session.GetTimelineProperties()
+    $playback = $session.GetPlaybackInfo()
+
+    # Spotify Free ads come as a track with a junk title, no artist, and next/previous disabled
+    $c = $playback.Controls
+    $ad = -not $props.Artist -and -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
+    Note-Ad $ad ([string]$props.Title)
+    if ($ad) { $State.hasTrack = $false; return }
+
+    $State.hasTrack = $true
+    $State.playing = ($playback.PlaybackStatus -eq 'Playing')
+    $State.title = [string]$props.Title
+    $State.artist = [string]$props.Artist
+    $State.album = [string]$props.AlbumTitle
+    $State.durationMs = [long]($timeline.EndTime - $timeline.StartTime).TotalMilliseconds
+
+    # SMTC updates Position only now and then; extrapolate from its timestamp while playing.
+    $pos = $timeline.Position.TotalMilliseconds
+    $key = $State.title + "`0" + $State.artist
+    if ($key -ne $script:ArtKey -and $script:ArtKey) { $script:KeyAt = [DateTimeOffset]::Now }   # a skip, not the first read
+    # right after a skip the timeline can still be the previous track's: wait for a fresh one
+    if ($script:KeyAt -ne [DateTimeOffset]::MinValue -and $timeline.LastUpdatedTime -lt $script:KeyAt.AddSeconds(-1)) {
+        $pos = 0
+        if ($StaleLogged -ne $key) { Log 'шкала времени ещё от прошлого трека, держу позицию на нуле'; $script:StaleLogged = $key }
+    }
+    elseif ($State.playing) { $pos += ([DateTimeOffset]::Now - $timeline.LastUpdatedTime).TotalMilliseconds }
+    $State.positionMs = [long][Math]::Max(0, [Math]::Min($pos, $State.durationMs))
+
+    Note-Changes $key
+
+    # The cover can arrive a moment after the title, so retry a few polls after a change.
+    if ($key -ne $script:ArtKey) {
+        $script:ArtKey = $key; $script:ArtTries = 0
+        $script:ArtBytes = $null; $State.art++
+    }
+    if (-not $script:ArtBytes -and $script:ArtTries -lt 6) {
+        $script:ArtTries++
+        $got = $false
+        try { $got = Read-Cover $props } catch { Log "обложка: ошибка чтения: $_" 'warn' }
+        if ($got) { Log "обложка: $([math]::Round($script:ArtBytes.Length / 1KB)) КБ, $script:ArtType, попытка $script:ArtTries" }
+        elseif ($script:ArtTries -eq 6) { Log 'обложка: Spotify так и не отдал картинку' 'warn' }
+    }
+}
+
+# ---------------------------------------------------------------- Spicetify: Spotify itself, over a WebSocket
+# One connection at a time, kept open across the main loop; frames are read when bytes are waiting.
+Add-Type -TypeDefinition 'public static class WsMask { public static void Apply(byte[] d, byte[] m) { for (int i = 0; i < d.Length; i++) d[i] ^= m[i & 3]; } }'
+$Spice = $null         # @{ client; stream; buf; msg; seen }
+$SpiceState = $null    # the last state message
+$SpiceAt = [DateTime]::MinValue
+$KeepClient = $false
+
+# Spotify's own page; anything else (a web page in a browser) may not drive the player
+function Test-SpiceOrigin([string]$o) { return $o -match '^(https://xpui\.app\.spotify\.com|sp://xpui)$' }
+
+function Test-SpiceLive { return $script:Spice -and $script:SpiceState -and ([DateTime]::Now - $script:Spice.seen).TotalSeconds -lt 5 }
+
+function Send-Ws([byte[]]$data, [int]$op = 1) {
+    $sp = $script:Spice
+    if (-not $sp -or $data.Length -ge 65536) { return }
+    $first = 0x80 -bor $op   # (a comma binds tighter than -bor)
+    $head = if ($data.Length -lt 126) { [byte[]]@($first, $data.Length) }
+            else { [byte[]]@($first, 126, ($data.Length -shr 8), ($data.Length -band 255)) }
+    try { $sp.stream.Write($head, 0, $head.Length); $sp.stream.Write($data, 0, $data.Length) } catch { Close-Spice "ошибка отправки: $_" }
+}
+
+function Close-Spice([string]$why) {
+    if (-not $script:Spice) { return }
+    try { $script:Spice.client.Close() } catch { }
+    $script:Spice = $null; $script:SpiceState = $null
+    $script:ArtKey = ''                       # let Windows read its own cover again
+    $State.source = 'windows'; $State.links = $null; $State.liked = $false
+    Log "Spicetify отключён ($why), читаю из Windows" 'warn'
+}
+
+function Open-Spice($client, $stream, $req) {
+    $origin = [string]$req.headers['origin']
+    if ($req.headers['upgrade'] -ne 'websocket' -or -not (Test-SpiceOrigin $origin)) {
+        Log "Spicetify: отклонено подключение, Origin «$origin»" 'warn'
+        Send $stream 403 'text/plain' @(); return
+    }
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    $accept = [Convert]::ToBase64String($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes([string]$req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')))
+    $h = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 101 Switching Protocols`r`nUpgrade: websocket`r`nConnection: Upgrade`r`nSec-WebSocket-Accept: $accept`r`n`r`n")
+    $stream.Write($h, 0, $h.Length)
+    if ($script:Spice) { Close-Spice 'новое подключение' }
+    $script:Spice = @{ client = $client; stream = $stream; buf = (New-Object System.IO.MemoryStream); msg = $null; seen = [DateTime]::Now }
+    $script:KeepClient = $true
+}
+
+function Read-Spice {
+    $sp = $script:Spice
+    if (-not $sp) { return }
+    $c = $sp.client
+    try {
+        if ($c.Client.Poll(0, [System.Net.Sockets.SelectMode]::SelectRead) -and $c.Available -eq 0) { Close-Spice 'Spotify закрыт'; return }
+        while ($c.Available -gt 0) {
+            $chunk = New-Object byte[] ([Math]::Min($c.Available, 65536))
+            $n = $sp.stream.Read($chunk, 0, $chunk.Length)
+            if ($n -le 0) { Close-Spice 'Spotify закрыт'; return }
+            $sp.buf.Write($chunk, 0, $n); $sp.seen = [DateTime]::Now
+        }
+    } catch { Close-Spice "ошибка чтения: $_"; return }
+    if (([DateTime]::Now - $sp.seen).TotalSeconds -gt 10) { Close-Spice 'Spotify молчит 10 с'; return }
+
+    while ($script:Spice) {
+        $b = $sp.buf.ToArray(); $len = $b.Length
+        if ($len -lt 2) { return }
+        $fin = ($b[0] -band 0x80) -ne 0; $op = $b[0] -band 0x0F
+        $masked = ($b[1] -band 0x80) -ne 0; $plen = [long]($b[1] -band 0x7F); $i = 2
+        if ($plen -eq 126) { if ($len -lt 4) { return }; $plen = ([long]$b[2] -shl 8) -bor $b[3]; $i = 4 }
+        elseif ($plen -eq 127) { if ($len -lt 10) { return }; $plen = 0; for ($k = 2; $k -lt 10; $k++) { $plen = ($plen -shl 8) -bor $b[$k] }; $i = 10 }
+        if ($plen -lt 0 -or $plen -gt 8MB) { Close-Spice 'слишком большое сообщение'; return }
+        $mask = $null
+        if ($masked) { if ($len -lt $i + 4) { return }; $mask = [byte[]]$b[$i..($i + 3)]; $i += 4 }
+        if ($len -lt $i + $plen) { return }
+        $payload = New-Object byte[] $plen
+        [Array]::Copy($b, $i, $payload, 0, $plen)
+        if ($masked) { [WsMask]::Apply($payload, $mask) }
+        $rest = New-Object System.IO.MemoryStream
+        if ($len -gt $i + $plen) { $rest.Write($b, $i + $plen, $len - $i - $plen) }
+        $sp.buf = $rest
+        switch ($op) {
+            0 { if ($sp.msg) { $sp.msg.Write($payload, 0, $payload.Length); if ($fin) { On-Spice ($Utf8.GetString($sp.msg.ToArray())); $sp.msg = $null } } }
+            1 { if ($fin) { On-Spice ($Utf8.GetString($payload)) } else { $sp.msg = New-Object System.IO.MemoryStream; $sp.msg.Write($payload, 0, $payload.Length) } }
+            8 { Close-Spice 'Spotify закрыл соединение'; return }
+            9 { Send-Ws $payload 10 }
+        }
+    }
+}
+
+function On-Spice([string]$text) {
+    $script:Spice.seen = [DateTime]::Now
+    try { $m = $text | ConvertFrom-Json } catch { Log 'Spicetify: непонятное сообщение' 'warn'; return }
+    switch ([string]$m.type) {
+        'hello' { Log "Spicetify подключён: Spotify $($m.spotify), расширение v$($m.ext). Читаю из Spotify, а не из Windows" }
+        'state' {
+            $script:SpiceState = $m; $script:SpiceAt = [DateTime]::Now
+            $key = [string]$m.uri
+            if ($key -and $key -ne $script:ArtKey) { $script:ArtKey = $key; $script:ArtBytes = $null; $State.art++ }
+        }
+        'cover' {
+            if ([string]$m.key -ne $script:ArtKey) { return }
+            try {
+                if ($m.data) { $bytes = [Convert]::FromBase64String([string]$m.data); $type = [string]$m.mime }
+                else {
+                    if ([string]$m.url -notmatch '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/') { throw "чужой адрес $($m.url)" }
+                    $bytes = Get-Url ([string]$m.url) 4000 5MB; $type = $script:LastType
+                }
+                if ($type -notmatch '^image/(jpeg|png|webp|gif)$') { $type = 'image/jpeg' }
+                $script:ArtBytes = $bytes; $script:ArtType = $type; $State.art++
+                Log "обложка из Spotify: $([math]::Round($bytes.Length / 1KB)) КБ$(if (-not $m.data) { ', скачана сервером' })"
+            } catch { Log "обложка из Spotify не получена: $_" 'warn' }
+        }
+    }
+}
+
+function Update-FromSpice {
+    $s = $script:SpiceState
+    $State.source = 'spicetify'
+    Note-Ad ([bool]$s.ad) ([string]$s.title)
+    if ($s.ad -or -not $s.hasTrack) { $State.hasTrack = $false; return }
+    $State.hasTrack = $true
+    $State.playing = [bool]$s.playing
+    $State.title = [string]$s.title
+    $State.artist = [string]$s.artist
+    $State.album = [string]$s.album
+    $State.durationMs = [long]$s.durationMs
+    $pos = [double]$s.positionMs
+    if ($State.playing) { $pos += ([DateTime]::Now - $script:SpiceAt).TotalMilliseconds }
+    $State.positionMs = [long][Math]::Max(0, [Math]::Min($pos, $State.durationMs))
+    $State.links = $s.links
+    $State.liked = [bool]$s.liked
+    Note-Changes ([string]$s.uri)
+}
+
+# play/pause, next, previous, like: through Spotify when Spicetify is connected, else through Windows
+function Invoke-Control([string]$cmd) {
+    if (Test-SpiceLive) {
+        Send-Ws ($Utf8.GetBytes((@{ type = 'cmd'; cmd = $cmd } | ConvertTo-Json -Compress)))
+        Log "Spotify: «$cmd» через Spicetify"; return $true
+    }
+    if ($cmd -eq 'like') { Log 'лайк из OBS работает только со Spicetify' 'warn'; return $false }
+    $session = Find-Session
+    if (-not $session) { Log "Spotify: «$cmd» некуда отправить, Spotify не найден" 'warn'; return $false }
+    $op = switch ($cmd) { 'toggle' { $session.TryTogglePlayPauseAsync() } 'next' { $session.TrySkipNextAsync() } 'prev' { $session.TrySkipPreviousAsync() } }
+    $ok = Await $op ([bool])
+    Log "Spotify: «$cmd» через Windows$(if (-not $ok) { ', Spotify отказал' })"
+    return $ok
+}
+
+# ---------------------------------------------------------------- tiny HTTP server
+$Static = @{
+    '/' = @('settings.html', 'text/html; charset=utf-8')
+    '/settings.html' = @('settings.html', 'text/html; charset=utf-8')
+    '/toast.html' = @('toast.html', 'text/html; charset=utf-8')
+    '/dock' = @('dock.html', 'text/html; charset=utf-8')
+    '/logo.svg' = @('logo.svg', 'image/svg+xml')
+    '/presets.js' = @('presets.js', 'text/javascript; charset=utf-8')
+    '/icons.js' = @('icons.js', 'text/javascript; charset=utf-8')
+    '/fonts.js' = @('fonts.js', 'text/javascript; charset=utf-8')
+    '/look.js' = @('look.js', 'text/javascript; charset=utf-8')
+    '/qr.js' = @('qr.js', 'text/javascript; charset=utf-8')
+    '/demo-covers.js' = @('demo-covers.js', 'text/javascript; charset=utf-8')
+}
+
+function Send($stream, [int]$code, [string]$type, [byte[]]$body) {
+    $reason = @{ 200 = 'OK'; 400 = 'Bad Request'; 403 = 'Forbidden'; 404 = 'Not Found'; 409 = 'Conflict'; 413 = 'Payload Too Large'; 500 = 'Internal Server Error'; 502 = 'Bad Gateway' }[$code]
+    $head = "HTTP/1.1 $code $reason`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`n" +
+            "Cache-Control: no-store`r`nX-Frame-Options: SAMEORIGIN`r`nContent-Security-Policy: frame-ancestors 'self'`r`nConnection: close`r`n`r`n"
+    $h = [System.Text.Encoding]::ASCII.GetBytes($head)
+    $stream.Write($h, 0, $h.Length)
+    if ($body.Length) { $stream.Write($body, 0, $body.Length) }
+}
+
+function Read-Request($stream) {
+    $buf = New-Object System.IO.MemoryStream
+    $one = New-Object byte[] 1
+    while ($buf.Length -lt 16384) {          # headers, byte by byte up to the blank line
+        if ($stream.Read($one, 0, 1) -le 0) { break }
+        $buf.WriteByte($one[0])
+        $b = $buf.GetBuffer(); $n = $buf.Length
+        if ($n -ge 4 -and $b[$n - 4] -eq 13 -and $b[$n - 3] -eq 10 -and $b[$n - 2] -eq 13 -and $b[$n - 1] -eq 10) { break }
+    }
+    $lines = [System.Text.Encoding]::ASCII.GetString($buf.ToArray()) -split "`r`n"
+    $parts = $lines[0] -split ' '
+    $method = $parts[0]; $target = [string]$parts[1]
+    $length = 0
+    foreach ($l in $lines) { if ($l -match '^Content-Length:\s*(\d{1,9})\s*$') { $length = [int]$Matches[1] } }
+    $tooBig = $length -gt 2MB
+    if ($tooBig) { $length = 0 }
+    $body = New-Object byte[] $length
+    $got = 0
+    while ($got -lt $length) {
+        $r = $stream.Read($body, $got, $length - $got)
+        if ($r -le 0) { break }
+        $got += $r
+    }
+    $headers = @{}
+    foreach ($l in $lines | Select-Object -Skip 1) { if ($l -match '^([^:]+):\s*(.*)$') { $headers[$Matches[1].ToLowerInvariant()] = $Matches[2] } }
+    return @{ method = $method; path = ($target -split '\?')[0]; target = $target; body = $body; ua = [string]$headers['user-agent']; headers = $headers; tooBig = $tooBig }
+}
+
+# ---------------------------------------------------------------- Google Fonts, cached on disk
+# Google is not always reachable (from Russia especially): each font is fetched once through here and
+# then served from fonts-cache\, so the toast keeps its fonts offline.
+$FontBundle = Join-Path $Root 'fonts'          # shipped with the program
+$FontCache = Join-Path $DataDir 'fonts-cache'   # anything else, fetched once
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+
+# one bounded download: the whole server waits on it, so keep it short
+$LastType = ''
+function Get-Url([string]$url, [int]$ms, [long]$max) {
+    $web = [System.Net.HttpWebRequest]::Create($url)
+    $web.Timeout = $ms; $web.ReadWriteTimeout = $ms
+    # a current browser's agent, or Google answers with old formats instead of woff2
+    $web.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36'
+    $resp = $web.GetResponse()
+    try {
+        $script:LastType = [string]$resp.ContentType
+        $in = $resp.GetResponseStream(); $mem = New-Object System.IO.MemoryStream; $buf = New-Object byte[] 65536
+        while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) { $mem.Write($buf, 0, $n); if ($mem.Length -gt $max) { throw 'слишком большой ответ' } }
+        return $mem.ToArray()
+    } finally { $resp.Close() }
+}
+
+$FontFails = @{}   # url -> when it failed; not retried for 10 minutes
+function Get-Cached([string]$url, [string]$rel) {
+    $rel = $rel -replace '/', [System.IO.Path]::DirectorySeparatorChar
+    $shipped = Join-Path $FontBundle $rel
+    if (Test-Path -LiteralPath $shipped) { return [System.IO.File]::ReadAllBytes($shipped) }
+    $file = Join-Path $FontCache $rel
+    if (Test-Path -LiteralPath $file) { return [System.IO.File]::ReadAllBytes($file) }
+    if ($FontFails[$url] -and ([DateTime]::Now - $FontFails[$url]).TotalMinutes -lt 10) { throw 'недавно не скачался' }
+    try { $bytes = Get-Url $url 3000 5MB }
+    catch { $FontFails[$url] = [DateTime]::Now; Log "шрифты: не скачать $url ($($_.Exception.Message))" 'warn'; throw }
+    # a provider's stub page answers 200 too: keep only what looks like CSS or a font
+    if ($script:LastType -notmatch '^(text/css|font/|application/(font|x-font|octet-stream))') { $FontFails[$url] = [DateTime]::Now; Log "шрифты: вместо шрифта пришло «$script:LastType», не сохраняю" 'warn'; throw 'не шрифт' }
+    Log "шрифты: скачан и сохранён $(Split-Path $file -Leaf)"
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $file)
+    [System.IO.File]::WriteAllBytes($file, $bytes)
+    return $bytes
+}
+
+function Send-Font($stream, [string]$target) {
+    if ($target -like '/fonts/css?*') {
+        $query = $target.Substring('/fonts/css?'.Length)
+        $md5 = [System.Security.Cryptography.MD5]::Create()
+        $name = -join ($md5.ComputeHash($Utf8.GetBytes($query)) | ForEach-Object { $_.ToString('x2') })
+        $css = $Utf8.GetString((Get-Cached "https://fonts.googleapis.com/css2?$query" "$name.css"))
+        Send $stream 200 'text/css; charset=utf-8' $Utf8.GetBytes($css.Replace('https://fonts.gstatic.com/', '/fonts/file/'))
+        return
+    }
+    if ($target -notlike '/fonts/file/*') { Send $stream 404 'text/plain' @(); return }
+    $path = $target.Substring('/fonts/file/'.Length)
+    if ($path -notmatch '^[A-Za-z0-9_./-]+$' -or $path.Contains('..')) { Send $stream 404 'text/plain' @(); return }
+    $bytes = Get-Cached "https://fonts.gstatic.com/$path" "files/$path"
+    Send $stream 200 'font/woff2' $bytes
+}
+
+function Handle($client) {
+    $client.ReceiveTimeout = 2000
+    $stream = $client.GetStream()
+    $req = Read-Request $stream
+    if (-not $req.method) { return }   # an idle preconnect that sent nothing
+    # a foreign domain resolved to 127.0.0.1 (DNS rebinding) must not reach the API
+    if ([string]$req.headers['host'] -notin @("127.0.0.1:$Port", "localhost:$Port")) { Send $stream 403 'text/plain' @(); return }
+    if ($req.tooBig) { Send $stream 413 'text/plain' @(); return }
+    # writes only from our own pages (or a tool with no Origin): a web page must not change what viewers see
+    $o = [string]$req.headers['origin']
+    $own = -not $o -or $o -eq "http://127.0.0.1:$Port" -or $o -eq "http://localhost:$Port"
+    if ($req.method -eq 'POST' -and -not $own) { Log "отклонён запрос с чужой страницы: $o $($req.path)" 'warn'; Send $stream 403 'text/plain' @(); return }
+    if ($req.target -like '/fonts/*') {
+        try { Send-Font $stream $req.target } catch { Send $stream 502 'text/plain' @() }
+        return
+    }
+    switch ($req.path) {
+        '/api/now' {
+            # note who watches: the OBS source, a browser tab
+            $last = $Pollers[$req.ua]
+            if (-not $last -or ([DateTime]::Now - $last).TotalSeconds -gt 10) {
+                $who = if ($req.ua -match 'OBS') { 'OBS' } else { 'браузер' }
+                $chrome = if ($req.ua -match 'Chrome/(\d+)') { "Chromium $($Matches[1])" } else { $req.ua }
+                Log "тост подключился: $who, $chrome"
+            }
+            if ($Pollers.Count -gt 50) { $Pollers.Clear() }
+            $Pollers[$req.ua] = [DateTime]::Now
+            # for the status line of the settings and the dock: when the toast in OBS last reported
+            $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::Now - $ToastSeen).TotalMilliseconds } else { -1 }
+            Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes(($State | ConvertTo-Json -Compress))
+        }
+        '/api/art' {
+            if ($ArtBytes) { Send $stream 200 $ArtType $ArtBytes } else { Send $stream 404 'text/plain' @() }
+        }
+        '/spicetify' { Open-Spice $client $stream $req }
+        '/api/song' { Send $stream 200 'text/plain; charset=utf-8' $Utf8.GetBytes((Get-Song)) }
+        '/api/cmd' {
+            # the dock (or a bot) asks the toast to show, hide, pin or show the card; the toast picks it up on its next poll
+            $cmd = ''
+            try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
+            if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
+            $n = if ($State.cmd) { $State.cmd.n + 1 } else { 1 }
+            $State.cmd = [ordered]@{ n = $n; cmd = $cmd }
+            Log "команда «$cmd» из пульта"
+            Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+        }
+        '/api/control' {
+            if ($req.method -ne 'POST') { Send $stream 403 'text/plain' @(); return }
+            $cmd = ''
+            try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
+            if ($cmd -notin @('toggle', 'next', 'prev', 'like')) { Send $stream 400 'text/plain' @(); return }
+            # one hotkey reaches every toast source in OBS: the same command twice at once is one press
+            if ($cmd -eq $LastCmd -and ([DateTime]::Now - $LastCmdAt).TotalMilliseconds -lt 400) { Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}'); return }
+            $script:LastCmd = $cmd; $script:LastCmdAt = [DateTime]::Now
+            $ok = $false
+            try { $ok = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
+            Send $stream $(if ($ok) { 200 } else { 409 }) 'application/json' $Utf8.GetBytes("{`"ok`":$("$ok".ToLower())}")
+        }
+        '/api/log' {
+            if ($req.method -eq 'POST') {
+                try {
+                    $in = $Utf8.GetString($req.body) | ConvertFrom-Json
+                    foreach ($e in @($in.entries)) { if ($e) { $src = [string]$e.src; if ($src -eq 'сервер') { $src = 'тост' }; Log ([string]$e.msg) ([string]$e.lvl) $src ([long]$e.t) } }
+                    $script:ToastState = $in.state; $script:ToastSeen = [DateTime]::Now
+                } catch { }
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+            } else {
+                $out = [ordered]@{
+                    now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+                    entries = @($Log.ToArray())
+                    toastAgoMs = if ($ToastState) { [long]([DateTime]::Now - $ToastSeen).TotalMilliseconds } else { -1 }
+                    toast = $ToastState
+                    source = $State.source
+                    player = $State.player
+                    version = $Version
+                    dataDir = $DataDir
+                }
+                Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes((ConvertTo-Json -InputObject $out -Depth 5 -Compress))
+            }
+        }
+        '/api/settings' {
+            if ($req.method -eq 'POST') {
+                $text = $Utf8.GetString($req.body)
+                try { $null = $text | ConvertFrom-Json } catch { Send $stream 400 'text/plain' @(); return }
+                try {
+                    $tmp = "$SettingsFile.tmp"
+                    [System.IO.File]::WriteAllText($tmp, $text, $Utf8)
+                    if (Test-Path -LiteralPath $SettingsFile) { [System.IO.File]::Replace($tmp, $SettingsFile, "$SettingsFile.bak") }
+                    else { [System.IO.File]::Move($tmp, $SettingsFile) }
+                } catch {
+                    Log "настройки не сохранились: $($_.Exception.Message)" 'err'
+                    Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл настроек: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
+                }
+                $State.settingsRev++
+                Log "настройки сохранены ($($req.body.Length) байт)"
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+            } elseif (Test-Path -LiteralPath $SettingsFile) {
+                Send $stream 200 'application/json; charset=utf-8' ([System.IO.File]::ReadAllBytes($SettingsFile))
+            } else {
+                Send $stream 200 'application/json' $Utf8.GetBytes('{}')
+            }
+        }
+        '/api/presets' {
+            if ($req.method -eq 'POST') {
+                $text = $Utf8.GetString($req.body)
+                try { $null = $text | ConvertFrom-Json } catch { Send $stream 400 'text/plain' @(); return }
+                try {
+                    $tmp = "$PresetsFile.tmp"
+                    [System.IO.File]::WriteAllText($tmp, $text, $Utf8)
+                    if (Test-Path -LiteralPath $PresetsFile) { [System.IO.File]::Replace($tmp, $PresetsFile, "$PresetsFile.bak") }
+                    else { [System.IO.File]::Move($tmp, $PresetsFile) }
+                } catch {
+                    Log "шаблоны не сохранились: $($_.Exception.Message)" 'err'
+                    Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл шаблонов: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
+                }
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+            } elseif (Test-Path -LiteralPath $PresetsFile) {
+                Send $stream 200 'application/json; charset=utf-8' ([System.IO.File]::ReadAllBytes($PresetsFile))
+            } else {
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"presets":[]}')
+            }
+        }
+        default {
+            $f = $Static[$req.path]
+            if ($f) { Send $stream 200 $f[1] ([System.IO.File]::ReadAllBytes((Join-Path $Root $f[0]))) }
+            else { Send $stream 404 'text/plain' @() }
+        }
+    }
+}
+
+try {
+    Add-Type -Namespace Toast -Name Console -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr h, uint m);
+'@
+    $hIn = [Toast.Console]::GetStdHandle(-10); [uint32]$mode = 0
+    if ([Toast.Console]::GetConsoleMode($hIn, [ref]$mode)) { $null = [Toast.Console]::SetConsoleMode($hIn, ($mode -band (-bnot 0x40)) -bor 0x80) }
+} catch { }
+
+$listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+# Started by OBS right after a restart, the previous server may still be on its way out: wait for the port a while.
+$tries = if ($ParentPid) { 15 } else { 1 }
+for ($i = 1; ; $i++) {
+    try { $listener.Start(); break }
+    catch {
+        if ($i -ge $tries) {
+            Write-Host "Порт $Port уже занят: скорее всего, TunaToast уже запущен (например, скриптом в OBS). Это окно можно закрыть."
+            exit 0
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+Write-Host "TunaToast $Version"
+Write-Host "Настройки:        http://127.0.0.1:$Port/   (откройте в браузере)"
+Write-Host "Адрес для OBS:    http://127.0.0.1:$Port/toast.html   (источник «Браузер», 1920 x 1080)"
+Write-Host "Файлы настроек:   $DataDir"
+Write-Host "Пока окно открыто, тост работает. Закройте окно, чтобы остановить."
+Log "сервер запущен: порт $Port, PowerShell $($PSVersionTable.PSVersion), Windows $([Environment]::OSVersion.Version)"
+
+$lastPoll = [DateTime]::MinValue
+$lastError = ''
+$lastParentCheck = [DateTime]::Now
+while ($true) {
+    if ($ParentPid -and ([DateTime]::Now - $lastParentCheck).TotalSeconds -ge 5) {
+        $lastParentCheck = [DateTime]::Now
+        try { $null = [System.Diagnostics.Process]::GetProcessById($ParentPid) } catch { Log 'OBS закрыт, сервер останавливается'; exit 0 }
+    }
+    try { Read-Spice } catch { Close-Spice "ошибка разбора: $_" }
+    if (([DateTime]::Now - $lastPoll).TotalMilliseconds -ge 500) {
+        $lastPoll = [DateTime]::Now
+        $live = Test-SpiceLive
+        if ($live -and ($SpiceState.hasTrack -or $SpiceState.ad)) {
+            try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
+            continue
+        }
+        if ($live) { $State.source = 'windows'; $State.links = $null }
+        try { Update-State; $lastError = '' }
+        catch {
+            $State.hasTrack = $false
+            if ("$_" -ne $lastError) { $lastError = "$_"; Log "чтение SMTC не удалось: $_" 'err' }
+        }
+    }
+    if (-not $listener.Pending()) { Start-Sleep -Milliseconds 25; continue }
+    $client = $listener.AcceptTcpClient()
+    $KeepClient = $false
+    try { Handle $client } catch { } finally { if (-not $KeepClient) { $client.Close() } }
+}

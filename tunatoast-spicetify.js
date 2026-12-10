@@ -1,0 +1,116 @@
+// NAME: TunaToast
+// DESCRIPTION: Sends the current track, its exact position, cover and links to TunaToast in OBS, and takes play/next/previous/like commands back.
+// VERSION: 1
+
+/// <reference path="../globals.d.ts" />
+
+// Spotify cannot open a port, so this connects out to the TunaToast server at ws://127.0.0.1:8787/spicetify
+// and reconnects whenever the server comes up. Another port: localStorage['tunatoast:port'].
+//
+// Messages, all JSON. To the server:
+//   {type:'hello', v, spotify, ext}
+//   {type:'state', hasTrack, ad, playing, title, artist, album, durationMs, positionMs, uri, links:{track,album,artist}, liked}
+//     on every change, and each second for the position
+//   {type:'cover', key, mime, data(base64)} or, when the image cannot be read here, {type:'cover', key, url}
+// From the server:
+//   {type:'cmd', cmd:'toggle'|'next'|'prev'|'like'}
+
+(function tunaToast() {
+  if (!window.Spicetify || !Spicetify.Player || !Spicetify.Player.addEventListener) {
+    setTimeout(tunaToast, 300);
+    return;
+  }
+  const VERSION = 1;
+  const PORT = +localStorage.getItem('tunatoast:port') || 8787;
+  let ws = null, wait = 1000, coverKey = '';
+
+  // spotify:album:ID -> https://open.spotify.com/album/ID
+  const link = (uri) => {
+    const p = (uri || '').split(':');
+    return p[0] === 'spotify' && ['track', 'album', 'artist', 'episode', 'show'].includes(p[1]) ? `https://open.spotify.com/${p[1]}/${p[2]}` : '';
+  };
+  // the largest picture; spotify:image:ID -> https://i.scdn.co/image/ID
+  function coverUrl(item) {
+    const order = ['xlarge', 'large', 'standard', 'small'];
+    const imgs = [...(item.images || [])].sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
+    const u = (imgs[0] && imgs[0].url) || (item.metadata && (item.metadata.image_xlarge_url || item.metadata.image_url)) || '';
+    if (u.startsWith('spotify:image:')) return 'https://i.scdn.co/image/' + u.slice(14);
+    return u.startsWith('https://') ? u : ''; // local files have no picture Spotify can give out
+  }
+
+  function state() {
+    const d = Spicetify.Player.data;
+    const it = d && d.item;
+    if (!it) return { hasTrack: false };
+    const m = it.metadata || {};
+    const ad = it.type === 'ad' || /^ad/.test(it.provider || '') || m.is_advertisement === 'true';
+    const artists = (it.artists || []).map((a) => a.name).filter(Boolean);
+    return {
+      hasTrack: !ad, ad, playing: !d.isPaused,
+      title: it.name || m.title || '',
+      artist: artists.join(', ') || m.artist_name || '',
+      album: (it.album && it.album.name) || m.album_title || '',
+      durationMs: +(d.duration || (it.duration && it.duration.milliseconds) || m.duration || 0),
+      positionMs: Math.round(Spicetify.Player.getProgress()),
+      uri: it.uri || '',
+      links: {
+        track: it.isLocal ? '' : link(it.uri),
+        album: link((it.album && it.album.uri) || m.album_uri),
+        artist: link((it.artists && it.artists[0] && it.artists[0].uri) || m.artist_uri),
+      },
+      liked: !!(Spicetify.Player.getHeart && Spicetify.Player.getHeart()),
+      cover: coverUrl(it),
+    };
+  }
+
+  const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+
+  async function sendCover(key, url) {
+    if (!url) return;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(r.status);
+      const blob = await r.blob();
+      const data = await new Promise((ok, fail) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(String(fr.result).split(',')[1]);
+        fr.onerror = fail;
+        fr.readAsDataURL(blob);
+      });
+      if (key === coverKey) send({ type: 'cover', key, mime: blob.type || 'image/jpeg', data });
+    } catch {
+      if (key === coverKey) send({ type: 'cover', key, url }); // let the server download it
+    }
+  }
+
+  // also each second: the position, and a sign of life for the server
+  function push() {
+    const { cover, ...out } = state();
+    send({ type: 'state', ...out });
+    if (out.uri && out.uri !== coverKey) { coverKey = out.uri; sendCover(out.uri, cover); }
+  }
+
+  function command(cmd) {
+    const P = Spicetify.Player;
+    ({ toggle: () => P.togglePlay(), next: () => P.next(), prev: () => P.back(), like: () => P.toggleHeart() }[cmd] || (() => {}))();
+    setTimeout(push, 300);
+  }
+
+  function connect() {
+    try { ws = new WebSocket(`ws://127.0.0.1:${PORT}/spicetify`); } catch { setTimeout(connect, wait); return; }
+    ws.onopen = () => {
+      wait = 1000; coverKey = '';
+      send({ type: 'hello', v: VERSION, ext: String(VERSION), spotify: (Spicetify.Platform && Spicetify.Platform.version) || '' });
+      push();
+    };
+    ws.onmessage = (e) => {
+      try { const m = JSON.parse(e.data); if (m.type === 'cmd') command(m.cmd); } catch { /* not ours */ }
+    };
+    ws.onclose = () => { ws = null; setTimeout(connect, wait); wait = Math.min(wait * 2, 10000); };
+  }
+
+  Spicetify.Player.addEventListener('songchange', push);
+  Spicetify.Player.addEventListener('onplaypause', push);
+  setInterval(push, 1000);
+  connect();
+})();

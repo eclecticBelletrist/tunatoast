@@ -1,0 +1,232 @@
+--[[
+TunaToast: the OBS side of the "now playing" toast.
+
+Install: OBS > Tools (Сервис) > Scripts (Скрипты) > + > pick this file, in the TunaToast folder.
+On Windows the script then starts the TunaToast server itself, hidden, and the server quits with OBS.
+The buttons below the description add the toast to the current scene and open its settings.
+
+Hotkeys (Settings > Hotkeys, search "TunaToast") send commands straight into every browser source whose
+address contains "toast.html", through the browser source's own javascript_event call: no websocket,
+password or network involved. Every two seconds the script also tells the page which scene is on air and
+whether OBS is streaming or recording, so the toast can react to scenes and to going live.
+
+Needs OBS 28 or newer.
+]]
+
+obs = obslua
+local ffi = require("ffi")
+
+local PORT = 8787
+local BASE = "http://127.0.0.1:" .. PORT
+local SOURCE_NAME = "TunaToast"
+local COMMAND_EVENT = "tunaToast:command"
+local STATE_EVENT = "tunaToast:script"
+local STATE_MS = 2000
+local IS_WINDOWS = ffi.os == "Windows"
+
+-- id, name in Settings > Hotkeys, command. Keep the ids: OBS saves the bindings by id.
+local COMMANDS = {
+  { "tunatoast_toggle", "TunaToast: показать или спрятать тост", "toast.toggle" },
+  { "tunatoast_show", "TunaToast: показать тост", "toast.show" },
+  { "tunatoast_hide", "TunaToast: спрятать тост", "toast.hide" },
+  { "tunatoast_pin", "TunaToast: закрепить тост на экране или открепить", "toast.pin" },
+  { "tunatoast_card_toggle", "TunaToast: карточка с QR, показать или спрятать", "card.toggle" },
+  { "tunatoast_card_show", "TunaToast: карточка с QR, показать", "card.show" },
+  { "tunatoast_card_hide", "TunaToast: карточка с QR, спрятать", "card.hide" },
+  { "tunatoast_play_toggle", "TunaToast: Spotify, пауза или играть", "sp.toggle" },
+  { "tunatoast_play_next", "TunaToast: Spotify, следующий трек", "sp.next" },
+  { "tunatoast_play_prev", "TunaToast: Spotify, предыдущий трек", "sp.prev" },
+  { "tunatoast_play_like", "TunaToast: Spotify, лайк (нужен Spicetify)", "sp.like" },
+}
+
+local hotkey_ids = {}
+
+-- ---------------------------------------------------------------- Windows: start programs without a console flash
+if IS_WINDOWS then
+  ffi.cdef [[
+    int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n, wchar_t* w, int wn);
+    unsigned long GetCurrentProcessId(void);
+    void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
+  ]]
+end
+
+local function wide(s)
+  local n = ffi.C.MultiByteToWideChar(65001, 0, s, -1, nil, 0)
+  local buf = ffi.new("wchar_t[?]", n)
+  ffi.C.MultiByteToWideChar(65001, 0, s, -1, buf, n)
+  return buf
+end
+
+-- show: 0 hidden, 1 normal
+local function shell_open(file, params, show)
+  if IS_WINDOWS then
+    ffi.load("shell32").ShellExecuteW(nil, wide("open"), wide(file), params and wide(params) or nil, nil, show)
+  elseif ffi.os == "OSX" then
+    os.execute('open "' .. file .. '" &')
+  else
+    os.execute('xdg-open "' .. file .. '" >/dev/null 2>&1 &')
+  end
+end
+
+-- The server keeps the port; a second start finds it taken and quits quietly, so this is safe on every load.
+local function start_server()
+  if not IS_WINDOWS then
+    return
+  end
+  local server = script_path() .. "server.ps1"
+  local params = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' .. server .. '" -ParentPid '
+    .. tostring(ffi.C.GetCurrentProcessId())
+  shell_open("powershell.exe", params, 0)
+end
+
+-- ---------------------------------------------------------------- talking to the toast page
+local function is_toast(source)
+  if obs.obs_source_get_unversioned_id(source) ~= "browser_source" then
+    return false
+  end
+  local settings = obs.obs_source_get_settings(source)
+  local url = obs.obs_data_get_string(settings, "url")
+  obs.obs_data_release(settings)
+  -- only by address: a toast.html opened as a local file has no server behind it
+  return url:find("toast.html", 1, true) ~= nil
+end
+
+local function send(event_name, json)
+  local sources = obs.obs_enum_sources()
+  if sources == nil then
+    return
+  end
+  for _, source in ipairs(sources) do
+    if is_toast(source) then
+      local cd = obs.calldata_create()
+      obs.calldata_set_string(cd, "eventName", event_name)
+      obs.calldata_set_string(cd, "jsonString", json)
+      obs.proc_handler_call(obs.obs_source_get_proc_handler(source), "javascript_event", cd)
+      obs.calldata_destroy(cd)
+    end
+  end
+  obs.source_list_release(sources)
+end
+
+local function json_string(s)
+  return '"' .. s:gsub('[%c"\\]', function(c)
+    if c == '"' then return '\\"' end
+    if c == "\\" then return "\\\\" end
+    return string.format("\\u%04x", c:byte())
+  end) .. '"'
+end
+
+local function send_state()
+  local scene = ""
+  local current = obs.obs_frontend_get_current_scene()
+  if current ~= nil then
+    scene = obs.obs_source_get_name(current) or ""
+    obs.obs_source_release(current)
+  end
+  send(STATE_EVENT, string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active())))
+end
+
+-- ---------------------------------------------------------------- buttons
+-- Adds the toast to the scene on air, sized to the canvas. An existing TunaToast source is added again
+-- (the same source, not a copy), so a hotkey still reaches one page.
+local function add_source(name, url)
+  local current = obs.obs_frontend_get_current_scene()
+  if current == nil then
+    return false
+  end
+  local scene = obs.obs_scene_from_source(current)
+  local source = obs.obs_get_source_by_name(name)
+  if source == nil then
+    local s = obs.obs_data_create()
+    obs.obs_data_set_string(s, "url", url)
+    obs.obs_data_set_int(s, "width", 1920)
+    obs.obs_data_set_int(s, "height", 1080)
+    obs.obs_data_set_bool(s, "shutdown", false)            -- keep running when hidden: hotkeys and timers
+    obs.obs_data_set_bool(s, "restart_when_active", false)
+    source = obs.obs_source_create("browser_source", name, s, nil)
+    obs.obs_data_release(s)
+  end
+  local item = obs.obs_scene_add(scene, source)
+  if item ~= nil then
+    -- the page is laid out for 1920 x 1080: scale it to the canvas, keeping its proportions
+    local ovi = obs.obs_video_info()
+    if obs.obs_get_video_info(ovi) then
+      local k = math.min(ovi.base_width / 1920, ovi.base_height / 1080)
+      local scale = obs.vec2()
+      scale.x = k
+      scale.y = k
+      obs.obs_sceneitem_set_scale(item, scale)
+    end
+  end
+  obs.obs_source_release(source)
+  obs.obs_source_release(current)
+  return false
+end
+
+local function add_to_scene()
+  return add_source(SOURCE_NAME, BASE .. "/toast.html")
+end
+
+-- the QR card as a source of its own: it stays up while the source is on, and can be moved and scaled apart from the toast
+local function add_card_to_scene()
+  return add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
+end
+
+local function open_settings()
+  shell_open(BASE .. "/", nil, 1)
+  return false
+end
+
+-- ---------------------------------------------------------------- OBS script interface
+function script_description()
+  local start = IS_WINDOWS and "Сервер TunaToast запускается сам вместе с OBS, окно не нужно.<br>"
+    or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
+  return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
+    .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
+    .. "2. Нажмите <b>«Открыть настройки»</b> и выберите вид.<br>"
+    .. "Карточку с QR можно вынести отдельным источником: кнопка ниже. Тогда у тоста откройте адрес с <code>?only=toast</code>.<br>"
+    .. "Пульт внутри OBS: <b>Док-панели → Пользовательские док-панели браузера</b>, адрес <code>"
+    .. BASE .. "/dock</code>.<br>"
+    .. "Горячие клавиши: <b>Настройки → Горячие клавиши</b>, поиск «TunaToast»."
+end
+
+function script_properties()
+  local props = obs.obs_properties_create()
+  obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
+  obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR отдельным источником", add_card_to_scene)
+  obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
+  return props
+end
+
+function script_load(settings)
+  start_server()
+  for _, entry in ipairs(COMMANDS) do
+    local id, name, cmd = entry[1], entry[2], entry[3]
+    local hotkey_id = obs.obs_hotkey_register_frontend(id, name, function(pressed)
+      if pressed then
+        send(COMMAND_EVENT, '{"cmd":"' .. cmd .. '"}')
+      end
+    end)
+    hotkey_ids[id] = hotkey_id
+    local saved = obs.obs_data_get_array(settings, id)
+    obs.obs_hotkey_load(hotkey_id, saved)
+    obs.obs_data_array_release(saved)
+  end
+  obs.timer_add(send_state, STATE_MS)
+end
+
+function script_unload()
+  obs.timer_remove(send_state)
+  for _, hotkey_id in pairs(hotkey_ids) do
+    obs.obs_hotkey_unregister(hotkey_id)
+  end
+end
+
+function script_save(settings)
+  for id, hotkey_id in pairs(hotkey_ids) do
+    local saved = obs.obs_hotkey_save(hotkey_id)
+    obs.obs_data_set_array(settings, id, saved)
+    obs.obs_data_array_release(saved)
+  end
+end
