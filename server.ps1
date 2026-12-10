@@ -102,7 +102,8 @@ function Read-Cover($props) {
     if (-not $props.Thumbnail) { return $false }
     $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
     if (-not $stream -or $stream.Size -eq 0) { return $false }
-    $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+    # some builds hand PowerShell a bare __ComObject that matches no overload by name; invoking by signature casts it
+    $net = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream])).Invoke($null, @($stream))
     $mem = New-Object System.IO.MemoryStream
     $net.CopyTo($mem)
     $net.Dispose()
