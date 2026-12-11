@@ -2239,7 +2239,7 @@ function saveFormOpen() {
 }
 async function commit(p, msg) {
   const ok = await changeUser(putUser(p));
-  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg); save(); } // a template is the current look now
+  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Сохранить»
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
 function renameStart(w, p) {

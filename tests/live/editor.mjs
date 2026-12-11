@@ -57,6 +57,12 @@ try {
   check('a template keeps link, place, quiet scenes and mode', got === JSON.stringify(['https://my.link/', 'tc', 'Пауза', 'always', 'gradient', 'neon', 'Есть несохранённые изменения']), got);
   check('the drawer still names the template', (await d.ev(`document.getElementById('presetName').textContent`)) === 'Неон', await d.ev(`document.getElementById('presetName').textContent`));
 
+  // saving a template must not put unsaved edits on air
+  const air = async () => (await (await fetch(BASE + '/api/settings')).json()).width;
+  await d.ev(`set({ width: 420 }); save()`); await sleep(500);
+  await d.ev(`set({ width: 555 })`); await saveNew(d, 'Черновик'); await sleep(500);
+  check('«Сохранить текущий» leaves the look on air alone', (await air()) === 420, await air());
+
   // imported values: only what the editor itself offers
   const e = await tab();
   const builtin = await e.ev(`JSON.stringify(TOAST_PRESETS.flatMap((p) => Object.keys(TOAST_DEFAULTS).filter((k) => JSON.stringify(cleanSettings(p.settings)[k]) !== JSON.stringify(p.settings[k])).map((k) => p.id + '.' + k + '=' + JSON.stringify(p.settings[k]))))`);
