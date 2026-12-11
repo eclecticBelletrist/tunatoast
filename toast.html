@@ -44,7 +44,7 @@
   .card.show { opacity: 1; transform: var(--base) var(--pose); filter: var(--fx); visibility: visible;
     transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
   /* no translate, rotate or scale properties: OBS 28 (Chromium 103) ignores them */
-  .card { --base: translate(var(--nudge, 0px)) rotate(var(--card-rot, 0deg)); }
+  .card { --base: rotate(var(--card-rot, 0deg)); }
   .card .cin { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--padding) * .9); padding: var(--card-pad); transform-origin: 50% 50%; }
   .card.rev { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
   .card.rev.show { clip-path: var(--clip); }

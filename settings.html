@@ -32,16 +32,17 @@
   .pbtn #presetName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pbtn .i { color: var(--muted); }
   /* template drawer: rises from the bottom edge, as the inspector's lists open from its side */
-  .drawer { position: fixed; z-index: 40; left: 0; right: 336px; bottom: 0; padding: 14px 18px 18px; background: #1f1f23; border-top: 1px solid var(--edge);
-            border-radius: 14px 14px 0 0; box-shadow: 0 -16px 40px rgb(0 0 0 / .5); max-height: 62vh; overflow: auto; overscroll-behavior: contain;
-            transform: translateY(104%); visibility: hidden; transition: transform .3s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .3s; }
-  .drawer.open { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, 0, 0, 1), visibility 0s; }
-  .drawer h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  .drawer { position: fixed; z-index: 40; top: 54px; left: 12px; width: 352px; max-width: calc(100vw - 24px); padding: 12px 12px 14px; background: #1f1f23; border: 1px solid var(--edge);
+            border-radius: 12px; box-shadow: 0 16px 40px rgb(0 0 0 / .55); max-height: min(72vh, 560px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+            transform: translateY(-6px) scale(.98); transform-origin: 24px 0; opacity: 0; visibility: hidden; transition: transform .16s cubic-bezier(.2, 0, 0, 1), opacity .16s, visibility 0s linear .16s; }
+  .drawer.open { transform: none; opacity: 1; visibility: visible; transition: transform .16s cubic-bezier(.2, 0, 0, 1), opacity .16s, visibility 0s; }
+  .drawer h3 small { display: none; }
+  .drawer h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 13px; font-weight: 600; }
   .drawer h3 small { color: var(--faint); font-weight: 400; }
   .drawer h3 .dact { margin-inline-start: auto; display: flex; gap: 6px; }
   .drawer h3 .dact button { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 400; }
   .drawer h3 .dact button:hover { background: var(--field-hi); color: var(--fg); }
-  .drawer h4 { margin: 14px 0 8px; font-size: 11px; font-weight: 500; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
+  .drawer h4 { margin: 12px 0 6px; font-size: 11px; font-weight: 500; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
   .drawer h3 + h4 { margin-top: 0; }
   .drawer.drop { box-shadow: 0 -16px 40px rgb(0 0 0 / .5), inset 0 0 0 2px var(--sel); }
   .pc { position: relative; display: flex; min-width: 0; }
@@ -54,7 +55,7 @@
   .acts button:hover { background: #000; color: #fff; }
   .acts button:last-child:hover { color: #ff8a8a; }
   .acts button:focus-visible { outline: 2px solid var(--sel); }
-  .pcard.padd { justify-content: center; border: 1.5px dashed #4a4d5a; background: none; min-height: 112px; }
+  .pcard.padd { justify-content: center; border: 1.5px dashed #4a4d5a; background: none; min-height: 86px; }
   .pcard.padd:hover { border-color: var(--sel); background: var(--field); }
   .pcard.padd .plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--field-hi); color: #fff; }
   .pcard.padd .nm { white-space: normal; text-align: center; line-height: 1.25; }
@@ -67,14 +68,14 @@
   .sform .row { display: flex; flex-wrap: wrap; gap: 6px; }
   .sform .row button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--field); color: var(--fg); font-size: 12px; }
   .sform .row .primary { background: var(--sel); color: #fff; }
-  .drawer .hint { grid-column: span 3; align-self: center; margin: 0; color: var(--faint); font-size: 12px; line-height: 1.45; max-width: 36ch; }
+  .drawer .hint { grid-column: span 2; align-self: center; margin: 0; color: var(--faint); font-size: 12px; line-height: 1.45; max-width: 36ch; }
   #pmine:has(.sform) .hint { display: none; }
   .snack { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; width: fit-content; margin: 12px auto 0; padding: 8px 8px 8px 14px; border-radius: 8px; background: #2c2d34; box-shadow: 0 4px 16px rgb(0 0 0 / .5); font-size: 12px; }
   .snack[hidden] { display: none; }
   .snack button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-size: 12px; }
   .snack button[hidden] { display: none; }
-  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-  .pcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border: 0; border-radius: 10px; background: var(--field); color: var(--muted); }
+  .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pcard { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px 6px; border: 0; border-radius: 10px; background: var(--field); color: var(--muted); }
   .pcard:hover { background: var(--field-hi); color: var(--fg); }
   .pcard:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
   .pcard[aria-pressed=true] { background: var(--field-hi); color: #fff; box-shadow: inset 0 0 0 2px var(--sel); }
@@ -122,39 +123,56 @@
   .canvas { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 20px 28px; min-width: 0; min-height: 0; overflow: hidden auto; }
   .stage { position: relative; width: 100%; max-width: 1120px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--scene);
            box-shadow: 0 0 0 1px rgb(255 255 255 / .07), 0 16px 48px rgb(0 0 0 / .45); }
-  /* the empty "stream" behind the toast: a drawing board with crosses on a 120 px grid, or a few plain backdrops to test legibility on */
-  .stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: calc(100% / 16) calc(100% / 9); }
-  .stage[data-bg=plan] { background: #172033; }
-  .stage[data-bg=plan]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%237d93c4' stroke-opacity='.55' stroke-width='1.4' fill='none'/%3E%3Cpath d='M0 0h120M0 0v120' stroke='%237d93c4' stroke-opacity='.10' fill='none'/%3E%3C/svg%3E"); }
-  .stage[data-bg=light] { background: #e8e8ee; }
-  .stage[data-bg=light]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%23000' stroke-opacity='.3' stroke-width='1.4' fill='none'/%3E%3C/svg%3E"); }
-  .stage[data-bg=checker] { background: conic-gradient(#33353b 0 25%, #26282d 0 50%, #33353b 0 75%, #26282d 0) 0 0 / 24px 24px; }
-  .stage[data-bg=scene] { background: var(--scene); }
-  .stage > .guides { position: absolute; inset: 0; pointer-events: none; display: none; }
-  .stage.guides > .guides { display: block; }
-  .guides i { position: absolute; border: 1px dashed rgb(255 190 90 / .55); border-radius: 2px; }
+  /* the canvas: the backdrop, the toast and the card are one 1920 × 1080 sheet under a camera, so a close-up moves them together.
+     The empty "stream" is a drawing board with crosses on a 120 px grid, or a few plain backdrops to test legibility on */
+  .cam { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  .bgl { position: absolute; inset: 0; background: var(--scene); }
+  .bgl::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: 120px 120px; }
+  .stage[data-bg=plan] .bgl { background: #172033; }
+  .stage[data-bg=plan] .bgl::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%237d93c4' stroke-opacity='.55' stroke-width='1.4' fill='none'/%3E%3Cpath d='M0 0h120M0 0v120' stroke='%237d93c4' stroke-opacity='.10' fill='none'/%3E%3C/svg%3E"); }
+  .stage[data-bg=light] .bgl { background: #e8e8ee; }
+  .stage[data-bg=light] .bgl::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%23000' stroke-opacity='.3' stroke-width='1.4' fill='none'/%3E%3C/svg%3E"); }
+  .stage[data-bg=checker] .bgl { background: conic-gradient(#33353b 0 25%, #26282d 0 50%, #33353b 0 75%, #26282d 0) 0 0 / 48px 48px; }
+  .stage[data-bg=scene] .bgl { background: var(--scene); }
+  .cam > .guides { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 2; }
+  .stage.guides .cam > .guides { display: block; }
+  .guides i { position: absolute; border: calc(1.5px / var(--k, 1)) dashed rgb(255 190 90 / .55); border-radius: 2px; }
   .guides b { position: absolute; background: rgb(255 190 90 / .35); }
+  .stage .map { position: absolute; z-index: 3; top: 10px; inset-inline-end: 10px; width: 132px; aspect-ratio: 16 / 9; border: 1px solid rgb(255 255 255 / .55); border-radius: 3px; background: rgb(10 12 18 / .6); pointer-events: none; }
+  .map i { position: absolute; border-radius: 1px; background: #fff; } .map i.c { background: #ffd166; }
   .stage .badge { position: absolute; z-index: 3; top: 10px; inset-inline-start: 10px; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px;
                   background: rgb(10 12 18 / .72); color: #cfd3de; font-size: 11px; pointer-events: none; backdrop-filter: blur(6px); }
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7080; }
   .badge[data-v=full] .dot { background: #5bd18b; } .badge[data-v=mini] .dot, .badge[data-v=dim] .dot { background: #f2c46b; }
   .stage .size { position: absolute; z-index: 3; bottom: 8px; inset-inline-end: 12px; color: rgb(255 255 255 / .28); font: 10px ui-monospace, Consolas, monospace; pointer-events: none; }
   .stage[data-bg=light] .size { color: rgb(0 0 0 / .35); }
-  .stage.zooming iframe { transition: transform .3s cubic-bezier(.2, 0, 0, 1); }
-  .stage iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; color-scheme: normal; z-index: 1; }
+  .stage iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; color-scheme: normal; z-index: 1; }
+  .tools { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1120px; }
+  .tools .grow { flex: 1; }
+  .grp select { height: 28px; max-width: 260px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--field); color: var(--fg); font: inherit; }
+  .grp select:focus-visible { outline: 2px solid var(--sel); }
   .dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1120px; }
   .grp { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .grp > .cap { margin: 0 6px 0 8px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
   .grp button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 7px; background: none; color: var(--muted); }
+  .grp button:disabled { opacity: .38; cursor: default; }
+  .grp button:disabled:hover { background: none; color: var(--muted); }
   .grp button:hover { background: var(--field); color: var(--fg); }
   .grp button[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .35); }
   .grp button.main { color: var(--fg); }
   .grp button.main svg.i { color: #5bd18b; }
+  .tg .lbl { display: grid; } .tg .lbl > span { grid-area: 1 / 1; text-align: start; }
+  .tg[aria-pressed=false] .lbl > .on, .tg[aria-pressed=true] .lbl > .off { visibility: hidden; }
+  .tg[aria-pressed=true] { background: rgb(91 209 139 / .16); color: #d6f5e3; box-shadow: inset 0 0 0 1px rgb(91 209 139 / .45); }
+  .tg[aria-pressed=false] svg.i.ico-on, .tg[aria-pressed=true] svg.i.ico-off { display: none; }
   .grp .sw { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); }
   .grp .div { width: 1px; height: 16px; background: var(--edge); margin: 0 4px; }
   .hint { color: var(--muted); margin: 0; width: 100%; max-width: 1120px; }
   /* sources for OBS: one tile to drag, one address to click */
-  .sources { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 1120px; }
+  .srcpop { position: fixed; z-index: 40; top: 54px; right: 12px; width: min(540px, calc(100vw - 24px)); max-height: 80vh; overflow: auto; padding: 12px; background: #1f1f23; border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 16px 40px rgb(0 0 0 / .55); }
+  .srcpop[hidden] { display: none; }
+  .srcpop h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+  .sources { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .src { flex: 1 1 420px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
   .src .tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--field); border: 1px dashed var(--edge); color: var(--fg); cursor: grab; text-decoration: none; transition: background .12s, border-color .12s; }
   .src .tile:hover { background: var(--field-hi); border-color: var(--sel); }
@@ -190,8 +208,7 @@
 
   .focus { position: sticky; top: 0; z-index: 6; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .focus .seg button { gap: 6px; height: 28px; }
-  .focus.off { opacity: .45; }
-  .focus.off .seg button { cursor: not-allowed; }
+  .focus.off { display: none; } /* «Просто» shows both sections together: nothing to switch */
   /* inspector */
   .inspector { background: var(--panel); border-inline-start: 1px solid var(--line); overflow: auto; overscroll-behavior: contain; }
   .sec { position: relative; display: grid; gap: 8px; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); }
@@ -483,43 +500,18 @@
   <span id="health" aria-live="polite"></span>
   <a id="update" hidden target="_blank" rel="noopener"></a>
   <span id="status" role="status"></span>
-  <span class="tail"><button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
+  <span class="tail"><button id="src-open" class="ghost" data-i="drag" aria-expanded="false" aria-controls="srcpop" title="Как добавить тост и карточку в сцену OBS">В OBS</button> <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
   <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button></span>
 </header>
 <main class="app">
   <section class="canvas">
-    <div class="stage" id="stage" data-bg="plan">
-      <iframe id="preview" src="toast.html?demo&embed" title="Превью тоста"></iframe>
-      <div class="guides" id="guides"></div>
-      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span id="badge-text">Спрятан</span></div>
-      <span class="size">1920 × 1080</span>
-    </div>
-    <div class="dock" id="dock">
-      <div class="grp" role="group" aria-label="Показ в превью">
-        <span class="cap" title="Кнопки под превью меняют только превью. Эфиром управляют пульт и горячие клавиши">Превью</span>
-        <button id="replay" class="main" data-i="play" title="Показать тост, как при новом треке">Показать</button>
-        <button id="hide" data-i="hide" title="Спрятать совсем">Спрятать</button>
-        <button id="rest" data-i="rest" hidden title="Показать плашку в покое: свёрнутую до картинки или притушенную, как между показами">В покое</button>
-        <button id="scenario" data-i="loop" title="Проиграть режим показа целиком: появление, выдержка, куда он уходит">Сценарий</button>
-      </div>
-      <div class="grp" role="group" aria-label="Карточка QR">
-        <span class="cap">QR</span>
-        <button id="cardshow" class="main" data-i="qr" aria-pressed="false" title="Показать карточку с QR: она появляется так же, как тост">Показать</button>
-        <button id="cardhide" data-i="hide" title="Спрятать карточку">Спрятать</button>
-        <button id="cardagain" data-i="loop" title="Спрятать и показать снова: посмотреть появление">Повтор</button>
-      </div>
-      <div class="grp" role="group" aria-label="Трек в превью">
-        <span class="cap">Трек</span>
-        <button data-track="0" aria-pressed="true" title="TUNAMATICA — femtunyl: обычное название и обложка">Обычный</button>
-        <button data-track="1" aria-pressed="false" title="Название и исполнитель не влезают: проверьте обрезку и бегущую строку">Длинный</button>
-        <button data-track="2" aria-pressed="false" title="Тёмная обложка: проверьте контраст и свечение">Тёмная обложка</button>
-        <button data-track="3" aria-pressed="false" title="Яркая обложка: проверьте читаемость текста рядом с пёстрой картинкой">Яркая обложка</button>
-        <button data-track="4" aria-pressed="false" title="Реклама в Spotify Free: нет обложки, исполнителя и длины">Реклама</button>
-        <span class="div"></span>
-        <button id="pause" data-i="pause" aria-pressed="false" title="Поставить на паузу: бегунок встаёт, волна затихает, плашка может спрятаться">Пауза</button>
-        <button id="next" data-i="skip" title="Следующий пример по кругу">Дальше</button>
-      </div>
+    <div class="tools" id="tools">
       <div class="grp" role="group" aria-label="Вид превью">
+        <button data-zoom="0" aria-pressed="false" data-i="frame" title="Весь кадр 1920 × 1080, как он уходит в эфир">Кадр</button>
+        <button data-zoom="2" aria-pressed="true" data-i="zoomMax" title="Вплотную: камера на тосте и QR, карточка сбоку от тоста">Вплотную</button>
+      </div>
+      <span class="grow"></span>
+      <div class="grp" role="group" aria-label="Фон превью">
         <span class="cap">Фон</span>
         <button data-bg="plan" class="bgb" aria-pressed="true" title="Чертёжная доска"><i class="sw" style="background:#172033"></i></button>
         <button data-bg="checker" class="bgb" aria-pressed="false" title="Шахматка: как прозрачность"><i class="sw" style="background:conic-gradient(#555 0 25%,#2a2a2e 0 50%,#555 0 75%,#2a2a2e 0) 0 0/8px 8px"></i></button>
@@ -527,15 +519,50 @@
         <button data-bg="scene" class="bgb" aria-pressed="false" title="Похоже на картинку стрима"><i class="sw" style="background:linear-gradient(135deg,#44506a,#6a444c)"></i></button>
         <span class="div"></span>
         <button id="guides-btn" data-i="guides" aria-pressed="false" title="Показать отступ от края, из которого вырастает тост, и середину кадра">Рамки</button>
-        <span class="div"></span>
-        <button data-zoom="0" aria-pressed="false" data-i="frame" title="Весь кадр 1920 × 1080">Кадр</button>
-        <button data-zoom="2" aria-pressed="true" data-i="zoomMax" title="Вплотную: для работы над видом, 150%">Вплотную</button>
       </div>
     </div>
-    <div class="sources" id="sources"></div>
+    <div class="stage" id="stage" data-bg="plan">
+      <div class="cam" id="cam">
+        <div class="bgl"></div>
+        <iframe id="preview" src="toast.html?demo&embed" title="Превью тоста"></iframe>
+        <div class="guides" id="guides"></div>
+      </div>
+      <div class="map" id="map" hidden title="Где стоят тост и QR в эфире"></div>
+      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span id="badge-text">Спрятан</span></div>
+      <span class="size">1920 × 1080</span>
+    </div>
+    <div class="dock" id="dock">
+      <div class="grp" role="group" aria-label="Тост в превью">
+        <span class="cap" title="Кнопки под превью меняют только превью. Эфиром управляют пульт и горячие клавиши">Тост</span>
+        <button id="toastToggle" class="main tg" data-i="play" data-i2="hide" aria-pressed="false" title="Показать тост, как при новом треке, или спрятать"><span class="lbl"><span class="off">Показать</span><span class="on">Спрятать</span></span></button>
+        <button id="scenario" data-i="loop" title="Проиграть режим показа целиком: появление, выдержка, куда он уходит">Проиграть</button>
+        <button id="rest" data-i="rest" disabled title="Показать плашку в покое: свёрнутую до картинки или притушенную, как между показами">В покое</button>
+      </div>
+      <div class="grp" role="group" aria-label="Карточка QR в превью">
+        <span class="cap">QR</span>
+        <button id="cardToggle" class="main tg" data-i="play" data-i2="hide" aria-pressed="false" title="Показать карточку с QR, как при хоткее, или спрятать"><span class="lbl"><span class="off">Показать</span><span class="on">Спрятать</span></span></button>
+        <button id="cardagain" data-i="loop" title="Спрятать и показать снова: посмотреть появление">Проиграть</button>
+      </div>
+      <div class="grp" role="group" aria-label="Пример трека в превью">
+        <span class="cap">Трек</span>
+        <button id="pause" data-i="pause" aria-pressed="false" title="Поставить на паузу: бегунок встаёт, волна затихает, плашка может спрятаться" aria-label="Пауза"></button>
+        <select id="track" aria-label="Пример трека">
+          <option value="0">TUNAMATICA</option>
+          <option value="1">song for my lost coast friends</option>
+          <option value="2">≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞</option>
+          <option value="3">Can! Pow! Tuna!</option>
+          <option value="4">Рекламная пауза</option>
+        </select>
+        <button id="next" data-i="skip" title="Следующий пример по кругу" aria-label="Дальше"></button>
+      </div>
+    </div>
   </section>
   <aside class="inspector" id="inspector" aria-label="Свойства"></aside>
 </main>
+<div class="srcpop" id="srcpop" role="dialog" aria-label="Подключить к OBS" hidden>
+  <h3>Подключить к OBS</h3>
+  <div class="sources" id="sources"></div>
+</div>
 <dialog id="journal" aria-labelledby="journal-title">
   <div class="jhead">
     <h2 id="journal-title">Журнал за 15 минут</h2>
@@ -1690,8 +1717,10 @@ const CONTROL = {
         const b = button(null, thumb(curve));
         b.dataset.id = id;
         const ball = make('span', 'ball', '<i></i>');
-        b.append(make('span', null, label + (note ? ` <span class="m">· ${note}</span>` : '')), ball);
-        b.onmouseenter = b.onfocus = () => { tryOn({ [c.key]: id }); roll(ball, toastEasing(id)); };
+        b.append(make('span', null, label), ball);
+        if (note) b.title = note;
+        ball.dataset.curve = id;
+        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: id });
         b.onclick = () => { close(); set1(c.key, id); };
         list.append(b);
         items.push(b);
@@ -1699,14 +1728,12 @@ const CONTROL = {
     }
     const close = dropdown(pick, current, list);
     pick.append(current, list);
-    const open = button('icon-btn', svg('graph'), 'График кривой');
-    row.append(pick, open);
+    row.append(pick);
 
     // the graph: x 0..1 → 20..220, y −0.5..1.5 → 190..10
     const G = [20, 10, 220, 190], LO = -0.5, HI = 1.5;
     const gx = (x) => G[0] + x * (G[2] - G[0]), gy = (y) => G[3] - (y - LO) / (HI - LO) * (G[3] - G[1]);
     const graph = make('div', 'graph');
-    graph.hidden = true;
     graph.innerHTML = `<svg viewBox="0 0 240 200" role="img" aria-label="${c.label}">
       <rect class="axis" x="${G[0]}" y="${gy(1)}" width="${G[2] - G[0]}" height="${gy(0) - gy(1)}"/>
       <line class="guide l1"/><line class="guide l2"/><path class="curve"/>
@@ -1717,8 +1744,14 @@ const CONTROL = {
     const [h1, h2] = graph.querySelectorAll('.h');
     const code = graph.querySelector('code');
     const gball = graph.querySelector('.ball');
-    graph.querySelector('.foot button').onclick = () => { roll(gball, toastEasing(S[c.key], S[c.bez]), S[c.ms]); send({ type: 'cycle' }); };
-    open.onclick = () => { graph.hidden = !graph.hidden; open.setAttribute('aria-pressed', !graph.hidden); };
+    graph.querySelector('.foot button').onclick = () => send({ type: 'cycle' });
+    // the balls run all the time: the list's while it is open, the graph's always
+    const lap = () => {
+      if (!list.hidden) for (const bl of list.querySelectorAll('.ball')) roll(bl, toastEasing(bl.dataset.curve), 900);
+      roll(gball, toastEasing(S[c.key], S[c.bez]), Math.min(1200, Math.max(500, S[c.ms] || 700)));
+    };
+    const lapTimer = setInterval(() => { if (!gsvg.isConnected) clearInterval(lapTimer); else lap(); }, 1600);
+    setTimeout(lap, 60);
     for (const h of [h1, h2]) {
       h.onpointerdown = (e) => {
         e.preventDefault();
@@ -1737,6 +1770,7 @@ const CONTROL = {
     }
     box.append(row, graph);
     return [box, () => {
+      setTimeout(lap, 0);
       const id = S[c.key], curve = toastCurve(id, S[c.bez]);
       const found = TOAST_EASINGS.flatMap(([, l]) => l).find((e) => e[0] === id);
       name.textContent = found ? found[1] : 'Своя кривая';
@@ -2007,7 +2041,7 @@ function refresh() {
     if (v.when) v.node.hidden = !v.when(S);
     v.sync?.();
   }
-  document.getElementById('rest').hidden = !['mini', 'dim'].includes(S.showMode);
+  document.getElementById('rest').disabled = !['mini', 'dim'].includes(S.showMode);
   presetSel.value = S.preset || '';
   syncPresetBtn();
 }
@@ -2197,7 +2231,7 @@ function note(text, undo) {
 function pcard(p, mine) {
   const w = document.createElement('div'); w.className = 'pc'; w.dataset.id = p.id;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'pcard'; b.title = p.name;
-  b.innerHTML = styleIcon(p.settings) + '<span class="nm"></span>'; b.lastChild.textContent = p.name;
+  b.innerHTML = styleIcon(p.settings, .72) + '<span class="nm"></span>'; b.lastChild.textContent = p.name;
   b.onclick = () => { usePreset(p.id); closeDrawer(); };
   w.append(b);
   if (mine) {
@@ -2226,7 +2260,7 @@ function syncPresetBtn() {
   document.getElementById('presetName').textContent = cur ? cur.name : 'Свой';
   presetBtn.title = cur ? cur.name : base ? `Свой, на основе «${base.name}»` : 'Свой';
   for (const c of drawer.querySelectorAll('.pc')) { c.classList.toggle('mod', !!base && c.dataset.id === base.id); c.firstChild.setAttribute('aria-pressed', String(!!cur && c.dataset.id === cur.id)); }
-  const add = pmine.querySelector('.padd .pw'); if (add) add.outerHTML = styleIcon(S, 1);
+  const add = pmine.querySelector('.padd .pw'); if (add) add.outerHTML = styleIcon(S, .72);
 }
 // save form: a wide tile in place of the "save" tile
 function saveFormOpen() {
@@ -2234,7 +2268,7 @@ function saveFormOpen() {
   const all = ALL(), cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(p.settings, S));
   const base = cur ? null : USER.find((p) => p.id === LASTBASE);
   const f = document.createElement('form'); f.className = 'pcard sform';
-  f.innerHTML = styleIcon(S, 1) + `<span class="fc"><label>Название<input maxlength="40" autocomplete="off" spellcheck="false"></label><span class="row"><button class="primary" type="submit">Сохранить</button>${base ? '<button type="button" class="upd"></button>' : ''}<button type="button" class="cx">Отмена</button></span></span>`;
+  f.innerHTML = styleIcon(S, .72) + `<span class="fc"><label>Название<input maxlength="40" autocomplete="off" spellcheck="false"></label><span class="row"><button class="primary" type="submit">Сохранить</button>${base ? '<button type="button" class="upd"></button>' : ''}<button type="button" class="cx">Отмена</button></span></span>`;
   const inp = f.querySelector('input'); inp.value = uniqName(base ? base.name + ' (копия)' : cur ? cur.name + ' (копия)' : 'Мой стиль');
   if (base) f.querySelector('.upd').textContent = `Обновить «${base.name.length > 14 ? base.name.slice(0, 13) + '…' : base.name}»`;
   pmine.querySelector('.padd').after(f);
@@ -2295,7 +2329,7 @@ drawer.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTra
 drawer.addEventListener('dragleave', (e) => { if (!drawer.contains(e.relatedTarget)) drawer.classList.remove('drop'); });
 drawer.addEventListener('drop', (e) => { e.preventDefault(); drawer.classList.remove('drop'); importFile(e.dataTransfer.files[0]); });
 
-function openDrawer() { syncPresetBtn(); drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
+function openDrawer() { syncPresetBtn(); const r = presetBtn.getBoundingClientRect(); drawer.style.left = Math.max(8, r.left) + 'px'; drawer.style.top = r.bottom + 6 + 'px'; drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
 function closeDrawer(back = true) { if (!drawer.classList.contains('open')) return; pmine.querySelector('.sform')?.cancel(); drawer.classList.remove('open'); presetBtn.setAttribute('aria-expanded', 'false'); if (back) presetBtn.focus(); }
 presetBtn.onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.querySelector('input:focus')) closeDrawer(); }, true);
@@ -2313,9 +2347,19 @@ function usePreset(id) {
   S = { ...p.settings, ...own, preset: p.id };
   LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
   refresh();
-  push();
+  if (!had) push(); // the first run: nothing on view yet
   if (had) { dirty = true; status('Есть несохранённые изменения'); }
-  send({ type: 'replay' });
+  swapLook();
+}
+// the preview fades out, takes the new look while unseen and fades in with the toast's own entrance: no snapping of size, shape and colour
+let swapTimer = 0;
+function swapLook() {
+  clearTimeout(swapTimer);
+  frame.style.transition = 'opacity .14s ease-out'; frame.style.opacity = '0';
+  swapTimer = setTimeout(() => {
+    push(); send({ type: 'replay' });
+    requestAnimationFrame(() => { frame.style.transition = 'opacity .28s ease-in'; frame.style.opacity = ''; });
+  }, 160);
 }
 
 // ---- load / save
@@ -2359,70 +2403,92 @@ async function save() {
   } catch (e) { status('Не сохранилось: ' + e.message); }
 }
 
-// ---- preview: the whole 1920x1080 frame, or the corner where the toast (or the card, while it is on) sits, magnified
-const ZOOMS = [0, 0.75, 1.5];
-let cardUp = false, FOCUS = localStorage.getItem('tunatoast:focus') || 'toast';
-// the corner to magnify: the card's when you work on it (in «Всё» by the switch, in «Просто» while it is up), else the toast's
-const cardFocus = () => (typeof EXPERT !== 'undefined' && EXPERT) ? FOCUS === 'card' : cardUp;
-let toastUp = false;
-// the layout boxes (not the animated ones) of what is on the stage now, in 1920 × 1080 units
+// ---- preview: one 1920 × 1080 canvas (backdrop, toast, card) under a camera. «Кадр» is the whole canvas as it goes on air;
+// «Вплотную» moves the camera to the toast and the card, and the card stands beside the toast so both fit
+const CAP = 1.5;      // the closest the camera comes, in screen pixels per canvas pixel
+let cardUp = false, toastUp = false, upAt = { toast: 0, card: 0 }, FOCUS = localStorage.getItem('tunatoast:focus') || 'toast';
+const cam = document.getElementById('cam'), mapEl = document.getElementById('map');
+// layout boxes (not the animated ones) in canvas units; the card's own box is known even while it is away
 function stageBoxes() {
-  const d = frame.contentDocument, out = {};
+  const d = frame.contentDocument, out = { card0: null };
   if (!d) return out;
-  for (const [id, on] of [['toast', toastUp], ['card', cardUp]]) {
-    const e = d.getElementById(id);
-    if (on && e && e.offsetWidth) out[id] = { e, x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight };
-  }
+  const box = (e) => e && e.offsetWidth ? { x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight } : null;
+  const t = box(d.getElementById('toast')), c = box(d.getElementById('card'));
+  // a block that leaves for a moment (a new place plays the exit and the entrance) stays in the camera's view: it must not swing away and back
+  const here = (up, name) => { if (up) upAt[name] = Date.now(); return up || Date.now() - upAt[name] < 1500; };
+  if (here(toastUp, 'toast') && t) out.toast = t;
+  if (c) out.card0 = c;
+  if (here(cardUp, 'card') && c) out.card = c;
+  clearTimeout(stageBoxes.t);
+  if ((!toastUp && out.toast) || (!cardUp && out.card)) stageBoxes.t = setTimeout(fitStage, 1600); // look again when the grace ends
   return out;
 }
-// where the card stands for the close-up: beside the toast (above or below it, else at its side), in preview only
-function nudgeFor(t, c) {
-  const g = 28, W = 1920, H = 1080, above = c.y + c.h / 2 < t.y + t.h / 2;
-  let nx = Math.min(W - c.w - 8, Math.max(8, t.x + (t.w - c.w) / 2)) - c.x;
-  let ny = (above ? t.y - g - c.h : t.y + t.h + g) - c.y;
-  if (c.y + ny < 8 || c.y + ny + c.h > H - 8) {
-    const left = c.x + c.w / 2 < t.x + t.w / 2;
-    nx = (left ? t.x - g - c.w : t.x + t.w + g) - c.x; ny = t.y + (t.h - c.h) / 2 - c.y;
-  }
-  return [Math.round(nx), Math.round(ny)];
+// where the card stands for the close-up: at the side of the toast that has room (the middle of the frame is the roomy side), else above or below
+function besideToast(t, c) {
+  const G = 28, M = 8, W = 1920, H = 1080;
+  const y = Math.min(H - M - c.h, Math.max(M, t.y + t.h / 2 < H / 2 ? t.y : t.y + t.h - c.h));
+  const fits = (x) => x >= M && x + c.w <= W - M;
+  const left = t.x - G - c.w, after = t.x + t.w + G;
+  for (const x of t.x + t.w / 2 > W / 2 ? [left, after] : [after, left]) if (fits(x)) return [x, y];
+  const x = Math.min(W - M - c.w, Math.max(M, t.x + (t.w - c.w) / 2));
+  return [x, t.y + t.h / 2 > H / 2 ? Math.max(M, t.y - G - c.h) : Math.min(H - M - c.h, t.y + t.h + G)];
 }
-// One pass: the card's nudge and the frame's transform come from the same boxes and are set together
+// The camera and the card are one motion, in screen coordinates: both ends are inside the view, so every frame between is too.
+let camNow = null, camTo = null, camRaf = 0, camW = 0, boxes = {};
+function paint(f) {
+  camNow = f;
+  cam.style.transform = `translate(${f.ox}px, ${f.oy}px) scale(${f.k})`;
+  cam.style.setProperty('--k', f.k);
+  const card = frame.contentDocument?.getElementById('card'), c0 = boxes.card0;
+  if (card && c0) card.style.translate = `${(f.cx - f.ox) / f.k - c0.x}px ${(f.cy - f.oy) / f.k - c0.y}px`; // the individual property: no transition of ours slows it
+}
+function glide(to, animate) {
+  cancelAnimationFrame(camRaf);
+  const from = camNow, t0 = performance.now();
+  if (!from || !animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(to); return; }
+  const mix = (a, b, e) => a + (b - a) * e;
+  const step = (time) => {
+    const x = Math.min(1, Math.max(0, (time - t0) / 380)), e = 1 - (1 - x) ** 3;
+    paint(Object.fromEntries(Object.keys(to).map((key) => [key, mix(from[key], to[key], e)])));
+    if (x < 1) camRaf = requestAnimationFrame(step);
+  };
+  camRaf = requestAnimationFrame(step);
+}
 let layoutQueued = false;
 const fitStage = () => { if (!layoutQueued) { layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; layoutStage(); }); } };
-function layoutStage(animate = false, frameOnly = false) {   // animate: zoom switch (frame and card glide together); frameOnly: a block came or went
-  const w = stage.clientWidth, h = stage.clientHeight, g = document.getElementById('guides');
-  let k = ZOOMS[zoom] || w / 1920, ox = 0, oy = 0;
-  const bx = stageBoxes(), both = bx.toast && bx.card, card = frame.contentDocument?.getElementById('card');
-  if (animate && !frameOnly && card) card.style.transition = getComputedStyle(card).transition + ', translate .3s cubic-bezier(.2, 0, 0, 1)';
-  if (animate || frameOnly) { stage.classList.add('zooming'); clearTimeout(layoutStage.t); layoutStage.t = setTimeout(() => { stage.classList.remove('zooming'); if (card) card.style.transition = ''; }, 380); }
-  const nudge = zoom && both ? nudgeFor(bx.toast, bx.card) : [0, 0];
-  card?.style.setProperty('--nudge', nudge[0] + 'px, ' + nudge[1] + 'px');
-  if (zoom) {
-    if (both) {
-      // both on the stage: frame them together, as close as the zoom allows
-      const b = [bx.toast, { ...bx.card, x: bx.card.x + nudge[0], y: bx.card.y + nudge[1] }], pad = 56;
-      const x0 = Math.min(...b.map((v) => v.x)) - pad, y0 = Math.min(...b.map((v) => v.y)) - pad;
-      const x1 = Math.max(...b.map((v) => v.x + v.w)) + pad, y1 = Math.max(...b.map((v) => v.y + v.h)) + pad;
-      k = Math.min(k, w / (x1 - x0), h / (y1 - y0));
-      ox = Math.min(0, Math.max(w - 1920 * k, w / 2 - (x0 + x1) / 2 * k));
-      oy = Math.min(0, Math.max(h - 1080 * k, h / 2 - (y0 + y1) / 2 * k));
-    } else {
-      const toCard = bx.card ? true : bx.toast ? false : cardFocus();
-      const [v, side] = (toCard ? S.cardPos : S.position) || 'br';
-      ox = side === 'l' ? 0 : side === 'r' ? w - 1920 * k : (w - 1920 * k) / 2;
-      oy = v === 't' ? 0 : h - 1080 * k;
-    }
-  }
-  frame.style.transform = `translate(${ox}px, ${oy}px) scale(${k})`;
-  // the margin the toast grows from, and the middle of the frame
-  const m = S.margin * k;
-  g.innerHTML = `<i style="left:${ox + m}px;top:${oy + m}px;width:${1920 * k - 2 * m}px;height:${1080 * k - 2 * m}px"></i>` +
-    `<b style="left:${ox + 960 * k}px;top:${oy}px;width:1px;height:${1080 * k}px"></b><b style="left:${ox}px;top:${oy + 540 * k}px;width:${1920 * k}px;height:1px"></b>`;
+function layoutStage() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w) return;
+  const base = w / 1920, close = zoom !== 0;
+  boxes = stageBoxes();
+  const t = boxes.toast, c0 = boxes.card0;
+  let c = boxes.card;
+  if (c && t && close) { const [x, y] = besideToast(t, c); c = { ...c, x, y }; }
+  const items = [t, c].filter(Boolean);
+  let k = base, ox = 0, oy = 0;
+  if (close && items.length) {
+    const pad = 56, x0 = Math.min(...items.map((b) => b.x)) - pad, y0 = Math.min(...items.map((b) => b.y)) - pad;
+    const x1 = Math.max(...items.map((b) => b.x + b.w)) + pad, y1 = Math.max(...items.map((b) => b.y + b.h)) + pad;
+    k = Math.max(base, Math.min(w / (x1 - x0), h / (y1 - y0), CAP));
+    ox = Math.min(0, Math.max(w - 1920 * k, w / 2 - (x0 + x1) / 2 * k));
+    oy = Math.min(0, Math.max(h - 1080 * k, h / 2 - (y0 + y1) / 2 * k));
+  } else if (close && camTo) ({ k, ox, oy } = camTo); // nothing on the stage: stay where the camera is
+  const at = c || c0;
+  const to = { k, ox, oy, cx: ox + (at ? at.x : 0) * k, cy: oy + (at ? at.y : 0) * k };
+  const same = camTo && Object.keys(to).every((key) => Math.abs(to[key] - camTo[key]) < 0.5);
+  if (!same) { glide(to, w === camW); camTo = to; }
+  camW = w;
+  // the margin the toast grows from, and the middle of the frame, in canvas units: they scale with the camera
+  document.getElementById('guides').innerHTML = `<i style="left:${S.margin}px;top:${S.margin}px;width:${1920 - 2 * S.margin}px;height:${1080 - 2 * S.margin}px"></i>` +
+    `<b style="left:960px;top:0;width:calc(1px / var(--k, 1));height:1080px"></b><b style="left:0;top:540px;width:1920px;height:calc(1px / var(--k, 1))"></b>`;
+  // a map of the frame while the camera is close: where things really stand
+  mapEl.hidden = !(close && items.length);
+  mapEl.innerHTML = [[t, ''], [boxes.card, 'c']].filter(([b]) => b).map(([b, cls]) => `<i class="${cls}" style="left:${b.x / 19.2}%;top:${b.y / 10.8}%;width:${b.w / 19.2}%;height:${b.h / 10.8}%"></i>`).join('');
 }
 const pick = (sel, attr, val) => { for (const o of document.querySelectorAll(sel)) o.setAttribute('aria-pressed', String(o.dataset[attr] === String(val))); };
 zoom = +(localStorage.getItem('tunatoast:zoom') ?? 2); if (zoom === 1) zoom = 2; pick('[data-zoom]', 'zoom', zoom);
 for (const b of document.querySelectorAll('[data-zoom]')) {
-  b.onclick = () => { zoom = +b.dataset.zoom; localStorage.setItem('tunatoast:zoom', zoom); pick('[data-zoom]', 'zoom', zoom); layoutStage(true); };
+  b.onclick = () => { zoom = +b.dataset.zoom; localStorage.setItem('tunatoast:zoom', zoom); pick('[data-zoom]', 'zoom', zoom); layoutStage(); };
 }
 // the stage behind the toast, and the guides
 const setBg = (v) => { stage.dataset.bg = v; localStorage.setItem('tunatoast:stage', v); pick('[data-bg].bgb', 'bg', v); };
@@ -2432,18 +2498,21 @@ const guidesBtn = document.getElementById('guides-btn');
 const setGuides = (on) => { stage.classList.toggle('guides', on); guidesBtn.setAttribute('aria-pressed', String(on)); localStorage.setItem('tunatoast:guides', on ? '1' : '0'); };
 setGuides(localStorage.getItem('tunatoast:guides') === '1');
 guidesBtn.onclick = () => setGuides(!stage.classList.contains('guides'));
-for (const b of document.querySelectorAll('[data-i]')) b.insertAdjacentHTML('afterbegin', svg(b.dataset.i));
+for (const b of document.querySelectorAll('[data-i]')) {
+  b.insertAdjacentHTML('afterbegin', svg(b.dataset.i));
+  if (b.dataset.i2) { b.insertAdjacentHTML('afterbegin', svg(b.dataset.i2)); b.firstElementChild.classList.add('ico-on'); b.children[1].classList.add('ico-off'); }
+}
 
-document.getElementById('replay').onclick = () => send({ type: 'replay' });
-document.getElementById('hide').onclick = () => send({ type: 'hide' });
+const toastToggle = document.getElementById('toastToggle'), cardToggle = document.getElementById('cardToggle');
+toastToggle.onclick = () => send({ type: toastToggle.getAttribute('aria-pressed') === 'true' ? 'hide' : 'replay' });
 document.getElementById('rest').onclick = () => send({ type: 'rest' });
 document.getElementById('next').onclick = () => send({ type: 'next' });
 document.getElementById('scenario').onclick = () => send({ type: 'scenario' });
-document.getElementById('cardshow').onclick = () => send({ type: 'cmd', cmd: 'card.show' });
-document.getElementById('cardhide').onclick = () => send({ type: 'cmd', cmd: 'card.hide' });
+cardToggle.onclick = () => send({ type: 'cmd', cmd: cardToggle.getAttribute('aria-pressed') === 'true' ? 'card.hide' : 'card.show' });
 document.getElementById('cardagain').onclick = () => { send({ type: 'cmd', cmd: 'card.hide' }); setTimeout(() => send({ type: 'cmd', cmd: 'card.show' }), (S.exitMs || 400) + 200); };
 document.getElementById('pause').onclick = () => send({ type: 'playing', value: document.getElementById('pause').getAttribute('aria-pressed') === 'true' });
-for (const b of document.querySelectorAll('[data-track]')) b.onclick = () => send({ type: 'track', index: +b.dataset.track });
+const trackSel = document.getElementById('track');
+trackSel.onchange = () => send({ type: 'track', index: +trackSel.value });
 // what the preview says about itself: shown or hidden, paused, which sample, whether the card is up
 const VIEW_LABEL = { hidden: 'Спрятан', full: 'Показан', mini: 'Свёрнут до картинки', dim: 'Притушен' };
 addEventListener('message', (e) => {
@@ -2452,12 +2521,12 @@ addEventListener('message', (e) => {
   badge.dataset.v = m.view;
   document.getElementById('badge-text').textContent = VIEW_LABEL[m.view] + (m.playing ? '' : ' · пауза') + (m.card ? ' · карточка QR' : '');
   document.getElementById('pause').setAttribute('aria-pressed', String(!m.playing));
-  document.getElementById('cardshow').setAttribute('aria-pressed', String(m.card));
-  pick('[data-track]', 'track', m.track);
   const up = m.view !== 'hidden';
+  for (const [b, on] of [[toastToggle, up], [cardToggle, m.card]]) { b.setAttribute('aria-pressed', String(on)); }
+  if (document.activeElement !== trackSel && m.track !== undefined) trackSel.value = String(m.track);
   const changed = m.card !== cardUp || up !== toastUp;
   cardUp = m.card; toastUp = up;
-  if (changed) layoutStage(false, true); else fitStage();
+  if (changed) layoutStage(); else fitStage();
 });
 frame.addEventListener('load', () => send({ type: 'ask' }));
 
@@ -2576,6 +2645,11 @@ addEventListener('keydown', (e) => {
   for (const ev of ['mouseout', 'focusout', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, hide, true);
   addEventListener('scroll', hide, true);
 }
+const srcPop = document.getElementById('srcpop'), srcBtn = document.getElementById('src-open');
+const srcToggle = (open = srcPop.hidden) => { srcPop.hidden = !open; srcBtn.setAttribute('aria-expanded', String(open)); };
+srcBtn.onclick = () => srcToggle();
+document.addEventListener('pointerdown', (e) => { if (!srcPop.hidden && !srcPop.contains(e.target) && !srcBtn.contains(e.target)) srcToggle(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !srcPop.hidden) { srcToggle(false); srcBtn.focus(); } });
 const TOAST_URL = location.origin + '/toast.html';
 let TWO = localStorage.getItem('tunatoast:two') === '1';
 const SRC_COPY = async (btn, text) => {
@@ -2672,7 +2746,8 @@ async function health() {
     lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Spotify не найден',
       spice || now.player ? '' : 'Запустите приложение Spotify и включите любой трек. Веб-плеер в браузере не подходит');
     lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Тост в OBS не на связи',
-      toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён');
+      toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён. Нажмите, чтобы увидеть, как добавить вручную');
+    if (!toastOk) { const l = h.lastChild; l.style.cursor = 'pointer'; l.onclick = () => srcToggle(true); }
     checkUpdate(now.version);
   } catch { h.innerHTML = '<span class="err">Сервер не отвечает: перезапустите OBS (или start.cmd)</span>'; }
 }
