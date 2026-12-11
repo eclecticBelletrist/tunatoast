@@ -83,7 +83,7 @@
   .card.cs-minimal .qr { box-shadow: 0 8px 22px rgb(0 0 0 / .4); }
   .card.cs-capsule .cin { gap: calc(var(--padding) * .7); }
   .card.cs-capsule .ctext { padding-inline-end: calc(var(--card-pad) * .8); max-width: calc(var(--qr) * 2.4); }
-  .card.cs-capsule .qr { border-radius: calc(var(--card-r) * .35); }
+  .card.cs-capsule .qr { border-radius: min(var(--card-r) * .35, var(--qr) * .12); } /* more would cut the QR corners */
   .card.cs-brackets .ctext { text-transform: uppercase; letter-spacing: .12em; }
 
   /* cascade: the content follows the card in */
