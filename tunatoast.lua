@@ -121,12 +121,13 @@ local function is_toast(source)
 end
 
 local function send(event_name, json)
-  local sources = obs.obs_enum_sources()
+  local sources, told = obs.obs_enum_sources(), 0
   if sources == nil then
-    return
+    return 0
   end
   for _, source in ipairs(sources) do
     if is_toast(source) then
+      told = told + 1
       local cd = obs.calldata_create()
       obs.calldata_set_string(cd, "eventName", event_name)
       obs.calldata_set_string(cd, "jsonString", json)
@@ -135,6 +136,7 @@ local function send(event_name, json)
     end
   end
   obs.source_list_release(sources)
+  return told
 end
 
 local function json_string(s)
@@ -220,13 +222,13 @@ local function add_source(name, url)
     current = obs.obs_frontend_get_current_scene()
   end
   if current == nil then
-    return false
+    return "Нет сцены: добавлять некуда."
   end
   local scene = obs.obs_scene_from_source(current)
   if obs.obs_scene_find_source(scene, name) ~= nil then
     obs.script_log(obs.LOG_INFO, name .. " уже есть в этой сцене, второй раз не добавляю")
     obs.obs_source_release(current)
-    return false
+    return "«" .. name .. "» уже есть в этой сцене."
   end
   -- the page is laid out for a short side of 1080: give the source the canvas's proportions at that
   -- size and scale it back, so a vertical canvas gets a vertical source and the corners stay corners
@@ -248,7 +250,8 @@ local function add_source(name, url)
     obs.obs_data_release(s)
   end
   local item = obs.obs_scene_add(scene, source)
-  if item ~= nil then
+  local added = item ~= nil
+  if added then
     local scale = obs.vec2()
     scale.x = k
     scale.y = k
@@ -256,23 +259,44 @@ local function add_source(name, url)
   end
   obs.obs_source_release(source)
   obs.obs_source_release(current)
-  return false
+  return added and "«" .. name .. "» добавлен в сцену." or "Не получилось добавить «" .. name .. "»."
 end
 
-local function add_to_scene()
-  add_source(SOURCE_NAME, BASE .. "/toast.html")
+-- the line above the buttons: what the last press did, or why nothing will work
+local NO_SERVER = "Сервер TunaToast не отвечает. Подождите 15 секунд и нажмите ещё раз. Если не помогло, "
+  .. "запустите start.cmd из папки TunaToast: в его окне будет причина."
+local function status_text()
+  if not IS_WINDOWS then
+    return "Сервер есть только для Windows."
+  end
+  return server_alive() and "Сервер работает." or NO_SERVER
+end
+
+local function say(props, text)
+  local line = obs.obs_properties_get(props, "status")
+  if line ~= nil then
+    obs.obs_property_set_description(line, text)
+  end
+  return true -- redraw the window
+end
+
+local function add_to_scene(props)
+  local text = add_source(SOURCE_NAME, BASE .. "/toast.html")
   sync_card_split()
-  return false
+  return say(props, text)
 end
 
 -- the QR card as a source of its own: it stays up while the source is on, and can be moved and scaled apart from the toast
-local function add_card_to_scene()
-  add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
+local function add_card_to_scene(props)
+  local text = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
   sync_card_split()
-  return false
+  return say(props, text)
 end
 
-local function open_settings()
+local function open_settings(props)
+  if IS_WINDOWS and not server_alive() then
+    return say(props, NO_SERVER)
+  end
   shell_open(BASE .. "/", nil, 1)
   return false
 end
@@ -283,15 +307,17 @@ function script_description()
     or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
   return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
     .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
-    .. "2. Нажмите <b>«Открыть настройки»</b> и выберите вид.<br>"
+    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Сохранить»</b>.<br>"
     .. "Карточку с QR можно вынести отдельным источником: кнопка ниже.<br>"
     .. "Пульт внутри OBS: <b>Док-панели → Пользовательские док-панели браузера</b>, адрес <code>"
     .. BASE .. "/dock</code>.<br>"
-    .. "Горячие клавиши: <b>Настройки → Горячие клавиши</b>, поиск «TunaToast»."
+    .. "Горячие клавиши: <b>Настройки → Горячие клавиши</b>, поиск «TunaToast». Сами они не назначены. "
+    .. "Работают, пока источник с тостом добавлен в OBS."
 end
 
 function script_properties()
   local props = obs.obs_properties_create()
+  obs.obs_properties_add_text(props, "status", status_text(), obs.OBS_TEXT_INFO)
   obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
   obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR отдельным источником", add_card_to_scene)
   obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
@@ -303,8 +329,8 @@ function script_load(settings)
   for _, entry in ipairs(COMMANDS) do
     local id, name, cmd = entry[1], entry[2], entry[3]
     local hotkey_id = obs.obs_hotkey_register_frontend(id, name, function(pressed)
-      if pressed then
-        send(COMMAND_EVENT, '{"cmd":"' .. cmd .. '"}')
+      if pressed and send(COMMAND_EVENT, '{"cmd":"' .. cmd .. '"}') == 0 then
+        obs.script_log(obs.LOG_WARNING, "клавиша ничего не сделала: в OBS нет источника с тостом")
       end
     end)
     hotkey_ids[id] = hotkey_id

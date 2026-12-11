@@ -30,6 +30,10 @@ obs.script_log = function() end; obs.LOG_INFO = 0; obs.LOG_WARNING = 1
 local buttons, timer = {}, nil
 obs.obs_properties_create = function() return {} end
 obs.obs_properties_add_button = function(_, id, _, fn) buttons[id] = fn end
+local said = {}
+obs.obs_properties_add_text = function(_, _, text) said.text = text end
+obs.obs_properties_get = function() return said end
+obs.obs_property_set_description = function(p, text) p.text = text end
 obs.obs_source_get_name = function() return "Сцена" end
 obs.obs_source_get_proc_handler = function() end
 obs.calldata_create = function() return {} end
@@ -50,6 +54,7 @@ script_load({}); script_properties()
 local B = "http://127.0.0.1:8787/toast.html"
 buttons.add(); buttons.add()
 check("the toast is added once", #items == 1)
+check("the second press says it is there already", said.text:find("уже есть", 1, true) ~= nil)
 check("a vertical canvas gets a vertical source at full scale", sources[1].settings.width == 1080 and sources[1].settings.height == 1920 and items[1].scale == 1)
 check("without a card source the toast shows the card", sources[1].settings.url == B)
 buttons.addcard()
