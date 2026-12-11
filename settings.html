@@ -27,7 +27,14 @@
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 48px; padding: 7px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .top h1 { font-size: 13px; font-weight: 600; margin: 0; }
   .top .sel { width: 216px; height: 34px; }
-  .top .tail { display: flex; gap: 16px; margin-inline-start: auto; } /* stays at the right on a second line too */
+  @media (min-width: 1400px) { /* one line: the status appearing must not move the window down */
+    .top { flex-wrap: nowrap; }
+    .top .tail, #health { flex: none; }
+    #status { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+  #undo, #redo { display: grid; place-items: center; width: 30px; padding: 0; }
+  .top #undo svg.i, .top #redo svg.i { margin: 0; }
+  .top .tail { display: flex; gap: 8px; margin-inline-start: auto; } /* stays at the right on a second line too */
   .pbtn { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 10px 0 9px; border: 0; background: none; text-align: start; }
   .pbtn #presetName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pbtn .i { color: var(--muted); }
@@ -142,6 +149,10 @@
   .map i { position: absolute; border-radius: 1px; background: #fff; } .map i.c { background: #ffd166; }
   .stage .badge { position: absolute; z-index: 3; top: 10px; inset-inline-start: 10px; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px;
                   background: rgb(10 12 18 / .72); color: #cfd3de; font-size: 11px; pointer-events: none; backdrop-filter: blur(6px); }
+  .badge .slot { display: inline-grid; white-space: nowrap; }
+  .badge .slot > b { grid-area: 1 / 1; font-weight: inherit; }
+  .badge .slot[data-k=hidden] > b:not([data-k=hidden]), .badge .slot[data-k=full] > b:not([data-k=full]), .badge .slot[data-k=mini] > b:not([data-k=mini]), .badge .slot[data-k=dim] > b:not([data-k=dim]) { visibility: hidden; }
+  .badge .slot.off { visibility: hidden; }
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7080; }
   .badge[data-v=full] .dot { background: #5bd18b; } .badge[data-v=mini] .dot, .badge[data-v=dim] .dot { background: #f2c46b; }
   .stage .size { position: absolute; z-index: 3; bottom: 8px; inset-inline-end: 12px; color: rgb(255 255 255 / .28); font: 10px ui-monospace, Consolas, monospace; pointer-events: none; }
@@ -213,12 +224,19 @@
   .inspector { background: var(--panel); border-inline-start: 1px solid var(--line); overflow: auto; overscroll-behavior: contain; }
   .sec { position: relative; display: grid; gap: 8px; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); }
   .sec.empty { padding-bottom: 12px; }
-  .sec-head { display: flex; align-items: center; gap: 8px; height: 24px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; height: 24px; cursor: pointer; }
+  .sec-head h2::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 8px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
+  .sec[data-folded] .sec-head h2::after { transform: rotate(-45deg); }
+  .sec[data-folded]:not([data-search]) > :not(.sec-head) { display: none; }
+  .sec.nomatch { display: none; }
+  .find { width: 100%; height: 28px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); color: var(--fg); font: inherit; }
+  .find:focus-visible { outline: 2px solid var(--sel); }
+  body.simple .find { display: none; }
   .sec-head > .i { color: var(--muted); }
   .sec-head h2 { flex: 1; margin: 0; font-size: 12px; font-weight: 600; }
   .sec.empty h2 { color: var(--muted); font-weight: 500; }
   .icon-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); flex-shrink: 0; }
-  .row { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 8px; }
+  .row { align-items: end; display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 8px; }
   /* hints: a plain caption, a group heading, or a callout with an icon (tip / warning) */
   .note { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin: -2px 0 0; text-wrap: pretty; }
   .note b { color: var(--fg); font-weight: 500; }
@@ -232,8 +250,16 @@
   .note > span { min-width: 0; }
   /* captions over fields: only in «Просто», where there are no icons-only guesses */
   .field { display: grid; gap: 4px; min-width: 0; align-content: start; }
-  .fl { display: none; color: var(--muted); font-size: 11px; }
-  body.simple .fl { display: block; }
+  .rs { position: relative; }
+  .rs > .reset { position: absolute; top: 0; right: 0; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--sel); opacity: 0; transition: opacity .12s; }
+  .rs:hover > .reset, .rs:focus-within > .reset, .rs > .reset:focus-visible { opacity: 1; }
+  .rs > .reset:hover { background: var(--field-hi); }
+  .rs > .reset[hidden] { display: none; }
+  .rs > .reset svg.i { width: 13px; height: 13px; }
+  .num.rs > .reset, .clr.rs > .reset, .pick.rs > .reset { top: 50%; right: 4px; margin-top: -10px; background: var(--field-hi); }
+  .field.rs > .reset { top: -2px; }
+  .chg > .fl, .field.chg > .fl { color: #8fb4ff; }
+  .fl { display: block; color: var(--muted); font-size: 11px; }
   /* a hint bubble that replaces the slow, unstyled native title */
   #tip { position: fixed; z-index: 60; max-width: 260px; padding: 6px 9px; border-radius: 6px; background: #2c2c32; border: 1px solid var(--edge);
          box-shadow: 0 6px 20px rgb(0 0 0 / .45); color: var(--fg); font-size: 11.5px; line-height: 1.35; pointer-events: none;
@@ -500,7 +526,7 @@
   <span id="health" aria-live="polite"></span>
   <a id="update" hidden target="_blank" rel="noopener"></a>
   <span id="status" role="status"></span>
-  <span class="tail"><button id="src-open" class="ghost" data-i="drag" aria-expanded="false" aria-controls="srcpop" title="Как добавить тост и карточку в сцену OBS">В OBS</button> <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
+  <span class="tail"><button id="undo" class="ghost" data-i="undo" disabled title="Отменить последнюю правку (Ctrl+Z)" aria-label="Отменить"></button><button id="redo" class="ghost" data-i="redo" disabled title="Вернуть отменённое (Ctrl+Shift+Z)" aria-label="Вернуть"></button> <button id="src-open" class="ghost" data-i="drag" aria-expanded="false" aria-controls="srcpop" title="Как добавить тост и карточку в сцену OBS">В OBS</button> <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
   <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button></span>
 </header>
 <main class="app">
@@ -528,7 +554,7 @@
         <div class="guides" id="guides"></div>
       </div>
       <div class="map" id="map" hidden title="Где стоят тост и QR в эфире"></div>
-      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span id="badge-text">Спрятан</span></div>
+      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span class="slot" id="b-view" data-k="hidden"><b data-k="hidden">Спрятан</b><b data-k="full">Показан</b><b data-k="mini">Свёрнут</b><b data-k="dim">Притушен</b></span><span class="slot off" id="b-pause">· пауза</span><span class="slot off" id="b-card">· QR</span></div>
       <span class="size">1920 × 1080</span>
     </div>
     <div class="dock" id="dock">
@@ -673,6 +699,8 @@ Object.assign(I, {
   invert: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M8 2.5h3.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8z" fill="currentColor"/>',
   hide: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5 13.5 2.5"/>',
   rest: '<rect x="2.5" y="9" width="11" height="4.5" rx="2" opacity=".55"/><rect x="2.5" y="2.5" width="4" height="4" rx="1"/>',
+  undo: '<path d="M6 3.5 3 6.5l3 3M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7"/>',
+  redo: '<path d="m10 3.5 3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9"/>',
   loop: '<path d="M3 8a5 5 0 0 1 8.5-3.5L13 6M13 8a5 5 0 0 1-8.5 3.5L3 10M13 3v3h-3M3 13v-3h3"/>',
   qr: '<rect x="2.5" y="2.5" width="4" height="4" rx=".8"/><rect x="9.5" y="2.5" width="4" height="4" rx=".8"/><rect x="2.5" y="9.5" width="4" height="4" rx=".8"/><path d="M9.5 9.5h1.5v1.5H9.5zM12 12h1.5v1.5H12zM12 9.5h1.5M9.5 12.5V14"/>',
   pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>',
@@ -734,6 +762,7 @@ function textSection(r, title, icon, sizeKey, colorKey, when) {
     [{ t: 'weight', key: r + 'Weight', font: r + 'Font' }, num(sizeKey, 'Размер шрифта', 'fontsize', 9, 72, 1, 'px')],
     [num(r + 'Spacing', 'Разрядка', 'spacing', -10, 50, 1), { t: 'flags', opts: { [r + 'Italic']: ['italic', 'Курсив'], [r + 'Upper']: ['caps', 'Прописные'] } }],
     { t: 'color', key: colorKey, label: 'Цвет текста' },
+    { t: 'note', text: 'Включена «Читаемость: Авто»: на плохо читаемой заливке цвет станет чёрным или белым, а здесь останется ваш. Отключить: раздел «Текст».', when: (s) => s.textContrast !== 'off' },
   ], layers: [
     { name: 'Обводка', has: (s) => s[r + 'Stroke'] > 0, add: { [r + 'Stroke']: 2 }, remove: { [r + 'Stroke']: 0 },
       rows: [[{ t: 'color', key: r + 'StrokeColor', label: 'Цвет обводки' }, num(r + 'Stroke', 'Толщина обводки', 'stroke', 0.5, 8, 0.5, 'px')]] },
@@ -839,7 +868,7 @@ function curveFor(anim, variant) {
   if (!mine.has(S.enterCurve)) return {};
   return { enterCurve: CURVE_HINT[anim + '/' + variant] || TOAST_DEFAULTS.enterCurve };
 }
-const IDLE = Object.fromEntries([['none', 'Нет'], ['float', 'Левитация'], ['paper', 'Бумага'], ['sway', 'Качание'], ['breathe', 'Дыхание'], ['drift', 'Дрейф'], ['flip', 'Флип'], ['glint', 'Блик']]
+const IDLE = Object.fromEntries([['none', 'Нет'], ['float', 'Левитация'], ['paper', 'Бумага'], ['sway', 'Качание'], ['breathe', 'Дыхание'], ['drift', 'Смещение'], ['flip', 'Переворот'], ['glint', 'Блик']]
   .map(([k, label]) => [k, k === 'none' ? { label, icon: 'none' } : { label, html: `<span class="ib ${k}"></span>` }]));
 // a QR card sketch: the code and the lines of text beside or under it
 const QRM = (stack, title, text) => {
@@ -868,8 +897,9 @@ const QRS = (dots) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true">
 
 const SECTIONS = [
   { title: 'Плашка', icon: 'frame', rows: [
+    [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
     { t: 'corners' },
-    { t: 'seg', key: 'fit', label: 'Ширина', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
+    { t: 'seg', key: 'fit', label: 'Как считать ширину', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
       off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
     [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px'), num('padding', 'Поля', 'padding', 4, 36, 1, 'px')],
     [num('rotate', 'Поворот', 'rotate', -12, 12, 0.5, '°'), num('skew', 'Наклон', 'skew', -20, 20, 0.5, '°')],
@@ -877,7 +907,7 @@ const SECTIONS = [
     num('gap', 'Зазор между картинкой и текстом, 0 — по полям', 'Зазор', 0, 60, 1, 'px', { zero: 'авто' }),
     { t: 'seg', key: 'accentBar', label: 'Полоса акцента', cap: 'Полоса акцента на краю', opts: { none: 'Нет', left: 'Слева', top: 'Сверху', right: 'Справа', bottom: 'Снизу' } },
     num('accentBarW', 'Толщина полосы', 'Толщина', 1, 24, 1, 'px', { when: (s) => s.accentBar !== 'none' }),
-    pct('toastOpacity', 'Прозрачность всей плашки, вместе с текстом', { cap: 'Прозрачность всего' }),
+    pct('toastOpacity', 'Непрозрачность всей плашки, вместе с текстом: 100% — видна полностью', { cap: 'Непрозрачность всего' }),
   ] },
   { title: 'Заливка', icon: 'fill', rows: [
     // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
@@ -893,7 +923,7 @@ const SECTIONS = [
      num('bgSplit', 'Центр по горизонтали', 'dx', 0, 100, 1, '%', { when: (s) => s.bg === 'radial' })],
     { t: 'check', key: 'bgThree', label: 'Третий цвет посередине', when: (s) => ['gradient', 'radial'].includes(s.bg) },
     [{ t: 'color', key: 'bgColor3', label: 'Третий цвет', when: (s) => ['gradient', 'radial'].includes(s.bg) && s.bgThree },
-     num('bgMid', 'Где третий цвет', 'mid', 5, 95, 1, '%', { when: (s) => ['gradient', 'radial'].includes(s.bg) && s.bgThree })],
+     num('bgMid', 'Где третий цвет', 'Середина', 5, 95, 1, '%', { when: (s) => ['gradient', 'radial'].includes(s.bg) && s.bgThree })],
     [num('bgCenterY', 'Центр по вертикали', 'dy', 0, 100, 1, '%', { when: (s) => s.bg === 'radial' }),
      num('bgRadius', 'Размер радиального', 'Размер', 20, 200, 1, '%', { when: (s) => s.bg === 'radial' })],
     { t: 'seg', key: 'bgShape', label: 'Форма', opts: { circle: 'Круг', ellipse: 'Эллипс' }, when: (s) => s.bg === 'radial' },
@@ -906,7 +936,7 @@ const SECTIONS = [
       { t: 'cards', key: 'pattern', groups: [[null, patternCards]] },
       [{ t: 'color', key: 'patternColor', label: 'Цвет узора', when: (s) => s.patternSource === 'custom' }, pct('patternOpacity', 'Видимость узора')],
       [num('patternSize', 'Шаг узора', 'step', 3, 40, 1, 'px'),
-       { t: 'select', key: 'patternMotion', label: 'Движение узора', opts: { none: 'Без движения', drift: 'Дрейф', rise: 'Вверх', slide: 'Вбок',
+       { t: 'select', key: 'patternMotion', label: 'Движение узора', opts: { none: 'Без движения', drift: 'Смещение', rise: 'Вверх', slide: 'Вбок',
          breathe: 'Дыхание', flicker: 'Мерцание', crt: 'Развёртка ЭЛТ', grain: 'Плёночное зерно' } }],
       num('patternSpeed', 'Скорость узора', 'speed', 0.1, 4, 0.05, '×', { when: (s) => s.patternMotion !== 'none' }),
       { t: 'seg', key: 'patternSource', label: 'Откуда цвет узора', opts: { custom: 'Свой', accent: 'Акцент', cover: 'Обложка' } },
@@ -933,7 +963,7 @@ const SECTIONS = [
         ['Плотная', { shadowX: 0, shadowY: 4, shadowBlur: 6, shadowOpacity: 0.6 }],
         ['Жёсткая', { shadowX: 6, shadowY: 6, shadowBlur: 0, shadowOpacity: 1 }],
       ] },
-      { t: 'seg', key: 'shadowTint', label: 'Цвет тени', opts: { custom: 'Свой цвет', cover: 'Цвет обложки' } },
+      { t: 'seg', key: 'shadowTint', label: 'Откуда цвет тени', opts: { custom: 'Свой цвет', cover: 'Цвет обложки' } },
       [{ t: 'color', key: 'shadowColor', label: 'Цвет тени', when: (s) => s.shadowTint === 'custom' }, pct('shadowOpacity', 'Плотность тени')],
       [num('shadowX', 'Сдвиг тени вбок', 'dx', -40, 40, 1, 'px'), num('shadowY', 'Сдвиг тени вниз', 'dy', -40, 60, 1, 'px')],
       [num('shadowBlur', 'Размытие тени', 'blur', 0, 80, 1, 'px'), num('shadowSpread', 'Размах тени: тень шире плашки', 'spread', 0, 40, 1, 'px')],
@@ -950,7 +980,7 @@ const SECTIONS = [
     { name: 'Второй слой', note: 'копия формы под плашкой', has: (s) => s.underOn, add: { underOn: true }, remove: { underOn: false }, rows: [
       [{ t: 'color', key: 'underColor', label: 'Цвет слоя' }, num('underRotate', 'Поворот слоя', 'rotate', -15, 15, 0.5, '°')],
       [num('underX', 'Сдвиг вбок', 'dx', -40, 40, 1, 'px'), num('underY', 'Сдвиг вниз', 'dy', -40, 40, 1, 'px')],
-      [pct('underOpacity', 'Прозрачность слоя'), num('underBlur', 'Размытие слоя', 'blur', 0, 20, 1, 'px')],
+      [pct('underOpacity', 'Непрозрачность слоя: 100% — видно полностью'), num('underBlur', 'Размытие слоя', 'blur', 0, 20, 1, 'px')],
       num('underScale', 'Размер слоя', 'size', 0.8, 1.3, 0.01, '%', { scale: 100 }),
     ] },
   ] },
@@ -962,7 +992,7 @@ const SECTIONS = [
       plain: { label: 'Обычная', icon: 'cover' }, pixel: { label: 'Пиксели', icon: 'pixel' }, disc: { label: 'Пластинка', icon: 'disc' }, album: { label: 'Альбом', icon: 'album' },
     }]] },
     { t: 'cards', key: 'discType', cols: 4, when: (s) => cover(s) && ['disc', 'album'].includes(s.coverStyle), groups: [[null, {
-      label: { label: 'Яблоко', disc: DISC(`radial-gradient(circle closest-side, transparent 0 36%, #111 37%), ${PRINT}`) },
+      label: { label: 'Этикетка', disc: DISC(`radial-gradient(circle closest-side, transparent 0 36%, #111 37%), ${PRINT}`) },
       picture: { label: 'Весь диск', disc: DISC(PRINT) },
       rim: { label: 'По краю', disc: DISC(`radial-gradient(circle closest-side, #161618 0 32%, transparent 33%), ${PRINT}`) },
       solid: { label: 'Цельный', disc: DISC(P1) },
@@ -987,9 +1017,9 @@ const SECTIONS = [
      num('discSpeed', 'Скорость вращения', 'speed', 0, 3, 0.05, '×', { zero: 'стоп', when: (s) => cover(s) && ['disc', 'album'].includes(s.coverStyle) })],
     { t: 'seg', key: 'mediaPos', label: 'Где картинка', cap: 'Где картинка', opts: { left: 'Слева', right: 'Справа', top: 'Сверху' }, when: (s) => s.media !== 'none' },
     { t: 'seg', key: 'mediaAlign', label: 'Выравнивание картинки', cap: 'Выравнивание', opts: { start: 'К началу', center: 'По центру', end: 'К концу' }, when: (s) => s.media !== 'none' },
-    [num('mediaZoom', 'Масштаб обложки внутри рамки', 'zoom', 1, 3, 0.05, '×', { when: cover }), num('mediaBright', 'Яркость обложки', 'bright', 0.4, 1.6, 0.05, '%', { scale: 100, when: cover })],
+    [num('mediaZoom', 'Масштаб обложки внутри рамки', 'Масштаб', 1, 3, 0.05, '×', { when: cover }), num('mediaBright', 'Яркость обложки', 'Яркость', 0.4, 1.6, 0.05, '%', { scale: 100, when: cover })],
     [num('mediaX', 'Сдвиг обложки вбок', 'dx', -50, 50, 1, '%', { when: cover }), num('mediaY', 'Сдвиг обложки вниз', 'dy', -50, 50, 1, '%', { when: cover })],
-    [num('mediaSat', 'Насыщенность обложки', 'sat', 0, 2, 0.05, '%', { scale: 100, when: cover }), num('mediaGray', 'Чёрно-белая', 'bw', 0, 1, 0.05, '%', { scale: 100, when: cover })],
+    [num('mediaSat', 'Насыщенность обложки', 'Насыщ.', 0, 2, 0.05, '%', { scale: 100, when: cover }), num('mediaGray', 'Чёрно-белая обложка', 'Ч/Б', 0, 1, 0.05, '%', { scale: 100, when: cover })],
     [num('mediaShadow', 'Тень картинки, 0 — нет', 'Тень', 0, 40, 1, 'px', { zero: 'нет', when: (s) => s.media !== 'none' }), num('mediaGlow', 'Свечение картинки, 0 — нет', 'Свет', 0, 40, 1, 'px', { zero: 'нет', when: (s) => s.media !== 'none' })],
     num('mediaRadius', 'Скругление обложки', 'radius', 0, 100, 1, '%', { when: (s) => cover(s) && s.coverStyle !== 'disc' && !s.cornersSoft }),
     { t: 'icons', when: (s) => s.media === 'icon' },
@@ -1009,11 +1039,11 @@ const SECTIONS = [
       'ticker': ['Бегущая строка', '<i class="run"></i>'],
     } },
     { t: 'seg', key: 'textAlign', label: 'Выравнивание текста', cap: 'Выравнивание текста', opts: { start: 'Слева', center: 'По центру', end: 'Справа' } },
-    [num('lineHeight', 'Межстрочный интервал', 'line', 1, 2, 0.05, '×'), num('maxLines', 'Сколько строк разрешено', 'Строк', 1, 4, 1, '', { when: (s) => s.textFit === 'wrap' })],
+    [num('lineHeight', 'Межстрочный интервал', 'Интервал', 1, 2, 0.05, '×'), num('maxLines', 'Сколько строк разрешено', 'Строк', 1, 4, 1, '', { when: (s) => s.textFit === 'wrap' })],
     { t: 'seg', key: 'textFit', label: 'Длинный текст', cap: 'Если не влезает', opts: { marquee: 'Бежит', ellipsis: 'Обрезать …', wrap: 'Переносить' }, when: (s) => s.text !== 'ticker' },
     { t: 'seg', key: 'textContrast', label: 'Читаемость', cap: 'Если цвет текста сливается с фоном', opts: { auto: 'Авто', off: 'Мой цвет' } },
     { t: 'note', kind: 'tip', text: '**Авто** меняет цвет на чёрный или белый, только когда текст не читается на заливке (учитывает обводку и подложку). Без плашки добавляет мягкую тень. Так же работает карточка QR. Инверсию включают отдельно у названия и исполнителя, в слое «Инверсия».', when: (s) => s.textContrast !== 'off' },
-    { t: 'seg', key: 'sepSource', label: 'Цвет разделителя', cap: 'Цвет разделителя «—»', opts: { accent: 'Акцент', sub: 'Как исполнитель', text: 'Как название' }, when: oneLine },
+    { t: 'seg', key: 'sepSource', label: 'Цвет разделителя', cap: 'Цвет разделителя «—»', opts: { accent: 'Акцент', sub: 'Исполнитель', text: 'Название' }, when: oneLine },
     { t: 'select', key: 'lineOrder', label: 'Порядок в строке', opts: { artist: 'Сначала исполнитель', title: 'Сначала название' }, when: oneLine },
     { t: 'sep', key: 'separator', label: 'Разделитель', picks: ['—', '·', '/', '|', '•', '✦', '★', '♪', '×'], when: oneLine },
     { t: 'check', key: 'cleanTitle', label: 'Чистить названия: без «Remastered», feat. — к исполнителю' },
@@ -1025,13 +1055,13 @@ const SECTIONS = [
       { t: 'select', key: 'header', label: 'Надпись', opts: { now: 'Сейчас играет', air: 'В эфире', custom: 'Свой текст' } },
       { t: 'text', key: 'headerText', label: 'Свой текст надписи', when: (s) => s.header === 'custom' },
       [{ t: 'check', key: 'headerBox', label: 'На плашке акцента' }, { t: 'check', key: 'headerDot', label: 'Точка эфира' }],
-      [num('headerSize', 'Размер надписи', 'fontsize', 8, 40, 1, 'px'), num('headerGap', 'Отступ до текста', 'gap', 0, 24, 1, 'px')],
+      [num('headerSize', 'Размер надписи', 'fontsize', 8, 40, 1, 'px'), num('headerGap', 'Отступ до текста', 'Отступ', 0, 24, 1, 'px')],
       { t: 'seg', key: 'headerPos', label: 'Где надпись', opts: { above: 'Над текстом', below: 'Под текстом' } },
       { t: 'check', key: 'hSame', label: 'Шрифт как у названия' },
       { t: 'font', key: 'hFont', when: (s) => !s.hSame },
       [{ t: 'weight', key: 'hWeight', font: 'hFont' }, num('hSpacing', 'Разрядка надписи', 'spacing', -10, 50, 1)],
       { t: 'flags', opts: { hItalic: ['italic', 'Курсив'], hUpper: ['caps', 'Прописные'] } },
-      { t: 'seg', key: 'headerSource', label: 'Цвет надписи', opts: { accent: 'Акцент', text: 'Как название', sub: 'Как исполнитель', custom: 'Свой' } },
+      { t: 'seg', key: 'headerSource', label: 'Цвет надписи', opts: { accent: 'Акцент', text: 'Название', sub: 'Исполнитель', custom: 'Свой' } },
       { t: 'color', key: 'headerColor', label: 'Цвет надписи', when: (s) => s.headerSource === 'custom' },
     ] },
   ] },
@@ -1053,7 +1083,7 @@ const SECTIONS = [
      { t: 'seg', key: 'progressCaps', label: 'Концы', opts: { round: 'Круглые', square: 'Прямые' },
        when: (s) => trace(s) || (bar(s) && ['line', 'wave'].includes(s.progressStyle)) }],
     { t: 'seg', key: 'progressFill', label: 'Цвет прогресса', opts: { accent: 'Акцент', cover: 'Обложка', palette: 'Палитра', custom: 'Свой' }, when: (s) => s.progress !== 'none' },
-    [num('progressGap', 'Отступ полосы от текста', 'gap', 0, 24, 1, 'px', { when: (s) => s.progress === 'inline' }), pct('progressOpacity', 'Прозрачность прогресса', { when: (s) => s.progress !== 'none' })],
+    [num('progressGap', 'Отступ полосы от текста', 'Отступ', 0, 24, 1, 'px', { when: (s) => s.progress === 'inline' }), pct('progressOpacity', 'Непрозрачность прогресса: 100% — видно полностью', { when: (s) => s.progress !== 'none' })],
     [{ t: 'color', key: 'progressColor', label: 'Цвет прогресса', when: (s) => s.progress !== 'none' && s.progressFill === 'custom' },
      pct('progressTrack', 'Видимость дорожки', { when: drawn })],
     { t: 'seg', key: 'progressHead', label: 'Бегунок', opts: { none: 'Без бегунка', dot: 'Точка', tick: 'Черта' }, when: bar },
@@ -1066,22 +1096,21 @@ const SECTIONS = [
      { t: 'seg', key: 'timePlace', label: 'Где время', opts: { end: 'Справа', split: 'По краям' }, when: (s) => ['both', 'left'].includes(s.time) }],
   ] },
   { title: 'Появление', icon: 'motion', rows: [
-    [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
     { t: 'cards', key: 'animation', cols: 4, hover: false, groups: [[null, ANIM_CARDS]],
       pick: (v) => ({ animation: v, animVariant: Object.keys(TOAST_ANIMS[v].variants)[0], ...curveFor(v, Object.keys(TOAST_ANIMS[v].variants)[0]) }) },
     { t: 'variant' },
     [num('animDistance', 'Расстояние подъёма', 'dy', 4, 120, 2, 'px', { when: (s) => s.animation === 'rise' }),
      num('animScale', 'Начальный масштаб', 'size', 0.3, 1, 0.01, '%', { scale: 100, when: (s) => s.animation === 'fade' && ['scale', 'focus'].includes(s.animVariant) }),
      num('animBlur', 'Начальное размытие', 'blur', 0, 40, 1, 'px', { when: (s) => (s.animation === 'fade' && ['focus', 'zoom'].includes(s.animVariant)) || (s.animation === 'rise' && s.animVariant === 'blur') })],
-    { t: 'check', key: 'stagger', label: 'Каскад: содержимое появляется следом за плашкой' },
+    { t: 'check', key: 'stagger', label: 'Поочерёдно: содержимое появляется следом за плашкой' },
     [num('enterMs', 'Длительность появления', 'Вход', 100, 1500, 10, 'мс'), num('exitMs', 'Длительность исчезновения', 'Выход', 100, 1500, 10, 'мс')],
     { t: 'curve', key: 'enterCurve', bez: 'enterBezier', ms: 'enterMs', label: 'Кривая появления' },
     { t: 'curve', key: 'exitCurve', bez: 'exitBezier', ms: 'exitMs', label: 'Кривая исчезновения' },
     { t: 'check', key: 'calm', label: 'Статично: без движения после появления' },
-    { t: 'note', text: 'Заливка, узор, индикатор, «Ожидание» и свечение стоят на месте. Бегущая строка всё равно движется, иначе длинное название обрежется.', when: (s) => s.calm },
+    { t: 'note', text: 'Заливка, узор, индикатор, «Покачивание» и свечение стоят на месте. Бегущая строка всё равно движется, иначе длинное название обрежется.', when: (s) => s.calm },
   ] },
-  { title: 'Ожидание', icon: 'idle', rows: [
-    { t: 'note', text: 'Лёгкое движение плашки, пока она на экране. Наведите на вариант, чтобы увидеть его.' },
+  { title: 'Покачивание', icon: 'idle', rows: [
+    { t: 'note', text: 'Лёгкое движение плашки, пока она на экране, не связано с ожиданием трека. Наведите на вариант, чтобы увидеть его.' },
     { t: 'cards', key: 'idle', cols: 4, hover: true, groups: [[null, IDLE]] },
     [num('idleAmp', 'Сила движения', 'size', 0.2, 2.5, 0.1, '×', { when: (s) => s.idle !== 'none', off: (s) => s.idle === 'flip' ? 'У флипа нет силы: он всегда переворачивается целиком' : '' }),
      num('idleSpeed', 'Скорость', 'speed', 0.3, 3, 0.1, '×', { when: (s) => s.idle !== 'none' })],
@@ -1096,13 +1125,13 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'clock', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост висит всегда: проверить кнопкой «Сценарий»', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
-     pct('dimOpacity', 'Прозрачность притушенного', { when: (s) => s.showMode === 'dim' })],
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост висит всегда: проверить кнопкой «Проиграть»', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+     pct('dimOpacity', 'Яркость притушенного: 100% — как обычная плашка', { when: (s) => s.showMode === 'dim' })],
     { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
-    [num('minPlaySec', 'Новый трек: показывать, когда отыграет столько (пролистывание не мигает)', 'Отыграет', 0, 15, 0.5, 'с', { when: (s) => s.showMode !== 'hotkey' }),
-     num('resumeSec', 'После паузы: показывать, если она была дольше', 'Пауза от', 0, 600, 5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
-    [num('remindMin', 'Напоминать каждые, 0 — нет', 'Каждые', 0, 30, 1, 'мин', { zero: 'нет', when: (s) => s.showMode !== 'always' }),
+    [num('minPlaySec', 'Новый трек: показывать, когда отыграет столько (пролистывание не мигает)', 'После', 0, 15, 0.5, 'с', { when: (s) => s.showMode !== 'hotkey' }),
+     num('resumeSec', 'После паузы: показывать, если она была дольше', 'Пауза >', 0, 600, 5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
+    [num('remindMin', 'Напоминать каждые, 0 — нет', 'Раз в', 0, 30, 1, 'мин', { zero: 'нет', when: (s) => s.showMode !== 'always' }),
      { t: 'check', key: 'remindMid', label: 'На середине трека', when: (s) => s.showMode !== 'always' }],
     { t: 'check', key: 'onLive', label: 'Когда начинается эфир или запись' },
     { t: 'check', key: 'onScene', label: 'Когда сцена с тостом выходит в эфир' },
@@ -1126,7 +1155,7 @@ const SECTIONS = [
       toast: { label: 'Как плашка', html: QRD('toast') }, ticket: { label: 'Билет', html: QRD('ticket') }, sticker: { label: 'Наклейка', html: QRD('sticker') },
       minimal: { label: 'Без фона', html: QRD('minimal') }, brackets: { label: 'Уголки', html: QRD('brackets') }, capsule: { label: 'Капсула', html: QRD('capsule') },
     }]] },
-    { t: 'select', key: 'cardIdle', label: 'Ожидание карточки', opts: { toast: 'Как у тоста', none: 'Нет', ...Object.fromEntries(Object.entries(IDLE).filter(([k]) => k !== 'none').map(([k, v]) => [k, v.label])) } },
+    { t: 'select', key: 'cardIdle', label: 'Покачивание карточки', opts: { toast: 'Как у тоста', none: 'Нет', ...Object.fromEntries(Object.entries(IDLE).filter(([k]) => k !== 'none').map(([k, v]) => [k, v.label])) } },
     num('cardTextScale', 'Размер текста карточки относительно тоста', 'fontsize', 0.5, 1.5, 0.05, '×'),
     { t: 'seg', key: 'cardTextSource', label: 'Цвет текста карточки', opts: { toast: 'Как у тоста', custom: 'Свой' } },
     [{ t: 'color', key: 'cardTitleColor', label: 'Цвет заголовка', when: (s) => s.cardTextSource === 'custom' }, { t: 'color', key: 'cardSubColor', label: 'Цвет подписи', when: (s) => s.cardTextSource === 'custom' }],
@@ -1176,7 +1205,24 @@ const MOTION_KEYS = ['position', 'margin', 'animation', 'animVariant', 'enterMs'
   'enterCurve', 'exitCurve', 'enterBezier', 'exitBezier'];
 let cycleTimer = 0;
 function cycle() { clearTimeout(cycleTimer); cycleTimer = setTimeout(() => send({ type: 'cycle' }), 350); }
+// undo: a copy of the settings before each change; quick changes of one control make a single step
+let lastSide = '';
+const UNDO = [], REDO = []; let lastSet = { keys: '', at: 0 };
+function updateUndoBtns() { document.getElementById('undo').disabled = !UNDO.length; document.getElementById('redo').disabled = !REDO.length; }
+function historyStep(keys) {
+  const k = keys.sort().join(), now = Date.now();
+  if (k !== lastSet.keys || now - lastSet.at > 900) { UNDO.push(structuredClone(S)); if (UNDO.length > 100) UNDO.shift(); REDO.length = 0; }
+  lastSet = { keys: k, at: now };
+  updateUndoBtns();
+}
+function stepHistory(from, to) {
+  if (!from.length) return;
+  to.push(structuredClone(S)); S = from.pop(); lastSet = { keys: '', at: 0 };
+  refresh(); push(); dirty = true; status('Есть несохранённые изменения'); updateUndoBtns();
+}
 function set(values) {
+  historyStep(Object.keys(values));
+  if (!EXPERT) lastSide = Object.keys(values).some((k) => k.startsWith('card')) ? 'card' : 'toast';
   Object.assign(S, values);
   if (S.preset) { LASTBASE = S.preset; localStorage.setItem('tunatoast:base', LASTBASE); }
   S.preset = '';
@@ -1641,8 +1687,9 @@ const CONTROL = {
         b.style.fontFamily = `'${font.name}', 'Golos Text', sans-serif`;
         b.append(make('span', null, font.name), make('span', 'm', 'Сейчас играет'));
         b.lastChild.style.fontFamily = 'inherit';
-        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: font.name });
-        b.onclick = () => { close(); set1(c.key, font.name); };
+        const both = (v) => Object.fromEntries([c.key, ...(c.also || [])].map((k) => [k, v]));
+        b.onmouseenter = b.onfocus = () => tryOn(both(font.name));
+        b.onclick = () => { close(); set(both(font.name)); };
         list.append(b);
       }
     }
@@ -1943,17 +1990,33 @@ const CONTROL = {
 // ---- building the inspector
 const CAPS = { position: 'Где на экране', margin: 'Отступ от края', width: 'Ширина', tFont: 'Шрифт', accent: 'Акцентный цвет', bgColor: 'Цвет заливки',
   cardLink: 'Ссылка для QR', cardTitle: 'Заголовок карточки', cardText: 'Подпись', cardPos: 'Где на экране', dimOpacity: 'Яркость притушенного' };
+// the template a setting can go back to: the one in use, else the last one picked, else the first
+const baseOf = () => { const all = ALL(); return (all.find((p) => p.id === S.preset) || all.find((p) => p.id === LASTBASE) || all[0]); };
+const CAP_TYPES = new Set(['seg', 'select', 'color', 'text', 'font', 'weight', 'curve']);
 function row(spec) {
   const cells = (Array.isArray(spec) ? spec : [spec]).map((c) => {
     let [node, sync] = CONTROL[c.t](c);
     const when = c.adv ? (s) => EXPERT && (!c.when || c.when(s)) : c.when;
-    const cap = c.cap || CAPS[c.key];
-    if (cap) { // «Просто» shows a caption over the field; «Всё» keeps the compact icon form
+    // every field with a name shows it over the control; numbers keep the compact icon form and a tooltip
+    const cap = c.cap || CAPS[c.key] || (CAP_TYPES.has(c.t) && c.label ? c.label.split(':')[0] : '');
+    if (cap) {
       const f = make('div', 'field');
       f.append(make('span', 'fl', cap), node);
       node = f;
     }
     views.push({ node, when, sync });
+    const rk = [c.key, ...(c.also || []), c.bez].filter((k) => k && k in TOAST_DEFAULTS);
+    if (rk.length && !c.pick && !['note', 'pos', 'corners', 'flags'].includes(c.t)) { // a way back to the template for this one setting
+      const rb = button('reset', svg('undo'));
+      rb.hidden = true;
+      node.classList.add('rs'); node.append(rb);
+      rb.onclick = (e) => { e.stopPropagation(); const b = baseOf().settings; set(Object.fromEntries(rk.map((k) => [k, b[k] ?? TOAST_DEFAULTS[k]]))); };
+      views.push({ node, sync: () => {
+        const b = baseOf(), same = rk.every((k) => JSON.stringify(S[k]) === JSON.stringify(b.settings[k] ?? TOAST_DEFAULTS[k]));
+        rb.hidden = same; node.classList.toggle('chg', !same);
+        rb.title = `Вернуть как в шаблоне «${b.name}»`; rb.setAttribute('aria-label', rb.title);
+      } });
+    }
     if (c.off && typeof c.off === 'function') views.push({ node, sync: () => {
       const why = c.off(S);
       node.classList.toggle('na-block', !!why);
@@ -1977,10 +2040,22 @@ function closeMenu() { openMenu?.remove(); openMenu = null; }
 document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target) && !e.target.closest('.add')) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
+const FOLDED = new Set(JSON.parse(localStorage.getItem('tunatoast:folded') || '[]'));
 function section(sec) {
   const el = make('section', 'sec');
   const head = make('div', 'sec-head', sec.icon ? svg(sec.icon) : '');
   head.append(make('h2', null, sec.title));
+  if (sec.title !== 'Главное') { // a section folds to its title; the choice is remembered
+    el.toggleAttribute('data-folded', FOLDED.has(sec.title));
+    head.tabIndex = 0; head.setAttribute('role', 'button'); head.setAttribute('aria-expanded', String(!FOLDED.has(sec.title)));
+    const fold = () => {
+      const on = el.toggleAttribute('data-folded');
+      FOLDED[on ? 'add' : 'delete'](sec.title); head.setAttribute('aria-expanded', String(!on));
+      localStorage.setItem('tunatoast:folded', JSON.stringify([...FOLDED]));
+    };
+    head.onclick = (e) => { if (!e.target.closest('button')) fold(); };
+    head.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === head) { e.preventDefault(); fold(); } };
+  }
   el.append(head);
   for (const r of sec.rows || []) el.append(row(r));
   const layers = sec.layers || [];
@@ -2228,11 +2303,17 @@ function note(text, undo) {
   const b = snack.querySelector('button'); b.hidden = !undo; b.onclick = () => { undo(); snack.hidden = true; };
   snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
 }
+let hoverTimer = 0, hoverShown = false;
 function pcard(p, mine) {
   const w = document.createElement('div'); w.className = 'pc'; w.dataset.id = p.id;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'pcard'; b.title = p.name;
   b.innerHTML = styleIcon(p.settings, .72) + '<span class="nm"></span>'; b.lastChild.textContent = p.name;
-  b.onclick = () => { usePreset(p.id); closeDrawer(); };
+  b.onclick = () => { clearTimeout(hoverTimer); hoverShown = false; usePreset(p.id); closeDrawer(); };
+  b.onmouseenter = b.onfocus = () => { // a look to try: the preview takes it after a pause, the settings stay as they are
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) })); }, 350);
+  };
+  b.onmouseleave = b.onblur = () => { clearTimeout(hoverTimer); if (hoverShown) { hoverShown = false; swapLook(); } };
   w.append(b);
   if (mine) {
     const acts = document.createElement('span'); acts.className = 'acts';
@@ -2330,7 +2411,7 @@ drawer.addEventListener('dragleave', (e) => { if (!drawer.contains(e.relatedTarg
 drawer.addEventListener('drop', (e) => { e.preventDefault(); drawer.classList.remove('drop'); importFile(e.dataTransfer.files[0]); });
 
 function openDrawer() { syncPresetBtn(); const r = presetBtn.getBoundingClientRect(); drawer.style.left = Math.max(8, r.left) + 'px'; drawer.style.top = r.bottom + 6 + 'px'; drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
-function closeDrawer(back = true) { if (!drawer.classList.contains('open')) return; pmine.querySelector('.sform')?.cancel(); drawer.classList.remove('open'); presetBtn.setAttribute('aria-expanded', 'false'); if (back) presetBtn.focus(); }
+function closeDrawer(back = true) { if (!drawer.classList.contains('open')) return; pmine.querySelector('.sform')?.cancel(); drawer.classList.remove('open'); presetBtn.setAttribute('aria-expanded', 'false'); clearTimeout(hoverTimer); if (hoverShown) { hoverShown = false; swapLook(); } if (back) presetBtn.focus(); }
 presetBtn.onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.querySelector('input:focus')) closeDrawer(); }, true);
 document.addEventListener('pointerdown', (e) => { if (drawer.classList.contains('open') && !drawer.contains(e.target) && !presetBtn.contains(e.target)) closeDrawer(false); });
@@ -2343,6 +2424,7 @@ renderDrawer();
 function usePreset(id) {
   const p = ALL().find((x) => x.id === id) || TOAST_PRESETS[0];
   const had = 'bg' in S; // a first run has nothing to keep
+  if (had) { UNDO.push(structuredClone(S)); REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns(); }
   const own = had ? Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) : {};
   S = { ...p.settings, ...own, preset: p.id };
   LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
@@ -2353,11 +2435,11 @@ function usePreset(id) {
 }
 // the preview fades out, takes the new look while unseen and fades in with the toast's own entrance: no snapping of size, shape and colour
 let swapTimer = 0;
-function swapLook() {
+function swapLook(show = () => push()) {
   clearTimeout(swapTimer);
   frame.style.transition = 'opacity .14s ease-out'; frame.style.opacity = '0';
   swapTimer = setTimeout(() => {
-    push(); send({ type: 'replay' });
+    show(); send({ type: 'replay' });
     requestAnimationFrame(() => { frame.style.transition = 'opacity .28s ease-in'; frame.style.opacity = ''; });
   }, 160);
 }
@@ -2519,7 +2601,10 @@ addEventListener('message', (e) => {
   if (e.source !== frame.contentWindow || e.data?.type !== 'state') return;
   const m = e.data, badge = document.getElementById('badge');
   badge.dataset.v = m.view;
-  document.getElementById('badge-text').textContent = VIEW_LABEL[m.view] + (m.playing ? '' : ' · пауза') + (m.card ? ' · карточка QR' : '');
+  document.getElementById('b-view').dataset.k = m.view;
+  document.getElementById('b-pause').classList.toggle('off', m.playing);
+  document.getElementById('b-card').classList.toggle('off', !m.card);
+  badge.title = VIEW_LABEL[m.view] + (m.playing ? '' : ' · пауза') + (m.card ? ' · карточка QR' : '');
   document.getElementById('pause').setAttribute('aria-pressed', String(!m.playing));
   const up = m.view !== 'hidden';
   for (const [b, on] of [[toastToggle, up], [cardToggle, m.card]]) { b.setAttribute('aria-pressed', String(on)); }
@@ -2607,7 +2692,14 @@ document.getElementById('journal-save').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 document.getElementById('save').onclick = save;
+document.getElementById('undo').onclick = () => stepHistory(UNDO, REDO);
+document.getElementById('redo').onclick = () => stepHistory(REDO, UNDO);
 addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY') && !e.target.closest?.('input, textarea, select, [contenteditable]')) { // a text field keeps its own undo
+    e.preventDefault();
+    if (e.code === 'KeyY' || e.shiftKey) stepHistory(REDO, UNDO); else stepHistory(UNDO, REDO);
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return; // by the key, not the letter: the layout may be Russian
   e.preventDefault();
   const typing = document.activeElement;
@@ -2704,7 +2796,9 @@ const MAIN = { title: 'Главное', icon: 'frame', when: () => !EXPERT, rows
   { t: 'note', kind: 'tip', text: 'Выберите **шаблон** сверху и поправьте здесь. Остальное — в режиме **«Всё»**.' },
   [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
   num('width', 'Ширина', 'width', 200, 760, 4, 'px'),
-  { t: 'font', key: 'tFont' },
+  { t: 'font', key: 'tFont', also: ['aFont'], cap: 'Шрифт названия и исполнителя' },
+  [num('titleSize', 'Размер названия', 'Название', 9, 72, 1, 'px'), num('artistSize', 'Размер исполнителя', 'Артист', 9, 72, 1, 'px')],
+  [{ t: 'color', key: 'textColor', label: 'Цвет названия' }, { t: 'color', key: 'subColor', label: 'Цвет исполнителя' }],
   [{ t: 'color', key: 'accent', label: 'Акцентный цвет' },
    { t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' }],
 ] };
@@ -2712,6 +2806,23 @@ document.getElementById('inspector').append(...[MAIN, ...SECTIONS].map(section))
 const focusBar = make('div', 'focus', `<div class="seg" role="group" aria-label="Что настраивать">
   <button type="button" data-focus="toast">${svg('frame')}Тост</button><button type="button" data-focus="card">${svg('qr')}QR-карточка</button></div>`);
 document.getElementById('inspector').prepend(focusBar);
+// search: sections that have the words in a title, a label or a hint stay; the rest go
+const find = Object.assign(make('input', 'find'), { type: 'search', placeholder: 'Найти настройку: тень, шрифт, курсив…', ariaLabel: 'Найти настройку' });
+focusBar.append(find);
+find.oninput = () => {
+  const q = find.value.trim().toLowerCase();
+  for (const sec of document.querySelectorAll('#inspector .sec')) {
+    let hit = !q;
+    if (q) {
+      const c = sec.cloneNode(true);
+      for (const p of c.querySelectorAll('.pop')) p.remove();
+      const tips = [...sec.querySelectorAll('[title],[aria-label],[data-tip]')].map((e) => e.title || e.getAttribute('aria-label') || e.dataset.tip).join(' ');
+      hit = (c.textContent + ' ' + tips).toLowerCase().includes(q);
+    }
+    sec.classList.toggle('nomatch', !hit);
+    sec.toggleAttribute('data-search', !!q);
+  }
+};
 function showFocus() {
   for (const b of focusBar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.focus === FOCUS));
   focusBar.classList.toggle('off', !EXPERT);
@@ -2727,6 +2838,7 @@ const modeButtons = document.querySelectorAll('[data-expert]');
 const showMode = () => { document.body.classList.toggle('simple', !EXPERT); showFocus(); fitStage(); for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset.expert === '1') === EXPERT)); };
 for (const b of modeButtons) b.onclick = () => {
   EXPERT = b.dataset.expert === '1';
+  if (EXPERT && lastSide) { FOCUS = lastSide; localStorage.setItem('tunatoast:focus', FOCUS); } // the settings just edited stay in view
   localStorage.setItem('tunatoast:expert', EXPERT ? '1' : '0');
   showMode(); refresh();
 };

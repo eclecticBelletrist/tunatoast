@@ -45,4 +45,40 @@ const sw = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r 
     faded = Math.min(faded, op); if (last !== null && Math.abs(w - last) > 4 && op > 0.25) jumps++; last = w; }
   return JSON.stringify({ jumps, faded, end: +getComputedStyle(frame).opacity }); })()`));
 check('a template swap fades out, changes unseen and fades back in', sw.jumps === 0 && sw.faded < 0.1 && sw.end === 1, JSON.stringify(sw));
+// the inspector: simple mode has size, colour and one font for both lines; undo; folding; search
+const R = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), out = {};
+  document.querySelector('[data-expert="0"]').click(); await sl(300);
+  const vis = (e) => e && e.getBoundingClientRect().width > 0;
+  out.simpleSwitchHidden = !vis(document.querySelector('.focus'));
+  out.simpleSizes = !!document.querySelector('#inspector input[aria-label="Размер названия"]');
+  out.simpleColours = !!document.querySelector('#inspector [aria-label="Цвет названия"]');
+  const w0 = S.width; set({ width: w0 + 20 }); await sl(1000); set({ titleSize: 22 });
+  out.undoSteps = UNDO.length; document.getElementById('undo').click(); out.afterUndo = S.titleSize; document.getElementById('redo').click(); out.afterRedo = S.titleSize;
+  const fnt = TOAST_DEFAULTS.tFont; set({ tFont: 'Onest', aFont: 'Manrope' }); document.querySelector('#inspector .pop [data-font="Golos Text"]')?.click(); out.both = S.tFont + '|' + S.aFont;
+  document.querySelector('[data-expert="1"]').click(); await sl(300);
+  const sec = [...document.querySelectorAll('#inspector .sec')].find((e) => e.querySelector('h2')?.textContent === 'Заливка');
+  sec.querySelector('.sec-head').click(); await sl(100); out.folded = sec.hasAttribute('data-folded') && !vis(sec.querySelector('.cards'));
+  sec.querySelector('.sec-head').click(); await sl(100); out.unfolded = !sec.hasAttribute('data-folded');
+  const f = document.querySelector('.find'); f.value = 'курсив'; f.dispatchEvent(new Event('input')); await sl(100);
+  out.searchKeeps = [...document.querySelectorAll('#inspector .sec:not([hidden]):not(.nomatch)')].length; out.searchDrops = document.querySelectorAll('#inspector .sec.nomatch').length;
+  f.value = ''; f.dispatchEvent(new Event('input'));
+  return JSON.stringify(out); })()`));
+check('simple mode: no greyed switch, sizes and colours present', R.simpleSwitchHidden && R.simpleSizes && R.simpleColours, JSON.stringify(R));
+check('undo and redo step through the changes', R.undoSteps >= 2 && R.afterUndo !== 22 && R.afterRedo === 22, JSON.stringify(R));
+check('a section folds and unfolds', R.folded && R.unfolded, JSON.stringify(R));
+check('search keeps matching sections and hides the rest', R.searchKeeps > 0 && R.searchDrops > 0, JSON.stringify(R));
+// one setting goes back to its template; the status badge keeps one width
+const Q = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), out = {};
+  document.querySelector('[data-expert="0"]').click(); usePreset('quiet'); await sl(900);
+  const base = S.width; set({ width: base + 40 }); await sl(200);
+  const num = document.querySelector('#inspector input[aria-label="Ширина"]').closest('.rs'), rb = num.querySelector('.reset');
+  out.shown = !!rb && !rb.hidden; rb.click(); await sl(200); out.back = S.width === base; out.hidden = rb.hidden;
+  return JSON.stringify(out); })()`));
+check('a changed setting shows a way back and goes back to the template', Q.shown && Q.back && Q.hidden, JSON.stringify(Q));
+const W = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), ws = new Set(), b = document.getElementById('badge');
+  for (const m of [['hidden', true, false], ['full', false, true], ['mini', true, true], ['dim', false, false], ['full', true, false]]) {
+    document.getElementById('b-view').dataset.k = m[0]; document.getElementById('b-pause').classList.toggle('off', m[1]); document.getElementById('b-card').classList.toggle('off', !m[2]); await sl(50);
+    ws.add(Math.round(b.getBoundingClientRect().width * 10) / 10); }
+  return JSON.stringify([...ws]); })()`));
+check('the status badge keeps one width in every state', W.length === 1, JSON.stringify(W));
 clearTimeout(kill); ws.close(); ch.kill(); process.exit(fails ? 1 : 0);
