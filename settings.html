@@ -2382,7 +2382,7 @@ function layoutStage(animate = false, frameOnly = false) {   // animate: zoom sw
   if (animate && !frameOnly && card) card.style.transition = getComputedStyle(card).transition + ', translate .3s cubic-bezier(.2, 0, 0, 1)';
   if (animate || frameOnly) { stage.classList.add('zooming'); clearTimeout(layoutStage.t); layoutStage.t = setTimeout(() => { stage.classList.remove('zooming'); if (card) card.style.transition = ''; }, 380); }
   const nudge = zoom && both ? nudgeFor(bx.toast, bx.card) : [0, 0];
-  card?.style.setProperty('--nudge', nudge[0] + 'px ' + nudge[1] + 'px');
+  card?.style.setProperty('--nudge', nudge[0] + 'px, ' + nudge[1] + 'px');
   if (zoom) {
     if (both) {
       // both on the stage: frame them together, as close as the zoom allows

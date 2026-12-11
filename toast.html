@@ -38,11 +38,13 @@
   .toast.show.dim { opacity: calc(var(--dim-o) * var(--op)); transition: --c1 .9s, --c2 .9s, --c3 .9s, opacity .9s ease; }
 
   /* the card with a QR code: the toast's colours, type, shadow and motion */
-  .card { position: absolute; z-index: 5; box-sizing: border-box; rotate: var(--card-rot); translate: var(--nudge, 0 0); width: max-content; max-width: 560px; color: var(--text);
+  .card { position: absolute; z-index: 5; box-sizing: border-box; width: max-content; max-width: 560px; color: var(--text);
     transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
-    opacity: var(--o-from); transform: var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
-  .card.show { opacity: 1; transform: var(--pose); filter: var(--fx); visibility: visible;
+    opacity: var(--o-from); transform: var(--base) var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
+  .card.show { opacity: 1; transform: var(--base) var(--pose); filter: var(--fx); visibility: visible;
     transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
+  /* no translate, rotate or scale properties: OBS 28 (Chromium 103) ignores them */
+  .card { --base: translate(var(--nudge, 0px)) rotate(var(--card-rot, 0deg)); }
   .card .cin { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--padding) * .9); padding: var(--card-pad); transform-origin: 50% 50%; }
   .card.rev { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
   .card.rev.show { clip-path: var(--clip); }
@@ -525,27 +527,27 @@ function idleSpec(name, id) {
     const d = 4.4 / T;
     if (S.idleDir === 'o') {
       const r = 6 * A, n = 16;
-      kf = `@keyframes ${id} {` + Array.from({ length: n + 1 }, (_, i) => `${(i / n * 100).toFixed(2)}% { translate: ${(r * Math.sin(2 * Math.PI * i / n)).toFixed(2)}px ${(-r * Math.cos(2 * Math.PI * i / n)).toFixed(2)}px; }`).join('') + '}';
+      kf = `@keyframes ${id} {` + Array.from({ length: n + 1 }, (_, i) => `${(i / n * 100).toFixed(2)}% { transform: translate(${(r * Math.sin(2 * Math.PI * i / n)).toFixed(2)}px, ${(-r * Math.cos(2 * Math.PI * i / n)).toFixed(2)}px); }`).join('') + '}';
       anim = `${id} ${(d * 1.5).toFixed(2)}s linear infinite`;
     } else {
-      const to = (v) => (S.idleDir === 'h' ? `${v} 0` : `0 ${v}`);
-      kf = `@keyframes ${id} { from { translate: ${to(px(5))}; rotate: ${dg(-0.5)}; } to { translate: ${to(px(-7))}; rotate: ${dg(0.5)}; } }`;
+      const to = (v) => (S.idleDir === 'h' ? `${v}, 0` : `0, ${v}`);
+      kf = `@keyframes ${id} { from { transform: translate(${to(px(5))}) rotate(${dg(-0.5)}); } to { transform: translate(${to(px(-7))}) rotate(${dg(0.5)}); } }`;
       anim = `${id} ${d.toFixed(2)}s ease-in-out infinite alternate`;
     }
   } else if (name === 'sway') {
-    kf = `@keyframes ${id} { from { rotate: ${dg(-2.5)}; } to { rotate: ${dg(2.5)}; } }`;
+    kf = `@keyframes ${id} { from { transform: rotate(${dg(-2.5)}); } to { transform: rotate(${dg(2.5)}); } }`;
     anim = `${id} ${(3.8 / T).toFixed(2)}s ease-in-out infinite alternate`;
     origin = { top: '50% 0%', bottom: '50% 100%' }[S.idlePivot] || origin;
   } else if (name === 'breathe') {
-    kf = `@keyframes ${id} { from { scale: 1; } to { scale: ${(1 + 0.035 * A).toFixed(4)}; } }`;
+    kf = `@keyframes ${id} { from { transform: scale(1); } to { transform: scale(${(1 + 0.035 * A).toFixed(4)}); } }`;
     anim = `${id} ${(3.2 / T).toFixed(2)}s ease-in-out infinite alternate`;
   } else if (name === 'drift') {
-    kf = `@keyframes ${id} { 0%, 100% { translate: 0 0; } 25% { translate: ${px(5)} ${px(-3)}; } 50% { translate: ${px(-3)} ${px(-6)}; } 75% { translate: ${px(-6)} ${px(3)}; } }`;
+    kf = `@keyframes ${id} { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(${px(5)}, ${px(-3)}); } 50% { transform: translate(${px(-3)}, ${px(-6)}); } 75% { transform: translate(${px(-6)}, ${px(3)}); } }`;
     anim = `${id} ${(9 / T).toFixed(2)}s ease-in-out infinite`;
   } else if (name === 'paper') {
     // stop-motion: a few poses, held; fps is how many poses a second
     const P = [[0, 0, -0.9], [1.6, -1.6, 0.8], [-1.2, 1.2, -0.4], [1, 1.8, 1.1], [-1.8, -0.8, -1], [0.8, -1.4, 0.3]];
-    kf = `@keyframes ${id} {` + P.map(([x, y, r], i) => `${(i / P.length * 100).toFixed(2)}% { translate: ${px(x)} ${px(y)}; rotate: ${dg(r)}; }`).join('') + `100% { translate: ${px(P[0][0])} ${px(P[0][1])}; rotate: ${dg(P[0][2])}; } }`;
+    kf = `@keyframes ${id} {` + P.map(([x, y, r], i) => `${(i / P.length * 100).toFixed(2)}% { transform: translate(${px(x)}, ${px(y)}) rotate(${dg(r)}); }`).join('') + `100% { transform: translate(${px(P[0][0])}, ${px(P[0][1])}) rotate(${dg(P[0][2])}); } }`;
     anim = `${id} ${(P.length / S.idleFps / T).toFixed(3)}s steps(1, end) infinite`;
   } else if (name === 'flip') {
     // a coin flip with a trick: it leans in, lifts, turns edge-on and comes out the other side without a mirrored word
