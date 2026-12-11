@@ -1051,7 +1051,8 @@ const preview = () => EMBED && !scenario; // the settings preview keeps the card
 // a quiet scene hides everything of ours, the toast and the card; a hotkey and the dock still show
 function quiet() {
   const names = (S.quietScenes || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-  return scene && names.some((n) => scene.toLowerCase().includes(n)) ? `сцена «${scene}» в списке тихих` : '';
+  const here = scene.toLowerCase(); // the whole name; «Игра*» takes every name that starts so
+  return scene && names.some((n) => n.endsWith('*') ? here.startsWith(n.slice(0, -1)) : here === n) ? `сцена «${scene}» в списке тихих` : '';
 }
 function blocked() {
   if (quiet()) return quiet();
@@ -1502,8 +1503,10 @@ async function poll() {
       try {
         const r = await fetch('/api/settings', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
         if (!r.ok) throw new Error(r.status);
+        const first = settingsRev < 0, hidden = view === 'hidden';
         applySettings(await r.json());
         settingsRev = now.settingsRev; settingsFailed = false;
+        if (!first && hidden && S.showMode === 'change' && view === 'hidden' && cur && cur.playing) announce('настройки сохранены');
       } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
     }
     if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
@@ -1515,6 +1518,9 @@ async function poll() {
     onTrack(now.hasTrack ? {
       key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,
       durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
+    } : now.ad && !S.hideAds ? {
+      key: 'ad\u0000' + now.ad.title, title: now.ad.title, artist: now.ad.artist, cover: '',
+      durationMs: 0, positionMs: 0, playing: true,
     } : null);
   } catch (e) { if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   setTimeout(poll, 500);
@@ -1535,6 +1541,7 @@ let demoIndex = -1;
 function demoNext(index) {
   demoIndex = Number.isInteger(index) ? index % DEMO_TRACKS.length : (demoIndex + 1) % DEMO_TRACKS.length;
   const t = DEMO_TRACKS[demoIndex];
+  if (!t.durationMs && S.hideAds) { onTrack(null); return; } // the ad example: shown only if ads are
   coversReady.then(() => onTrack({ ...t, cover: t.cover ?? (window.DEMO_COVERS || {})[t.cv] ?? '', key: 'demo' + demoIndex + ':' + Date.now(), positionMs: 15000, playing: true }));
 }
 function demoLoop() {
@@ -1566,6 +1573,9 @@ if (DEMO) {
   try { applySettings(JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch { applySettings({}); }
   if (params.has('embed')) demoNext(); else demoLoop();
 } else {
+  if (location.protocol === 'file:') {
+    document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:40px;margin:0;font:600 40px/1.4 system-ui;color:#fff;text-shadow:0 0 6px #000">TunaToast: в свойствах источника снимите галочку «Локальный файл» и укажите адрес http://127.0.0.1:8787/toast.html</p>');
+  }
   applySettings({});
   poll();
   if (ONLY === 'card') setTimeout(() => { if (!cardStays()) return; if (quiet()) cardMuted = true; else cardShow('источник карточки'); }, 800);

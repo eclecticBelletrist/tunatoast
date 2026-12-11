@@ -63,7 +63,7 @@ try {
   await fire('tunaToast:command', { cmd: 'toast.toggle' }); await sleep(400);
   s = await st(); check('toggle hides', s.view === 'hidden', s);
 
-  await mode({ showMode: 'always', quietScenes: 'Перерыв, начало' });
+  await mode({ showMode: 'always', quietScenes: 'Перерыв*, начало' });
   await fire('tunaToast:script', { v: 1, scene: 'Игра', streaming: true, recording: false }); await sleep(600);
   s = await st(); check('always on a normal scene', s.view === 'full', s);
   await fire('tunaToast:script', { v: 1, scene: 'Перерыв 5 минут', streaming: true, recording: false }); await sleep(600);
@@ -72,6 +72,8 @@ try {
   s = await st(); check('a hotkey still shows on a quiet scene', s.view === 'full', s);
   await fire('tunaToast:script', { v: 1, scene: 'Игра', streaming: true, recording: false }); await sleep(600);
   s = await st(); check('back from the quiet scene', s.view === 'full', s);
+  await fire('tunaToast:script', { v: 1, scene: 'Начало стрима', streaming: true, recording: false }); await sleep(600);
+  s = await st(); check('a name without * is not matched by its part', s.view === 'full', s);
 
   await mode({ showMode: 'change', onlyLive: true, onLive: true, quietScenes: '' });
   await fire('tunaToast:script', { v: 1, scene: 'Игра', streaming: false, recording: false }); await sleep(2600);

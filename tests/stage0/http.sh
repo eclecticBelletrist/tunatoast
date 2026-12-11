@@ -38,7 +38,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/127.0.0.1/8797; sleep 6) & d
 sleep 0.3
 chk "10 idle connections: still answers at once" "$(c --max-time 1.5 $B/api/now)" 200
 # stage 1
-chk "song empty without track" "$(curl -s $B/api/song)" ""
+chk "song says so without track" "$(curl -s $B/api/song)" "Сейчас ничего не играет"
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
 chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.show"}' $B/api/cmd) 200
 chk "cmd foreign" $(c -X POST -H "Origin: https://evil.example" -d '{"cmd":"card.show"}' $B/api/cmd) 403

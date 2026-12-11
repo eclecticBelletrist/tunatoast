@@ -65,6 +65,7 @@ $State = [ordered]@{
     version = $Version
     cmd = $null        # {n, cmd}: a command for the toast from the dock or another tool
     cmds = @()         # the last few of them: two can arrive between polls
+    ad = $null         # {title, artist} while an ad plays: the toast shows it only with «Скрывать рекламу» off
 }
 $ArtBytes = $null
 $ArtType = 'image/jpeg'
@@ -72,11 +73,13 @@ $ArtKey = ''           # track the current cover belongs to
 $ArtTries = 0
 $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
 $NewLen = $null; $NewLenAt = [DateTime]::MinValue
-$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
+$LastKey = ''; $LastPlaying = $null; $LastApp = $null; $InAd = $false; $StaleLogged = ''
 
 # ---------------------------------------------------------------- journal: the last 15 minutes, in memory
 # The settings page shows it (Журнал); the toast in OBS posts its own lines here too.
 $Log = New-Object System.Collections.Generic.List[object]
+$Problems = [ordered]@{}   # warnings and errors since the start, one entry per kind with a counter
+$Ads = @{ count = 0; last = @() }
 $ToastState = $null
 $ToastSeen = [DateTime]::MinValue
 $Pollers = @{}   # user agent -> when it last asked for /api/now
@@ -84,6 +87,11 @@ function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер',
     $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     if (-not $t -or $t -gt $now) { $t = $now }
     $Log.Add([ordered]@{ t = $t; src = $src; lvl = $lvl; msg = $msg })
+    if ($lvl -ne 'info') {
+        $kind = "$src $($msg -replace '\d+', '#')"   # the same trouble with another size or port
+        if ($Problems.Contains($kind)) { $p = $Problems[$kind]; $p.count++; $p.t = $t; $p.msg = $msg }
+        elseif ($Problems.Count -lt 50) { $Problems[$kind] = [ordered]@{ t = $t; first = $t; src = $src; lvl = $lvl; msg = $msg; count = 1 } }
+    }
     while ($Log.Count -gt 0 -and ($Log[0].t -lt $now - 15 * 60 * 1000 -or $Log.Count -gt 5000)) { $Log.RemoveAt(0) }
     if ($src -eq 'сервер') { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $msg) }
 }
@@ -149,7 +157,12 @@ function Note-Changes([string]$key) {
     }
 }
 
-function Note-Ad([bool]$ad, [string]$title) {
+function Note-Ad([bool]$ad, [string]$title, [string]$artist) {
+    $State.ad = if ($ad) { [ordered]@{ title = $title; artist = $artist } } else { $null }
+    if ($ad -and -not $script:InAd) {
+        $script:Ads.count++
+        $script:Ads.last = @(@($script:Ads.last) + "$artist — $title" | Select-Object -Last 10)
+    }
     if ($ad -and -not $script:InAd) { Log "реклама: «$title», тост спрятан" }
     if (-not $ad -and $script:InAd) { Log 'реклама закончилась' }
     $script:InAd = $ad
@@ -163,17 +176,17 @@ function Update-State {
         if ($app) { Log "Spotify найден: $app" } else { Log 'Spotify не найден среди медиасессий Windows' 'warn' }
         $script:LastApp = $app
     }
-    if (-not $session) { $State.hasTrack = $false; return }
+    if (-not $session) { $State.hasTrack = $false; $State.ad = $null; return }
 
     $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-    if (-not $props) { $State.hasTrack = $false; return }
+    if (-not $props) { $State.hasTrack = $false; $State.ad = $null; return }
     $timeline = $session.GetTimelineProperties()
     $playback = $session.GetPlaybackInfo()
 
     # Spotify Free ads come as a track with no album and next/previous disabled; they may name an artist
     $c = $playback.Controls
     $ad = -not $props.AlbumTitle -and -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
-    Note-Ad $ad ([string]$props.Title)
+    Note-Ad $ad ([string]$props.Title) ([string]$props.Artist)
     $verdict = if ($ad) { 'ad' } else { '' }
     # An ad shows up with its buttons still on and loses them up to 10 s later, so no album waits before it is a track.
     if ($props.AlbumTitle) { $script:HeldKey = '' }
@@ -350,7 +363,7 @@ function On-Spice([string]$text) {
 function Update-FromSpice {
     $s = $script:SpiceState
     $State.source = 'spicetify'
-    Note-Ad ([bool]$s.ad) ([string]$s.title)
+    Note-Ad ([bool]$s.ad) ([string]$s.title) ([string]$s.artist)
     if ($s.ad -or -not $s.hasTrack -or -not $s.title) { $State.hasTrack = $false; return }
     $State.hasTrack = $true
     $State.playing = [bool]$s.playing
@@ -575,7 +588,7 @@ function Handle($client) {
             if ($ArtBytes) { Send $stream 200 $ArtType $ArtBytes } else { Send $stream 404 'text/plain' @() }
         }
         '/spicetify' { Open-Spice $client $stream $req }
-        '/api/song' { Send $stream 200 'text/plain; charset=utf-8' $Utf8.GetBytes((Get-Song)) }
+        '/api/song' { $song = Get-Song; if (-not $song) { $song = 'Сейчас ничего не играет' }; Send $stream 200 'text/plain; charset=utf-8' $Utf8.GetBytes($song) }
         '/api/cmd' {
             # the dock (or a bot) asks the toast to show, hide, pin or show the card; the toast picks it up on its next poll
             $cmd = ''
@@ -612,6 +625,8 @@ function Handle($client) {
                 $out = [ordered]@{
                     now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
                     entries = @($Log.ToArray())
+                    problems = @($Problems.Values)
+                    ads = $Ads
                     toastAgoMs = if ($ToastState) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
                     toast = $ToastState
                     source = $State.source

@@ -240,7 +240,6 @@
   .num .k { display: grid; place-items: center; width: 28px; height: 100%; color: var(--muted); cursor: ew-resize; touch-action: none; user-select: none; flex-shrink: 0; }
   .num .k.t { width: auto; padding-inline: 8px 6px; font-size: 11px; }
   .num input { font-variant-numeric: tabular-nums; }
-  .num { cursor: ew-resize; }
   .num input:focus { cursor: text; }
   .num .u { padding-inline-end: 8px; color: var(--faint); }
   .sel { position: relative; }
@@ -496,7 +495,8 @@
       <span class="size">1920 × 1080</span>
     </div>
     <div class="dock" id="dock">
-      <div class="grp" role="group" aria-label="Показ">
+      <div class="grp" role="group" aria-label="Показ в превью">
+        <span class="cap" title="Кнопки под превью меняют только превью. Эфиром управляют пульт и горячие клавиши">Превью</span>
         <button id="replay" class="main" data-i="play" title="Показать тост, как при новом треке">Показать</button>
         <button id="hide" data-i="hide" title="Спрятать совсем">Спрятать</button>
         <button id="rest" data-i="rest" hidden title="Показать плашку в покое: свёрнутую до картинки или притушенную, как между показами">В покое</button>
@@ -1069,7 +1069,7 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'clock', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост висит всегда: проверить кнопкой «Сценарий»', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
      pct('dimOpacity', 'Прозрачность притушенного', { when: (s) => s.showMode === 'dim' })],
     { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
@@ -1080,16 +1080,18 @@ const SECTIONS = [
     { t: 'check', key: 'onLive', label: 'Когда начинается эфир или запись' },
     { t: 'check', key: 'onScene', label: 'Когда сцена с тостом выходит в эфир' },
     { t: 'note', kind: 'head', text: 'Не показывать' },
+    { t: 'check', key: 'hideAds', label: 'Рекламу Spotify' },
     { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
-    { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую' },
+    { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую. Имя целиком; «Игра*» — все, что так начинаются' },
     { t: 'note', kind: 'tip', text: 'Хоткеи задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Хоткей и закрепление показывают тост даже на тихих сценах. Лайк работает только со **Spicetify**.' },
   ] },
   { title: 'Карточка с QR', icon: 'link', rows: [
     { t: 'cards', key: 'cardSource', cols: 4, tight: true, cap: 'Куда ведёт QR', groups: [[null, {
       custom: { label: 'Своя', icon: 'link' }, track: { label: 'Трек', icon: 'note' }, album: { label: 'Альбом', icon: 'album' }, artist: { label: 'Исполнитель', icon: 'person' },
     }]] },
-    { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него карточка не покажется. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
+    { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него карточка выйдет без QR. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
     { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
+    { t: 'note', kind: 'warn', text: 'Ссылка пустая: карточка выйдет **без QR**.', when: (s) => s.cardSource === 'custom' && !s.cardLink.trim() },
     { t: 'note', kind: 'warn', text: 'Ссылка длиннее **600 символов** в QR не поместится.', when: (s) => s.cardSource === 'custom' && new TextEncoder().encode(s.cardLink).length > 600 },
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
     { t: 'text', key: 'cardText', label: 'Подпись', eye: 'cardTextOn' },
@@ -1115,16 +1117,22 @@ const SECTIONS = [
     num('cardQR', 'Размер QR', 'size', 96, 320, 4, 'px'),
     [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
     { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
-    [num('cardShowSec', 'Сколько висит, 0 — до хоткея', 'Висит', 0, 120, 1, 'с', { zero: '∞' }),
+    [num('cardShowSec', 'Сколько висит, 0 — до хоткея. Отдельный источник при «Каждые: нет» висит всегда', 'Висит', 0, 120, 1, 'с', { zero: '∞' }),
      num('cardEvery', 'Показывать саму каждые, 0 — только по хоткею', 'Каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
-    { t: 'note', text: 'Хоткей в OBS: «TunaToast: карточка с QR». Цвета, шрифты, тень и появление — как у тоста.' },
+    { t: 'note', text: 'Хоткей в OBS: «TunaToast: карточка с QR, показать или спрятать». Цвета, шрифты, тень и появление — как у тоста.' },
   ] },
 ];
 
 const frame = document.getElementById('preview');
 const stage = document.getElementById('stage');
 const presetSel = document.getElementById('preset');
-const status = (t) => { document.getElementById('status').textContent = t; };
+let statusTimer = 0;
+const status = (t) => {
+  const box = document.getElementById('status');
+  box.textContent = t;
+  clearTimeout(statusTimer); // news goes after a while; a problem or unsaved edits stay
+  if (t.startsWith('Сохранено, ') || t === 'Журнал скопирован') statusTimer = setTimeout(() => { box.textContent = ''; }, 6000);
+};
 const make = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const button = (cls, html, label) => { const b = make('button', cls, html); b.type = 'button'; if (label) { b.title = label; b.setAttribute('aria-label', label); } return b; };
 let S = {};
@@ -1268,6 +1276,7 @@ const CONTROL = {
     let moved = false;
     box.onpointerdown = (e) => {
       if (e.button !== 0 || (e.target === input && document.activeElement === input)) return;
+      if (!e.altKey && !e.target.closest('.k')) return; // easy to catch by accident otherwise
       const onInput = e.target === input, x0 = e.clientX, v0 = now();
       if (onInput) e.preventDefault(); // focus only if it turns out to be a click
       moved = false;
@@ -1899,7 +1908,7 @@ const CONTROL = {
 
 // ---- building the inspector
 const CAPS = { position: 'Где на экране', margin: 'Отступ от края', width: 'Ширина', tFont: 'Шрифт', accent: 'Акцентный цвет', bgColor: 'Цвет заливки',
-  cardLink: 'Ссылка для QR', cardTitle: 'Заголовок над QR', cardText: 'Подпись', cardPos: 'Где на экране', dimOpacity: 'Яркость притушенного' };
+  cardLink: 'Ссылка для QR', cardTitle: 'Заголовок карточки', cardText: 'Подпись', cardPos: 'Где на экране', dimOpacity: 'Яркость притушенного' };
 function row(spec) {
   const cells = (Array.isArray(spec) ? spec : [spec]).map((c) => {
     let [node, sync] = CONTROL[c.t](c);
@@ -2111,7 +2120,7 @@ function cleanSettings(raw) {
 }
 // what the streamer set up for the stream: a template changes the look and leaves these alone
 const OWN_KEYS = ['position', 'margin', 'cardPos', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
-  'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'calm',
+  'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'hideAds', 'calm',
   'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardShowSec', 'cardEvery'];
 const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
 let USER = [], LASTBASE = localStorage.getItem('tunatoast:base') || '';
@@ -2140,6 +2149,7 @@ async function loadUser() {
   return userRev !== null;
 }
 const pack = (list) => JSON.stringify({ format: 'tunatoast-presets', v: 1, presets: list.map(({ id, name, settings }) => ({ id, name, settings })) }, null, 1);
+const shared = (list) => pack(list.map((p) => ({ ...p, settings: Object.fromEntries(Object.entries(p.settings).filter(([k]) => !OWN_KEYS.includes(k))) })));
 // every change is applied to the list as it is saved now: when another page saved meanwhile (409),
 // its list is read again and the change applied on top, so both survive. Changes go by id.
 let userQueue = Promise.resolve();
@@ -2192,7 +2202,7 @@ function pcard(p, mine) {
   w.append(b);
   if (mine) {
     const acts = document.createElement('span'); acts.className = 'acts';
-    for (const [n, label, fn] of [['pen', 'Переименовать', () => renameStart(w, p)], ['out', 'Экспортировать', () => download(pack([p]), `tunatoast-${p.name}`)], ['del', 'Удалить', () => removeUser(p)]]) {
+    for (const [n, label, fn] of [['save', 'Обновить: записать сюда нынешний вид', () => updateUser(p)], ['pen', 'Переименовать', () => renameStart(w, p)], ['out', 'Экспортировать', () => download(shared([p]), `tunatoast-${p.name}`)], ['del', 'Удалить', () => removeUser(p)]]) {
       const x = document.createElement('button'); x.type = 'button'; x.title = label; x.setAttribute('aria-label', `${label}: ${p.name}`); x.innerHTML = ico(n); x.onclick = fn; acts.append(x);
     }
     w.append(acts);
@@ -2237,9 +2247,9 @@ function saveFormOpen() {
   f.cancel = close;
   inp.focus(); inp.select();
 }
-async function commit(p, msg) {
+async function commit(p, msg, undo) {
   const ok = await changeUser(putUser(p));
-  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Сохранить»
+  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Сохранить»
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
 function renameStart(w, p) {
@@ -2249,6 +2259,10 @@ function renameStart(w, p) {
   const end = async (ok) => { if (done) return; done = true; if (ok && inp.value.trim() && inp.value.trim() !== p.name) await changeUser(() => { const q = USER.find((x) => x.id === p.id); if (q) q.name = uniqName(inp.value, q.id); }); renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
   inp.onkeydown = (e) => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
   inp.onblur = () => end(true);
+}
+async function updateUser(p) {
+  const was = p.settings;
+  await commit({ ...p, settings: snapshot() }, `Обновлено: «${p.name}»`, () => changeUser(putUser({ ...p, settings: was })));
 }
 async function removeUser(p) {
   const i = USER.indexOf(p); if (i < 0) return;
@@ -2276,7 +2290,7 @@ async function importFile(file) {
 }
 drawer.querySelector('#pImp').onclick = () => drawer.querySelector('#pFile').click();
 drawer.querySelector('#pFile').onchange = (e) => { importFile(e.target.files[0]); e.target.value = ''; };
-drawer.querySelector('#pExp').onclick = () => (USER.length ? download(pack(USER), 'tunatoast-presets') : note('Пока нечего экспортировать: сохраните свой шаблон'));
+drawer.querySelector('#pExp').onclick = () => (USER.length ? download(shared(USER), 'tunatoast-presets') : note('Пока нечего экспортировать: сохраните свой шаблон'));
 drawer.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); drawer.classList.add('drop'); } });
 drawer.addEventListener('dragleave', (e) => { if (!drawer.contains(e.relatedTarget)) drawer.classList.remove('drop'); });
 drawer.addEventListener('drop', (e) => { e.preventDefault(); drawer.classList.remove('drop'); importFile(e.dataTransfer.files[0]); });
@@ -2454,7 +2468,7 @@ const VIEW_NAME = { hidden: 'скрыт', full: 'показан', mini: 'свё�
 const MODE_NAME = Object.fromEntries(Object.entries(SHOW_MODES).map(([k, v]) => [k, v.label.toLowerCase()]));
 const clock = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour12: false });
 function journalState(d) {
-  const src = d.source === 'spicetify' ? 'Данные из Spotify через Spicetify. ' : 'Данные из Windows. ';
+  const src = `Версия ${d.version}. ` + (d.source === 'spicetify' ? 'Данные из Spotify через Spicetify. ' : 'Данные из Windows. ');
   return src + toastState(d);
 }
 function toastState(d) {
@@ -2462,7 +2476,7 @@ function toastState(d) {
   if (d.toastAgoMs > 6000) return `Тост не отвечает ${Math.round(d.toastAgoMs / 1000)} с: источник выключен, скрыт с «выключать, когда не виден» или OBS закрыт`;
   const t = d.toast || {};
   return [`Тост на связи: ${VIEW_NAME[t.view] || t.view}`, `режим «${MODE_NAME[t.mode] || t.mode}»`, t.pinned ? 'закреплён' : '',
-    t.obs ? 'в OBS' : 'не в OBS', `скрипт хоткеев: ${t.script ? 'подключён' : 'нет'}`, t.scene ? `сцена «${t.scene}»` : '',
+    t.obs ? 'в OBS' : 'это вкладка браузера, не OBS', `скрипт хоткеев: ${t.script ? 'подключён' : 'нет'}`, t.scene ? `сцена «${t.scene}»` : '',
     t.live === true ? 'идёт эфир или запись' : t.live === false ? 'эфира нет' : '', t.card ? 'карточка на экране' : ''].filter(Boolean).join(' · ');
 }
 function journalLines(d, filter = 'all') {
@@ -2471,6 +2485,9 @@ function journalLines(d, filter = 'all') {
 }
 function journalText(d) {
   return `Журнал тоста, ${new Date(d.now).toLocaleString('ru-RU')}\n${journalState(d)}\n\n` +
+    (d.problems && d.problems.length ? `Ошибки и предупреждения с запуска сервера:\n${d.problems.map((p) => `${clock(p.t)}  ×${p.count}  ${p.src}: ${p.msg}`).join('\n')}\n\n` : '') +
+    (d.ads && d.ads.count ? `Реклам с запуска сервера: ${d.ads.count}. Последние:\n${[].concat(d.ads.last).join('\n')}\n\n` : '') +
+    'Подробно за 15 минут:\n' +
     journalLines(d).map((e) => `${clock(e.t)}  ${e.src.padEnd(6)}  ${e.lvl === 'info' ? '' : e.lvl.toUpperCase() + ': '}${e.msg}`).join('\n');
 }
 function journalDraw() {
@@ -2521,7 +2538,13 @@ document.getElementById('journal-save').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 document.getElementById('save').onclick = save;
-addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return; // by the key, not the letter: the layout may be Russian
+  e.preventDefault();
+  const typing = document.activeElement;
+  if (typing?.matches('.num input')) { typing.blur(); typing.focus(); }
+  save();
+});
 
 // ---- hint bubbles: title="…" becomes a styled tip on hover and keyboard focus
 {
@@ -2639,7 +2662,7 @@ showMode();
 const UPDATE_REPO = ''; // 'owner/tunatoast' once the project is published
 async function health() {
   const h = document.getElementById('health');
-  if (!SERVED) { h.textContent = ''; return; }
+  if (!SERVED) { h.innerHTML = '<span class="err">Это файл, OBS настроек не увидит. Откройте <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a></span>'; return; }
   try {
     const now = await (await fetch('/api/now', { cache: 'no-store' })).json();
     const spice = now.source === 'spicetify', ago = now.toastAgoMs;
@@ -2647,11 +2670,11 @@ async function health() {
     h.innerHTML = '';
     const lamp = (cls, text, tip) => { const e = make('span', cls); e.textContent = text; if (tip) e.title = tip; h.append(e); };
     lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Spotify не найден',
-      spice || now.player ? '' : 'Запустите приложение Spotify. Веб-плеер в браузере не подходит');
+      spice || now.player ? '' : 'Запустите приложение Spotify и включите любой трек. Веб-плеер в браузере не подходит');
     lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Тост в OBS не на связи',
       toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён');
     checkUpdate(now.version);
-  } catch { h.innerHTML = '<span class="err">Сервер не отвечает</span>'; }
+  } catch { h.innerHTML = '<span class="err">Сервер не отвечает: перезапустите OBS (или start.cmd)</span>'; }
 }
 async function checkUpdate(version) {
   if (!UPDATE_REPO || !version) return;
@@ -2690,6 +2713,7 @@ for (const e of canvasEl.children) if (e !== stage) relayout.observe(e);
 
 // ---- one editor at a time: a newly opened one greys out the others of this browser
 let asleep = false, dirty = false;
+addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('tunatoast-editor') : null;
 const nap = Object.assign(document.createElement('div'), { id: 'nap', hidden: true });
 nap.setAttribute('role', 'alertdialog'); nap.setAttribute('aria-label', 'Редактор открыт в другой вкладке');

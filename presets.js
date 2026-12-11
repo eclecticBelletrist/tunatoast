@@ -1,7 +1,7 @@
 // Starting points for the editor. Every template is a full settings object, so `base` is also the
 // list of everything the toast can be configured with.
 const base = {
-  position: 'br', margin: 32, animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, cleanTitle: true,
+  position: 'br', margin: 32, animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, cleanTitle: true, hideAds: true,
   showMode: 'change', dimOpacity: 0.35, minPlaySec: 0, resumeSec: 0, remindMin: 0, remindMid: false,
   onLive: true, onScene: true, onlyLive: false, quietScenes: '',
   cardSource: 'custom', cardLink: 'https://www.twitch.tv/', cardTitle: 'Заходи на стрим', cardText: 'twitch.tv', cardPos: 'tr', cardLayout: 'stack',
@@ -73,7 +73,7 @@ window.TOAST_PRESETS = [
     cardPos: 'br', cardFill: 'toast', cardRadius: 26, cardTitle: 'Заходи на стрим', cardText: 'twitch.tv', cardPaper: '#ffffff', cardInk: '#16161a', cardQRStyle: 'dots',
     textColor: '#ffffff', subColor: '#dcdce2', accent: '#ffffff' } },
   // no card at all: text straight on the stream, like captions
-  { id: 'bare', name: 'Субтитры', settings: { ...base,
+  { id: 'bare', name: 'Без подложки', settings: { ...base,
     position: 'bl', margin: 48, animation: 'fade', animVariant: 'focus', animBlur: 10, animScale: 0.97, enterMs: 600, exitMs: 500,
     mediaSize: 56, cornersSoft: false, mediaRadius: 22, padding: 8, width: 520,
     tFont: 'Golos Text', titleSize: 24, tWeight: 700, tShadow: 'soft', aFont: 'Golos Text', artistSize: 16, aWeight: 500, aShadow: 'soft',
@@ -81,7 +81,7 @@ window.TOAST_PRESETS = [
     cardPos: 'tl', cardFill: 'custom', cardFillColor: '#000000', cardRadius: 18, cardTitle: 'Заходи на стрим', cardText: 'twitch.tv',
     textColor: '#ffffff', subColor: '#e4e4e7' } },
   // a magazine page: cream paper, italic serif, a record sliding out of its sleeve
-  { id: 'paper', name: 'Журнал', settings: { ...base, ...corners(8),
+  { id: 'paper', name: 'Газета', settings: { ...base, ...corners(8),
     position: 'br', margin: 40, animation: 'rise', enterMs: 520, exitMs: 320, enterCurve: 'out-quart', rotate: -1,
     coverStyle: 'album', discSpeed: 0.5, mediaSize: 76, padding: 14, width: 460,
     header: 'custom', headerText: 'Сейчас звучит', headerSize: 11, hSpacing: 20, hUpper: true,
