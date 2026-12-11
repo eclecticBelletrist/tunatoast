@@ -71,6 +71,7 @@ $ArtType = 'image/jpeg'
 $ArtKey = ''           # track the current cover belongs to
 $ArtTries = 0
 $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
+$NewLen = $null; $NewLenAt = [DateTime]::MinValue
 $LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
 
 # ---------------------------------------------------------------- journal: the last 15 minutes, in memory
@@ -184,12 +185,19 @@ function Update-State {
     # Spotify with nothing loaded has no title
     if (-not $props.Title -or $verdict -eq 'ad' -or $verdict -eq 'held') { $State.hasTrack = $false; return }
 
+    # Windows swaps the timeline before the title: for a moment the old track has the next one's length
+    $ms = [long]($timeline.EndTime - $timeline.StartTime).TotalMilliseconds
+    if ($State.hasTrack -and $ms -ne $State.durationMs -and $State.title -ceq [string]$props.Title -and $State.artist -ceq [string]$props.Artist) {
+        if ($ms -ne $script:NewLen) { $script:NewLen = $ms; $script:NewLenAt = [DateTime]::UtcNow }
+        if (([DateTime]::UtcNow - $script:NewLenAt).TotalSeconds -lt 1) { return }
+    }
+    $script:NewLen = $null
     $State.hasTrack = $true
     $State.playing = ($playback.PlaybackStatus -eq 'Playing')
     $State.title = [string]$props.Title
     $State.artist = [string]$props.Artist
     $State.album = [string]$props.AlbumTitle
-    $State.durationMs = [long]($timeline.EndTime - $timeline.StartTime).TotalMilliseconds
+    $State.durationMs = $ms
 
     # SMTC updates Position only now and then; extrapolate from its timestamp while playing.
     $pos = $timeline.Position.TotalMilliseconds

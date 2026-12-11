@@ -11,14 +11,14 @@ $global:Track = @{ title = 'Song A'; artist = 'Artist'; album = 'Alb'; next = $t
 function Find-Session {
   $s = [pscustomobject]@{ SourceAppUserModelId = 'Spotify.exe' }
   $s | Add-Member ScriptMethod TryGetMediaPropertiesAsync { [pscustomobject]@{ Title = $global:Track.title; Artist = $global:Track.artist; AlbumTitle = $global:Track.album; Thumbnail = $null } }
-  $s | Add-Member ScriptMethod GetTimelineProperties { [pscustomobject]@{ Position = [TimeSpan]::FromMilliseconds($global:Track.pos); StartTime = [TimeSpan]::Zero; EndTime = [TimeSpan]::FromMinutes(3); LastUpdatedTime = $global:Track.upd } }
+  $s | Add-Member ScriptMethod GetTimelineProperties { [pscustomobject]@{ Position = [TimeSpan]::FromMilliseconds($global:Track.pos); StartTime = [TimeSpan]::Zero; EndTime = [TimeSpan]::FromMilliseconds($(if ($global:Track.len) { $global:Track.len } else { 180000 })); LastUpdatedTime = $global:Track.upd } }
   $s | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing'; Controls = [pscustomobject]@{ IsNextEnabled = $global:Track.next; IsPreviousEnabled = $global:Track.next } } }
   return $s
 }
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $State = [ordered]@{ hasTrack = $false; playing = $false; title = ''; artist = ''; album = ''; durationMs = 0; positionMs = 0; art = 0; settingsRev = 1; source = 'windows'; links = $null; liked = $false }
 $ArtBytes = $null; $ArtType = 'image/jpeg'; $ArtKey = ''; $ArtTries = 0; $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
-$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
+$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''; $NewLen = $null; $NewLenAt = [DateTime]::MinValue
 $Log = New-Object System.Collections.Generic.List[object]
 $KeyAt = [DateTimeOffset]::MinValue
 $fails = 0
@@ -67,5 +67,13 @@ $ArtReads = 0; $global:Track.title = 'Song E'; Update-State; Update-State
 Check 'one cover read right after a change' ($ArtReads -eq 1)
 $ArtSince = [DateTime]::UtcNow.AddSeconds(-3); Update-State; Update-State
 Check 'one more after 2 s, then none' ($ArtReads -eq 2)
+# Windows gives the next track's length a moment before its title
+$global:Track.title = 'Song F'; $global:Track.len = 200000; Update-State
+$global:Track.len = 150000; $global:Track.pos = 0; Update-State
+Check 'a new length under the old title is not taken at once' ($State.durationMs -eq 200000 -and $State.positionMs -gt 0)
+$global:Track.title = 'Song G'; Update-State
+Check 'and comes with the new title' ($State.title -eq 'Song G' -and $State.durationMs -eq 150000)
+$global:Track.len = 160000; Update-State; $NewLenAt = [DateTime]::UtcNow.AddSeconds(-2); Update-State
+Check 'a length that stays is taken' ($State.durationMs -eq 160000)
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }
