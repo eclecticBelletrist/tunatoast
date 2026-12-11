@@ -5,25 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TunaToast</title>
 <link rel="icon" href="/logo.svg">
-<link rel="stylesheet" href="/fonts/css?family=Golos+Text:wght@400;500;600&display=swap">
 <style>
-  :root { color-scheme: dark; --app: #141416; --panel: #1d1d20; --field: #28282c; --field-hi: #34343a; --line: #2b2b30;
-          --fg: #e9e9ec; --muted: #9d9da6; --ok: #5bd18b; --warn: #f2c46b; --err: #ff8a80; }
+  /* the colours and sizes of OBS's own dock widgets (themes/Yami.obt), so the remote looks like one of them */
+  :root { color-scheme: dark; --base: #272a33; --title: #323540; --edge: #3c404d; --button: #3c404d; --button-hi: #464b59; --edge-hi: #5b6273;
+          --down: #272a33; --on: #284cb8; --on-edge: #476bd7; --muted: #969696; --ok: #37d247; --warn: #e5af24; --err: #e85e75; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 10px; background: var(--app); color: var(--fg); font: 12px/1.4 'Golos Text', 'Segoe UI', system-ui, sans-serif; }
-  .now { padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
-  .now b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .now span { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lamps { display: grid; gap: 3px; margin-bottom: 10px; }
-  .lamp { display: flex; gap: 8px; align-items: baseline; color: var(--muted); }
-  .lamp::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transform: translateY(-1px); }
+  body { margin: 0; padding: 4px; background: var(--base); color: #fff; font: 13px/1.35 'Open Sans', 'Segoe UI', system-ui, sans-serif; overflow-wrap: anywhere; }
+  h2 { margin: 8px 0 3px; padding: 2px 6px; background: var(--title); border: 1px solid var(--edge); border-radius: 4px; font-size: 12px; font-weight: 700; }
+  .now { padding: 2px 4px 4px; }
+  .now b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now span { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lamps { display: grid; gap: 1px; padding: 0 4px; font-size: 12px; }
+  .lamp { display: flex; gap: 6px; align-items: baseline; color: var(--muted); }
+  .lamp::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
   .lamp.ok::before { background: var(--ok); } .lamp.warn::before { background: var(--warn); } .lamp.err::before { background: var(--err); }
-  h2 { font-size: 11px; font-weight: 500; color: var(--muted); margin: 12px 0 6px; }
-  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
-  .row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  button { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 7px 6px; cursor: pointer; }
-  button:hover { background: var(--field-hi); }
-  .foot { margin-top: 12px; color: var(--muted); }
+  .lamp.warn, .lamp.err { color: #fff; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  button { width: 100%; min-height: 28px; padding: 3px 6px; font: inherit; color: inherit; background: var(--button); border: 1px solid var(--edge); border-radius: 4px; cursor: pointer; }
+  button:hover, button:focus-visible { background: var(--button-hi); border-color: var(--edge-hi); outline: none; }
+  button[aria-pressed=true] { background: var(--on); border-color: var(--on-edge); }
+  button:active { background: var(--down); border-color: var(--edge); }
+  button:disabled { background: transparent; border-color: var(--edge); color: var(--muted); cursor: default; }
+  @media (min-width: 260px) { .row.sp { grid-template-columns: repeat(4, minmax(0, 1fr)); } .row.sp button { padding: 3px 2px; } }
+  /* OBS opens a new dock about 80 CSS px wide on a 150 % screen: smaller type, or words break in two */
+  @media (max-width: 110px) { body { padding: 1px; font-size: 11px; } button { padding: 3px 0; } h2 { padding: 2px; font-size: 11px; } .lamps { padding: 0 1px; font-size: 10px; } }
+  #said { margin: 4px 4px 0; color: var(--err); }
+  .foot { margin: 10px 4px 2px; color: var(--muted); font-size: 12px; }
   .foot a { color: inherit; }
 </style>
 </head>
@@ -39,7 +46,7 @@
 <div class="row">
   <button data-cmd="toast.show">Показать</button>
   <button data-cmd="toast.hide">Спрятать</button>
-  <button data-cmd="toast.pin">Закрепить</button>
+  <button data-cmd="toast.pin" id="pin" aria-pressed="false">Закрепить</button>
 </div>
 <h2>Карточка с QR</h2>
 <div class="row">
@@ -47,32 +54,50 @@
   <button data-cmd="card.hide">Спрятать</button>
 </div>
 <h2>Spotify</h2>
-<div class="row two">
+<div class="row sp">
   <button data-sp="prev">Назад</button>
-  <button data-sp="toggle">Пауза / играть</button>
+  <button data-sp="toggle" id="toggle">Пауза</button>
   <button data-sp="next">Дальше</button>
   <button data-sp="like" id="like">Лайк</button>
 </div>
+<p id="said" role="status" hidden></p>
 <div class="foot">Вид и режимы: <a href="/" target="_blank" id="editor">редактор</a> <span id="ver"></span></div>
 
 <script>
 // A small remote for an OBS dock: what plays, whether the parts are alive, and the buttons the hotkeys have.
 const $ = (id) => document.getElementById(id);
 const lamp = (id, cls, text) => { const e = $(id); e.className = 'lamp ' + cls; e.textContent = text; };
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => post('/api/cmd', { cmd: b.dataset.cmd }); });
-document.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = () => post('/api/control', { cmd: b.dataset.sp }); });
+// a command that did not get through says so: a dock button that does nothing looks broken
+let saidTimer = 0;
+function said(text) {
+  $('said').textContent = text; $('said').hidden = !text;
+  clearTimeout(saidTimer);
+  if (text) saidTimer = setTimeout(() => said(''), 5000);
+}
+async function post(url, cmd, refused) {
+  said('');
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }), signal: AbortSignal.timeout(5000) });
+    if (!r.ok) said(refused);
+  } catch { said('Сервер не отвечает, команда не ушла'); }
+}
+document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => post('/api/cmd', b.dataset.cmd, 'Команда не принята'); });
+document.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = () => post('/api/control', b.dataset.sp, 'Spotify не выполнил команду, см. «Журнал» в редакторе'); });
 
 async function tick() {
   try {
-    const now = await (await fetch('/api/now', { cache: 'no-store' })).json();
+    const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     const spice = now.source === 'spicetify';
     lamp('l-server', 'ok', 'Сервер работает');
     lamp('l-spotify', spice || now.player ? 'ok' : 'err',
       spice ? 'Spotify через Spicetify' : now.player ? 'Spotify найден' : 'Spotify не найден: он запущен?');
     $('title').textContent = now.hasTrack ? now.title : '—';
-    $('artist').textContent = now.hasTrack ? now.artist : 'Трека нет';
+    const paused = now.hasTrack && !now.playing;
+    $('artist').textContent = now.hasTrack ? (paused ? 'Пауза · ' : '') + now.artist : 'Трека нет';
+    $('toggle').textContent = paused ? 'Играть' : 'Пауза';
+    $('pin').textContent = now.pinned ? 'Закреплён' : 'Закрепить';
+    $('pin').setAttribute('aria-pressed', String(!!now.pinned));
     $('like').textContent = now.liked ? 'Лайк ✓' : 'Лайк';
     $('like').disabled = !spice;
     $('like').title = spice ? '' : 'Лайк работает только со Spicetify';
@@ -80,8 +105,9 @@ async function tick() {
     const ago = now.toastAgoMs, ok = ago >= 0 && ago < 6000;
     lamp('l-toast', ok ? 'ok' : 'warn', ok ? 'Тост в OBS на связи' : 'Тост в OBS не отвечает: источник добавлен и включён?');
   } catch {
-    lamp('l-server', 'err', 'Сервер не отвечает: OBS-скрипт TunaToast добавлен?');
+    lamp('l-server', 'err', 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?');
     lamp('l-spotify', '', 'Spotify');
+    lamp('l-toast', '', 'Тост в OBS');
   }
 }
 tick();

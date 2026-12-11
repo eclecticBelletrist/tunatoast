@@ -29,7 +29,7 @@ http.createServer(async (q, s) => {
     polled[ua] = Date.now();
     const pos = st.playing ? st.positionMs + (Date.now() - setAt) : st.positionMs;
     s.setHeader('content-type', 'application/json');
-    return s.end(JSON.stringify({ ...st, positionMs: Math.min(pos, st.durationMs) }));
+    return s.end(JSON.stringify({ ...st, pinned: !!toast?.pinned, positionMs: Math.min(pos, st.durationMs) }));
   }
   if (p === '/api/control') { s.statusCode = st.refuse ? 409 : 200; return s.end(); }
   if (p === '/api/cmd') return s.end('{"ok":true}');

@@ -544,6 +544,7 @@ function Handle($client) {
             if ($Pollers.Count -gt 50) { $Pollers.Clear() }
             $Pollers[$req.ua] = [DateTime]::Now
             # for the status line of the settings and the dock: when the toast in OBS last reported
+            $State.pinned = [bool]($ToastState -and $ToastState.obs -and $ToastState.pinned)
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::Now - $ToastSeen).TotalMilliseconds } else { -1 }
             Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes(($State | ConvertTo-Json -Compress))
         }
