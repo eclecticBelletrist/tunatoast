@@ -1036,7 +1036,10 @@ if (!EMBED && !DEMO) setInterval(() => {
 // view: 'hidden' | 'full' | 'mini' | 'dim'. The mode says where the card rests while music plays;
 // a trigger (a new track, a resume, a reminder, a hotkey) brings it up in full for showSec, then it
 // settles back to that rest.
+// a pin survives a reload of the source (OBS can unload it between scenes), but not until tomorrow's stream
 let view = 'hidden', pinned = false, scenario = false;
+try { pinned = !EMBED && Date.now() - localStorage.getItem('tunatoast:pinned') < 12 * 3600e3; } catch { /* storage is off */ }
+function keepPin() { try { if (pinned) localStorage.setItem('tunatoast:pinned', Date.now()); else localStorage.removeItem('tunatoast:pinned'); } catch { /* storage is off */ } }
 let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
 let scene = '', live = null, scriptSeen = 0, lastAnnounce = 0, midDone = '';
 const REST = { change: 'hidden', mini: 'mini', dim: 'dim', always: 'full', hotkey: 'hidden' };
@@ -1235,6 +1238,7 @@ function command(cmd, from) {
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
       pinned = !pinned;
+      keepPin();
       clearTimeout(settleTimer); settleTimer = 0;
       if (pinned) announce('закреплён', true); else present(restView(), 'откреплён');
       break;
@@ -1503,7 +1507,8 @@ async function poll() {
     if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
     // a command from the dock: run new ones only, not the last one again after a reload
     const n = now.cmd ? now.cmd.n : 0;
-    if (cmdN >= 0 && n !== cmdN && now.cmd) command(now.cmd.cmd, 'пульт');
+    // every command since the last poll; a smaller number means the server restarted
+    if (cmdN >= 0 && n !== cmdN && now.cmd) for (const c of n > cmdN && now.cmds ? [].concat(now.cmds).filter((c) => c.n > cmdN) : [now.cmd]) command(c.cmd, 'пульт');
     cmdN = n;
     onTrack(now.hasTrack ? {
       key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,

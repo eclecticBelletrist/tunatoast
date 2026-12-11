@@ -2,6 +2,9 @@
 local sources, items, canvas = {}, {}, { 1080, 1920 }
 local obs = {}
 obs.obs_frontend_get_current_scene = function() return { scene = true } end
+local studio, previewed = false, 0
+obs.obs_frontend_preview_program_mode_active = function() return studio end
+obs.obs_frontend_get_current_preview_scene = function() previewed = previewed + 1; return { scene = true } end
 obs.obs_scene_from_source = function(s) return s end
 obs.obs_scene_find_source = function(_, name) for _, i in ipairs(items) do if i.source.name == name then return i end end end
 obs.obs_get_source_by_name = function(name) for _, s in ipairs(sources) do if s.name == name then return s end end end
@@ -23,7 +26,7 @@ obs.obs_video_info = function() return {} end
 obs.obs_get_video_info = function(o) o.base_width, o.base_height = canvas[1], canvas[2]; return true end
 obs.vec2 = function() return {} end
 obs.obs_sceneitem_set_scale = function(i, v) i.scale = v.x end
-obs.script_log = function() end; obs.LOG_INFO = 0
+obs.script_log = function() end; obs.LOG_INFO = 0; obs.LOG_WARNING = 1
 local buttons, timer = {}, nil
 obs.obs_properties_create = function() return {} end
 obs.obs_properties_add_button = function(_, id, _, fn) buttons[id] = fn end
@@ -58,4 +61,15 @@ sources[1].settings.url = B .. "?only=toast"; sources[1].settings.tunatoast_spli
 check("an address set by hand is kept", sources[1].settings.url == B .. "?only=toast")
 items, sources, canvas = {}, {}, { 1280, 720 }; buttons.add()
 check("720p: a 1920x1080 source scaled down", sources[1].settings.width == 1920 and sources[1].settings.height == 1080 and math.abs(items[1].scale - 2 / 3) < 1e-9)
+studio, previewed = true, 0; items, sources = {}, {}; buttons.add()
+check("Studio Mode: added to the preview scene", previewed == 1 and #items == 1)
+studio = false
+local told = 0
+obs.proc_handler_call = function() told = told + 1 end
+sources = {}
+for _, url in ipairs({ B, "http://localhost:8787/toast.html?only=card", "https://widgets.example/toast.html", "http://127.0.0.1:8787.evil.example/toast.html" }) do
+  table.insert(sources, { name = url, settings = { url = url }, updates = 0 })
+end
+timer()
+check("only our own pages are told the scene", told == 2)
 os.exit(fails == 0 and 0 or 1)

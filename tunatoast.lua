@@ -46,6 +46,8 @@ if IS_WINDOWS then
   ffi.cdef [[
     int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n, wchar_t* w, int wn);
     unsigned long GetCurrentProcessId(void);
+    void* OpenMutexW(unsigned long access, int inherit, const wchar_t* name);
+    int CloseHandle(void* h);
     void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
   ]]
 end
@@ -79,6 +81,32 @@ local function start_server()
   shell_open("powershell.exe", params, 0)
 end
 
+-- A server that died is started again, a few times in a row at most: when something else holds the port,
+-- every start ends at once. The server holds a named mutex while it listens.
+local checks, restarts = 0, 0
+local function server_alive()
+  local h = ffi.C.OpenMutexW(0x00100000, 0, wide("TunaToast-" .. PORT)) -- SYNCHRONIZE
+  if h == nil then
+    return false
+  end
+  ffi.C.CloseHandle(h)
+  return true
+end
+
+local function watch_server()
+  checks = checks + 1
+  if not IS_WINDOWS or checks % 15 ~= 0 then -- every 30 s: a start can take 15 s waiting for the port
+    return
+  end
+  if server_alive() then
+    restarts = 0
+  elseif restarts < 3 then
+    restarts = restarts + 1
+    obs.script_log(obs.LOG_WARNING, "сервер не отвечает, запускаю снова")
+    start_server()
+  end
+end
+
 -- ---------------------------------------------------------------- talking to the toast page
 local function is_toast(source)
   if obs.obs_source_get_unversioned_id(source) ~= "browser_source" then
@@ -88,7 +116,8 @@ local function is_toast(source)
   local url = obs.obs_data_get_string(settings, "url")
   obs.obs_data_release(settings)
   -- only by address: a toast.html opened as a local file has no server behind it
-  return url:find("toast.html", 1, true) ~= nil
+  -- ours only: another widget with toast.html in its address must not be told the scene names
+  return url:find(BASE .. "/toast.html", 1, true) == 1 or url:find("http://localhost:" .. PORT .. "/toast.html", 1, true) == 1
 end
 
 local function send(event_name, json)
@@ -131,6 +160,7 @@ local sync_card_split -- defined below
 local function tick()
   send_state()
   sync_card_split() -- the card's source can be removed by hand
+  watch_server()
 end
 
 -- ---------------------------------------------------------------- the card as a source of its own
@@ -180,10 +210,15 @@ function sync_card_split()
 end
 
 -- ---------------------------------------------------------------- buttons
--- Adds the toast to the scene on air, sized to the canvas. An existing TunaToast source is added again
+-- Adds the toast to the scene on air (in Studio Mode to the preview), sized to the canvas. An existing TunaToast source is added again
 -- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone.
 local function add_source(name, url)
-  local current = obs.obs_frontend_get_current_scene()
+  local current
+  if obs.obs_frontend_preview_program_mode_active() then
+    current = obs.obs_frontend_get_current_preview_scene()
+  else
+    current = obs.obs_frontend_get_current_scene()
+  end
   if current == nil then
     return false
   end

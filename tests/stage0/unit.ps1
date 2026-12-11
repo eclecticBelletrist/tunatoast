@@ -43,7 +43,7 @@ $global:Track.album = ''; $global:Track.next = $true; Update-State
 Check 'no album with buttons on is held back' (-not $State.hasTrack)
 $global:Track.next = $false; Update-State; $global:Track.next = $true
 Check 'and is an ad when the buttons go off' (-not $State.hasTrack)
-$HeldAt = [DateTime]::Now.AddSeconds(-13); Update-State
+$HeldAt = [DateTime]::UtcNow.AddSeconds(-13); Update-State
 Check 'after 12 s a track without an album is shown' $State.hasTrack
 $global:Track.title = ''; Update-State
 Check 'no title is no track' (-not $State.hasTrack)
@@ -57,9 +57,15 @@ Remove-Item $NowFile
 # the cover: six quick tries, then one every 5 s for a minute
 $global:Track.title = 'Song D'; 1..8 | ForEach-Object { Update-State }
 Check 'six quick cover tries' ($ArtTries -eq 6)
-$ArtLast = [DateTime]::Now.AddSeconds(-6); Update-State
+$ArtLast = [DateTime]::UtcNow.AddSeconds(-6); Update-State
 Check 'a later try after 5 s' ($ArtTries -eq 7)
-$ArtLast = [DateTime]::Now.AddSeconds(-6); $ArtSince = [DateTime]::Now.AddSeconds(-61); Update-State
+$ArtLast = [DateTime]::UtcNow.AddSeconds(-6); $ArtSince = [DateTime]::UtcNow.AddSeconds(-61); Update-State
 Check 'no tries after a minute' ($ArtTries -eq 7)
+# the cover is read once more 2 s after a change: Windows can hand over the previous track's
+function Read-Cover($p) { $script:ArtReads++; $script:ArtBytes = [byte[]]@(1); return $true }
+$ArtReads = 0; $global:Track.title = 'Song E'; Update-State; Update-State
+Check 'one cover read right after a change' ($ArtReads -eq 1)
+$ArtSince = [DateTime]::UtcNow.AddSeconds(-3); Update-State; Update-State
+Check 'one more after 2 s, then none' ($ArtReads -eq 2)
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }

@@ -42,7 +42,9 @@ chk "song empty without track" "$(curl -s $B/api/song)" ""
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
 chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.show"}' $B/api/cmd) 200
 chk "cmd foreign" $(c -X POST -H "Origin: https://evil.example" -d '{"cmd":"card.show"}' $B/api/cmd) 403
-curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']=={'n':1,'cmd':'card.show'} else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs')"
+chk "fonts for a foreign page refused" $(c -H "Sec-Fetch-Site: cross-site" "$B/fonts/css?family=Onest") 403
+chk "fonts for another local port refused" $(c -H "Sec-Fetch-Site: same-site" "$B/fonts/css?family=Onest") 403
+curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']=={'n':1,'cmd':'card.show'} else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
 chk "bundled font css" $(c "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap") 200
 f=$(curl -s "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap" | grep -o "/fonts/file/[^)]*" | head -1)
 chk "bundled font file" $(c "$B$f") 200
