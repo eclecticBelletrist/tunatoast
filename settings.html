@@ -24,9 +24,10 @@
   svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
   /* top bar */
-  .top { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 48px; padding: 7px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .top h1 { font-size: 13px; font-weight: 600; margin: 0; }
   .top .sel { width: 216px; height: 34px; }
+  .top .tail { display: flex; gap: 16px; margin-inline-start: auto; } /* stays at the right on a second line too */
   .pbtn { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 10px 0 9px; border: 0; background: none; text-align: start; }
   .pbtn #presetName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pbtn .i { color: var(--muted); }
@@ -91,7 +92,7 @@
   .pi .lab { left: 34px; top: 36px; height: 5px; width: 18px; border-radius: 2px; z-index: 2; }
   .pi .pr { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; }
   .pi .pr i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; }
-  #status { color: var(--muted); margin-inline-start: auto; }
+  #status { color: var(--muted); }
   .primary { height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-weight: 500; }
 
   .ghost { height: 28px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; background: none; }
@@ -456,7 +457,7 @@
     .pack button:hover, .picks button:hover, .upload .load:hover, .graph .foot button:hover { background: var(--field-hi); }
     .pos button:hover::before { background: var(--fg); }
   }
-  @media (max-width: 860px) {
+  @media (max-width: 1035px) {
     body { display: block; height: auto; overflow: auto; }
     .app { overflow: visible; } .canvas { overflow: visible; }
     .app { grid-template-columns: 1fr; }
@@ -468,6 +469,9 @@
     .top .sel { width: auto; flex: 1 1 140px; }
     #status { margin-inline-start: 0; order: 9; flex-basis: 100%; }
   }
+#nap { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgb(20 21 26 / .8); color: #fff; font-size: 18px; text-align: center; }
+#nap[hidden] { display: none; }
+#nap p { margin: 0; }
 </style>
 </head>
 <body>
@@ -480,8 +484,8 @@
   <span id="health" aria-live="polite"></span>
   <a id="update" hidden target="_blank" rel="noopener"></a>
   <span id="status" role="status"></span>
-  <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
-  <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button>
+  <span class="tail"><button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
+  <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button></span>
 </header>
 <main class="app">
   <section class="canvas">
@@ -1077,7 +1081,7 @@ const SECTIONS = [
     { t: 'check', key: 'onScene', label: 'Когда сцена с тостом выходит в эфир' },
     { t: 'note', kind: 'head', text: 'Не показывать' },
     { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
-    { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста, через запятую' },
+    { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую' },
     { t: 'note', kind: 'tip', text: 'Хоткеи задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Хоткей и закрепление показывают тост даже на тихих сценах. Лайк работает только со **Spicetify**.' },
   ] },
   { title: 'Карточка с QR', icon: 'link', rows: [
@@ -1143,6 +1147,7 @@ function set(values) {
   S.preset = '';
   refresh();
   push();
+  dirty = true;
   status('Есть несохранённые изменения');
   if (Object.keys(values).some((k) => MOTION_KEYS.includes(k))) cycle();
   if (Object.keys(values).some((k) => k.startsWith('card'))) send({ type: 'cmd', cmd: 'card.peek' });
@@ -2049,21 +2054,66 @@ const ICO = {
   plus: '<path d="M8 3.5v9M3.5 8h9"/>', pen: '<path d="m10.5 3.5 2 2-7 7H3.5v-2z"/>', out: '<path d="M8 10V2.5M5 5l3-3 3 3M3 9.5v3h10v-3"/>', del: '<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/>',
 };
 const ico = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICO[n]}</svg>`;
-const COLOR = /^#[0-9a-f]{6}$/i;
-// imported files are untrusted: keep only the keys the toast knows, with the type each one has by default (colors stay colors)
+const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i; // with or without opacity
+// what each setting may hold, read off the controls themselves so the two cannot drift apart
+const ZERO_IS_OFF = ['tStroke', 'aStroke', 'hStroke', 'borderWidth', 'mediaStroke', 'shadowInner']; // a removed layer
+let rules = null;
+function settingRules() {
+  if (rules) return rules;
+  const nums = {}, lists = {}, seen = new Set();
+  const allow = (k, values) => { lists[k] = [...new Set([...(lists[k] || []), ...values])]; };
+  (function walk(x) {
+    if (!x || typeof x !== 'object' || seen.has(x)) return;
+    seen.add(x);
+    if (x.t === 'num' && x.key) nums[x.key] = [Math.min(nums[x.key]?.[0] ?? x.min, x.min), Math.max(nums[x.key]?.[1] ?? x.max, x.max)];
+    else if (x.key && x.opts) allow(x.key, Object.keys(x.opts));
+    else if (x.key && x.groups) for (const [, opts] of x.groups) allow(x.key, Object.keys(opts));
+    Object.values(x).forEach(walk);
+  })([SECTIONS, MAIN]);
+  // controls that draw their own choices
+  const places = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
+  allow('position', places); allow('cardPos', places);
+  allow('progressStyle', Object.values(PROGRESS_STYLES).flatMap(Object.keys));
+  allow('corner', ['round', 'cut']);
+  allow('icon', [...TOAST_ICONS.flatMap((p) => p.icons.map((i) => i.id)), 'custom']);
+  for (const k of ['tShadow', 'aShadow', 'hShadow']) allow(k, ['none', 'soft', 'hard']);
+  for (const k of ['tBox', 'aBox']) allow(k, ['none', 'box']);
+  for (const k of ['enterCurve', 'exitCurve']) allow(k, [...TOAST_EASINGS.flatMap(([, l]) => l.map(([id]) => id)), 'custom']);
+  for (const k of ['rTL', 'rTR', 'rBR', 'rBL']) nums[k] = [0, 100];
+  for (const k of ['tWeight', 'aWeight', 'hWeight']) nums[k] = [100, 900];
+  for (const k of ['hStroke']) nums[k] ||= [0, 8];
+  // values the built-in templates use and the controls do not offer
+  nums.shadowInner = [0, 60];
+  delete lists.animation; // TOAST_MIGRATE knows the names of older versions
+  return (rules = { nums, lists });
+}
+// imported files are untrusted: keep only the keys the toast knows, with the type and the values the editor itself offers
 function cleanSettings(raw) {
+  const { nums, lists } = settingRules();
   const o = {};
   for (const k in TOAST_DEFAULTS) {
     const d = TOAST_DEFAULTS[k], v = raw && raw[k];
-    if (typeof d === 'number') o[k] = typeof v === 'number' && isFinite(v) ? v : d;
+    if (typeof d === 'number') {
+      const r = nums[k], ok = typeof v === 'number' && isFinite(v) && (!r || (v >= r[0] && v <= r[1]) || (v === 0 && ZERO_IS_OFF.includes(k)));
+      o[k] = ok ? v : d;
+    } else if (Array.isArray(d)) { // a hand-drawn easing curve: two points
+      o[k] = Array.isArray(v) && v.length === 4 && v.every((n, i) => typeof n === 'number' && n >= (i % 2 ? -.5 : 0) && n <= (i % 2 ? 1.5 : 1)) ? [...v] : d;
+    }
     else if (typeof d === 'boolean') o[k] = typeof v === 'boolean' ? v : d;
     else if (typeof v !== 'string') o[k] = d;
     else if (COLOR.test(d)) o[k] = COLOR.test(v) ? v : d;
-    else o[k] = v.length > (/Data$/.test(k) ? 700000 : 2000) ? d : v;
+    else if (lists[k] && !lists[k].includes(v)) o[k] = d;
+    else if (/Font$/.test(k)) o[k] = /^[\p{L}\p{N} _'-]{1,60}$/u.test(v) ? v : d;
+    else if (/Data$/.test(k)) o[k] = v.length <= 700000 && /^data:image\//i.test(v) ? v : d; // no pictures from the net
+    else o[k] = v.length > 2000 ? d : v;
   }
   return TOAST_MIGRATE(o);
 }
-const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (a[k] !== b[k]) return false; return true; };
+// what the streamer set up for the stream: a template changes the look and leaves these alone
+const OWN_KEYS = ['position', 'margin', 'cardPos', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
+  'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'calm',
+  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardShowSec', 'cardEvery'];
+const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
 let USER = [], LASTBASE = localStorage.getItem('tunatoast:base') || '';
 const ALL = () => TOAST_PRESETS.concat(USER);
 const uid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -2073,23 +2123,47 @@ function uniqName(n, skip) {
   if (!taken(n)) return n;
   for (let i = 2; ; i++) if (!taken(`${n} ${i}`)) return `${n} ${i}`;
 }
+let userRev = null;   // the revision of the saved list we hold; null: not loaded
 async function loadUser() {
   try {
-    const r = SERVED ? await (await fetch('/api/presets', { cache: 'no-store' })).json() : JSON.parse(localStorage.getItem('tunatoast:presets') || '[]');
+    let r;
+    if (SERVED) {
+      const res = await fetch('/api/presets', { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      r = await res.json(); userRev = res.headers.get('X-Rev') || '';
+    } else { r = JSON.parse(localStorage.getItem('tunatoast:presets') || '[]'); userRev = ''; }
     const list = Array.isArray(r) ? r : r.presets || [];
     USER = [];
     for (const x of list) if (x && x.id && x.name && x.settings) USER.push({ id: String(x.id), name: String(x.name).slice(0, 40), settings: cleanSettings(x.settings) });
-  } catch { USER = []; }
+  } catch { userRev = null; status('Мои шаблоны не загрузились, сохранить их пока нельзя'); }
   renderDrawer(); syncPresetBtn();
+  return userRev !== null;
 }
 const pack = (list) => JSON.stringify({ format: 'tunatoast-presets', v: 1, presets: list.map(({ id, name, settings }) => ({ id, name, settings })) }, null, 1);
-async function saveUser() {
+// every change is applied to the list as it is saved now: when another page saved meanwhile (409),
+// its list is read again and the change applied on top, so both survive. Changes go by id.
+let userQueue = Promise.resolve();
+function changeUser(change) { return (userQueue = userQueue.then(() => saveChange(change))); }
+async function saveChange(change) {
   try {
-    if (SERVED) { const r = await fetch('/api/presets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: pack(USER) }); if (!r.ok) throw new Error(r.status); }
-    else localStorage.setItem('tunatoast:presets', pack(USER));
-    return true;
-  } catch (e) { status('Шаблоны не сохранились: ' + e.message); return false; }
+    for (let i = 0; i < 3; i++) {
+      if (userRev === null && !(await loadUser())) throw new Error('список не загрузился');
+      change(); renderDrawer();
+      if (!SERVED) { localStorage.setItem('tunatoast:presets', pack(USER)); return true; }
+      const r = await fetch('/api/presets', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rev': userRev }, body: pack(USER) });
+      if (r.ok) { userRev = r.headers.get('X-Rev') || ''; return true; }
+      userRev = null;
+      if (r.status !== 409) throw new Error(r.status);
+    }
+    throw new Error('список всё время меняется');
+  } catch (e) {
+    status(e.message === '413' ? 'Шаблоны не сохранились: вместе они больше 20 МБ. Удалите лишние или уменьшите свои картинки' : 'Шаблоны не сохранились: ' + e.message);
+    userRev = null; await loadUser(); // show what is really saved
+    return false;
+  }
 }
+const putUser = (p, at = 0) => () => { p.name = uniqName(p.name, p.id); const i = USER.findIndex((x) => x.id === p.id); if (i >= 0) USER[i] = p; else USER.splice(Math.min(at, USER.length), 0, p); };
+const dropUser = (...ids) => () => { USER = USER.filter((x) => !ids.includes(x.id)); };
 const snapshot = () => cleanSettings(S);
 
 const drawer = document.createElement('div');
@@ -2156,31 +2230,29 @@ function saveFormOpen() {
   pmine.querySelector('.padd').after(f);
   pmine.querySelector('.padd').hidden = true;
   const close = () => { f.remove(); pmine.querySelector('.padd').hidden = false; };
-  f.onsubmit = async (e) => { e.preventDefault(); const p = { id: uid(), name: uniqName(inp.value), settings: snapshot() }; USER.unshift(p); close(); await commit(p, `Сохранено: «${p.name}»`); };
-  if (base) f.querySelector('.upd').onclick = async () => { base.settings = snapshot(); close(); await commit(base, `Обновлено: «${base.name}»`); };
+  f.onsubmit = async (e) => { e.preventDefault(); const p = { id: uid(), name: uniqName(inp.value), settings: snapshot() }; close(); await commit(p, `Сохранено: «${p.name}»`); };
+  if (base) f.querySelector('.upd').onclick = async () => { close(); await commit({ ...base, settings: snapshot() }, `Обновлено: «${base.name}»`); };
   f.querySelector('.cx').onclick = () => { close(); pmine.querySelector('.padd').focus(); };
   inp.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); f.querySelector('.cx').click(); } };
   f.cancel = close;
   inp.focus(); inp.select();
 }
 async function commit(p, msg) {
-  S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
-  renderDrawer(); refresh(); // a template is the current look now
-  const ok = await saveUser(); if (ok) { note(msg); save(); }
+  const ok = await changeUser(putUser(p));
+  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg); save(); } // a template is the current look now
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
 function renameStart(w, p) {
   const nm = w.querySelector('.nm'), inp = document.createElement('input'); inp.className = 'nm rn'; inp.value = p.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Название');
   nm.replaceWith(inp); inp.focus(); inp.select();
   let done = false;
-  const end = async (ok) => { if (done) return; done = true; if (ok && inp.value.trim() && inp.value.trim() !== p.name) { p.name = uniqName(inp.value, p.id); await saveUser(); } renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
+  const end = async (ok) => { if (done) return; done = true; if (ok && inp.value.trim() && inp.value.trim() !== p.name) await changeUser(() => { const q = USER.find((x) => x.id === p.id); if (q) q.name = uniqName(inp.value, q.id); }); renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
   inp.onkeydown = (e) => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
   inp.onblur = () => end(true);
 }
 async function removeUser(p) {
   const i = USER.indexOf(p); if (i < 0) return;
-  USER.splice(i, 1); renderDrawer(); await saveUser();
-  note(`Удалено: «${p.name}»`, async () => { USER.splice(Math.min(i, USER.length), 0, p); renderDrawer(); await saveUser(); });
+  if (await changeUser(dropUser(p.id))) note(`Удалено: «${p.name}»`, () => changeUser(putUser(p, i)));
 }
 function download(text, name) {
   const a = document.createElement('a');
@@ -2197,9 +2269,9 @@ async function importFile(file) {
     list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object').slice(0, 60);
     if (!list.length) return note('В файле нет шаблонов');
     const added = [];
-    for (const x of list) { const p = { id: uid(), name: uniqName(String(x.name || 'Импорт')), settings: cleanSettings(x.settings) }; USER.unshift(p); added.push(p); }
-    renderDrawer();
-    if (await saveUser()) note(`Добавлено шаблонов: ${added.length}`, async () => { USER = USER.filter((p) => !added.includes(p)); renderDrawer(); await saveUser(); });
+    for (const x of list) added.push({ id: uid(), name: String(x.name || 'Импорт'), settings: cleanSettings(x.settings) });
+    const add = () => { for (const p of added) putUser(p)(); };
+    if (await changeUser(add)) note(`Добавлено шаблонов: ${added.length}`, () => changeUser(dropUser(...added.map((p) => p.id))));
   } catch { note('Не удалось прочитать файл: это не JSON'); }
 }
 drawer.querySelector('#pImp').onclick = () => drawer.querySelector('#pFile').click();
@@ -2222,20 +2294,31 @@ renderDrawer();
 
 function usePreset(id) {
   const p = ALL().find((x) => x.id === id) || TOAST_PRESETS[0];
-  S = { ...p.settings, preset: p.id };
+  const had = 'bg' in S; // a first run has nothing to keep
+  const own = had ? Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) : {};
+  S = { ...p.settings, ...own, preset: p.id };
   LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id);
   refresh();
   push();
+  if (had) { dirty = true; status('Есть несохранённые изменения'); }
   send({ type: 'replay' });
 }
 
 // ---- load / save
+let loaded = false;   // saving over settings that did not load would lose them
 async function load() {
   let saved = null;
   try {
-    saved = SERVED ? await (await fetch('/api/settings', { cache: 'no-store' })).json()
-                   : JSON.parse(localStorage.getItem(STORE_KEY));
-  } catch { /* nothing saved yet */ }
+    if (SERVED) {
+      const r = await fetch('/api/settings', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      saved = await r.json();
+    } else saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    loaded = true;
+  } catch {
+    if (SERVED) status('Настройки не загрузились, сохранить нельзя: обновите страницу');
+    else loaded = true; // nothing readable in this browser: start over
+  }
   if (saved && Object.keys(saved).length) {
     // keep only keys the toast knows, so settings from older versions fall back to defaults
     S = { preset: saved.preset || '' };
@@ -2246,11 +2329,14 @@ async function load() {
 }
 
 async function save() {
+  if (asleep) return;
+  if (!loaded) { status('Не сохраняю: настройки не загрузились, обновите страницу'); return; }
   const body = JSON.stringify(S, null, 2);
   try {
     if (SERVED) {
       const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
       if (!r.ok) throw new Error(r.status);
+      dirty = false;
       status('Сохранено, тост в OBS обновится сам');
     } else {
       localStorage.setItem(STORE_KEY, body);
@@ -2589,7 +2675,7 @@ setInterval(health, 3000);
 // the preview takes what is left of the column, so only the inspector scrolls
 const canvasEl = document.querySelector('.canvas');
 function sizeStage() {
-  if (matchMedia('(max-width: 860px)').matches) { stage.style.width = ''; return; }
+  if (matchMedia('(max-width: 1035px)').matches) { stage.style.width = ''; return; }
   const cs = getComputedStyle(canvasEl), gap = parseFloat(cs.rowGap) || 0;
   const availW = canvasEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   let below = 0, n = 0;
@@ -2601,6 +2687,24 @@ function sizeStage() {
 const relayout = new ResizeObserver(() => { sizeStage(); fitStage(); });
 relayout.observe(canvasEl); relayout.observe(stage);
 for (const e of canvasEl.children) if (e !== stage) relayout.observe(e);
+
+// ---- one editor at a time: a newly opened one greys out the others of this browser
+let asleep = false, dirty = false;
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('tunatoast-editor') : null;
+const nap = Object.assign(document.createElement('div'), { id: 'nap', hidden: true });
+nap.setAttribute('role', 'alertdialog'); nap.setAttribute('aria-label', 'Редактор открыт в другой вкладке');
+nap.innerHTML = '<p>Редактор открыт в другой вкладке</p><button type="button" class="primary">Работать здесь</button>';
+document.body.append(nap);
+function setAsleep(on) {
+  asleep = on; nap.hidden = !on;
+  for (const e of document.body.children) if (e !== nap) e.inert = on;
+  if (on) nap.querySelector('button').focus();
+}
+nap.querySelector('button').onclick = async () => {
+  if (!dirty) return location.reload(); // pick up what the other tab saved
+  setAsleep(false); tabs.postMessage('claim'); userRev = null; await loadUser();
+};
+if (tabs) { tabs.onmessage = (e) => { if (e.data === 'claim') setAsleep(true); }; tabs.postMessage('claim'); }
 
 frame.addEventListener('load', push); // the preview may load before or after the settings
 load();

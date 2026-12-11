@@ -7,17 +7,17 @@ foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Languag
 }
 function Await($op, $type) { return $op }
 function Read-Cover($p) { return $false }
-$global:Track = @{ title = 'Song A'; artist = 'Artist'; pos = 30000; upd = [DateTimeOffset]::Now.AddSeconds(-2) }
+$global:Track = @{ title = 'Song A'; artist = 'Artist'; album = 'Alb'; next = $true; pos = 30000; upd = [DateTimeOffset]::Now.AddSeconds(-2) }
 function Find-Session {
   $s = [pscustomobject]@{ SourceAppUserModelId = 'Spotify.exe' }
-  $s | Add-Member ScriptMethod TryGetMediaPropertiesAsync { [pscustomobject]@{ Title = $global:Track.title; Artist = $global:Track.artist; AlbumTitle = 'Alb'; Thumbnail = $null } }
+  $s | Add-Member ScriptMethod TryGetMediaPropertiesAsync { [pscustomobject]@{ Title = $global:Track.title; Artist = $global:Track.artist; AlbumTitle = $global:Track.album; Thumbnail = $null } }
   $s | Add-Member ScriptMethod GetTimelineProperties { [pscustomobject]@{ Position = [TimeSpan]::FromMilliseconds($global:Track.pos); StartTime = [TimeSpan]::Zero; EndTime = [TimeSpan]::FromMinutes(3); LastUpdatedTime = $global:Track.upd } }
-  $s | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing'; Controls = [pscustomobject]@{ IsNextEnabled = $true; IsPreviousEnabled = $true } } }
+  $s | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing'; Controls = [pscustomobject]@{ IsNextEnabled = $global:Track.next; IsPreviousEnabled = $global:Track.next } } }
   return $s
 }
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $State = [ordered]@{ hasTrack = $false; playing = $false; title = ''; artist = ''; album = ''; durationMs = 0; positionMs = 0; art = 0; settingsRev = 1; source = 'windows'; links = $null; liked = $false }
-$ArtBytes = $null; $ArtType = 'image/jpeg'; $ArtKey = ''; $ArtTries = 0
+$ArtBytes = $null; $ArtType = 'image/jpeg'; $ArtKey = ''; $ArtTries = 0; $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
 $LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
 $Log = New-Object System.Collections.Generic.List[object]
 $KeyAt = [DateTimeOffset]::MinValue
@@ -28,10 +28,38 @@ function Poll($label) {
 }
 Poll 'first read'
 Poll 'second read'
-$global:Track = @{ title = 'Song B'; artist = 'Artist'; pos = 0; upd = [DateTimeOffset]::Now.AddSeconds(-5) }
+$global:Track = @{ title = 'Song B'; artist = 'Artist'; album = 'Alb'; next = $true; pos = 0; upd = [DateTimeOffset]::Now.AddSeconds(-5) }
 Poll 'after skip, stale timeline'
 $global:Track.upd = [DateTimeOffset]::Now; $global:Track.pos = 1000
 Start-Sleep -Milliseconds 300
 Poll 'after skip, fresh timeline'
+function Check($name, $ok) { if ($ok) { "ok   $name" } else { $script:fails++; "FAIL $name" } }
+# an ad names an artist but has no album and no next/previous
+$global:Track.album = ''; $global:Track.next = $false; Update-State
+Check 'ad with an artist is hidden' (-not $State.hasTrack)
+$global:Track.album = 'Alb'; Update-State
+Check 'track with an album is kept although buttons are off' $State.hasTrack
+$global:Track.album = ''; $global:Track.next = $true; Update-State
+Check 'no album with buttons on is held back' (-not $State.hasTrack)
+$global:Track.next = $false; Update-State; $global:Track.next = $true
+Check 'and is an ad when the buttons go off' (-not $State.hasTrack)
+$HeldAt = [DateTime]::Now.AddSeconds(-13); Update-State
+Check 'after 12 s a track without an album is shown' $State.hasTrack
+$global:Track.title = ''; Update-State
+Check 'no title is no track' (-not $State.hasTrack)
+# now-playing.txt follows the song, and empties when there is none
+$NowFile = Join-Path ([System.IO.Path]::GetTempPath()) 'tt-unit-now.txt'; $NowText = $null
+$global:Track.album = 'Alb'; $global:Track.title = 'Song C'; Update-State; Write-Now (Get-Song)
+Check 'now-playing.txt has the song' ([System.IO.File]::ReadAllText($NowFile) -eq "Artist $([char]0x2014) Song C")
+$global:Track.title = ''; Update-State; Write-Now (Get-Song)
+Check 'now-playing.txt is emptied' ([System.IO.File]::ReadAllText($NowFile) -eq '')
+Remove-Item $NowFile
+# the cover: six quick tries, then one every 5 s for a minute
+$global:Track.title = 'Song D'; 1..8 | ForEach-Object { Update-State }
+Check 'six quick cover tries' ($ArtTries -eq 6)
+$ArtLast = [DateTime]::Now.AddSeconds(-6); Update-State
+Check 'a later try after 5 s' ($ArtTries -eq 7)
+$ArtLast = [DateTime]::Now.AddSeconds(-6); $ArtSince = [DateTime]::Now.AddSeconds(-61); Update-State
+Check 'no tries after a minute' ($ArtTries -eq 7)
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }

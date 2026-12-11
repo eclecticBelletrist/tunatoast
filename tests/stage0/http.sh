@@ -13,6 +13,30 @@ curl -s -X POST -H "Origin: http://127.0.0.1:8797" -d '{"entries":[{"msg":"<b>fa
 curl -s $B/api/log | python3 -I -c "import sys,json; d=json.load(sys.stdin); e=[x for x in d['entries'] if 'fake' in x['msg']][0]; print('ok   src rewritten' if e['src']=='тост' else 'FAIL src '+e['src']); print('ok   future t clamped' if e['t']<=d['now'] else 'FAIL t')"
 h=$(curl -s -D - -o /dev/null $B/toast.html 2>/dev/null; curl -s -D - -o /dev/null $B/api/now)
 echo "$h" | grep -qi "frame-ancestors 'self'" && echo "ok   frame-ancestors" || echo "FAIL frame-ancestors"
+# settings and templates on disk; $D is the server's DataDir
+P='Origin: http://127.0.0.1:8797'
+chk "settings POST null refused" $(c -X POST -H "$P" -d 'null' $B/api/settings) 400
+chk "settings POST array refused" $(c -X POST -H "$P" -d '[1]' $B/api/settings) 400
+head -c 40 /dev/zero > "$D/settings.json"
+chk "broken settings: the previous copy is served" "$(curl -s $B/api/settings)" '{"a":1}'
+chk "broken settings: save" $(c -X POST -H "$P" -d '{"a":3}' $B/api/settings) 200
+chk "broken settings: the good .bak stays" "$(cat "$D/settings.json.bak")" '{"a":1}'
+head -c 40 /dev/zero > "$D/settings.json"; rm "$D/settings.json.bak"
+chk "broken without a copy: defaults" "$(curl -s $B/api/settings)" '{}'
+chk "broken without a copy: kept aside" "$(test -s "$D/settings.json.broken" && echo yes)" yes
+rev() { curl -s -D - -o /dev/null $B/api/presets | tr -d '\r' | sed -n 's/^X-Rev: //p'; }
+r1=$(rev)
+chk "presets save with the current revision" $(c -X POST -H "$P" -H "X-Rev: $r1" -d '{"presets":[1]}' $B/api/presets) 200
+chk "presets save over a newer list refused" $(c -X POST -H "$P" -H "X-Rev: $r1" -d '{"presets":[]}' $B/api/presets) 409
+chk "the newer list stays" "$(curl -s $B/api/presets)" '{"presets":[1]}'
+big=$(mktemp); { printf '{"presets":["'; head -c 5000000 /dev/zero | tr '\0' x; printf '"]}'; } > "$big"
+chk "5 MB of templates accepted" $(c -X POST -H "$P" --data-binary @"$big" $B/api/presets) 200
+chk "5 MB of settings refused" $(c -X POST -H "$P" --data-binary @"$big" $B/api/settings) 413
+rm "$big"
+# idle connections must not hold the server
+for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/127.0.0.1/8797; sleep 6) & done
+sleep 0.3
+chk "10 idle connections: still answers at once" "$(c --max-time 1.5 $B/api/now)" 200
 # stage 1
 chk "song empty without track" "$(curl -s $B/api/song)" ""
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400

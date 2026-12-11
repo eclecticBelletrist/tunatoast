@@ -70,6 +70,7 @@ $ArtBytes = $null
 $ArtType = 'image/jpeg'
 $ArtKey = ''           # track the current cover belongs to
 $ArtTries = 0
+$ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
 $LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''
 
 # ---------------------------------------------------------------- journal: the last 15 minutes, in memory
@@ -87,6 +88,7 @@ function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер',
 }
 $KeyAt = [DateTimeOffset]::MinValue   # when the track last changed
 $LastCmd = ''; $LastCmdAt = [DateTime]::MinValue
+$HeldKey = ''; $HeldAt = [DateTime]::MinValue   # an item with no album, waiting to be believed
 
 function Find-Session {
     $sessions = $Manager.GetSessions()
@@ -121,12 +123,18 @@ function Get-Song {
     return $line
 }
 
+# now-playing.txt for text sources and bots: empty when nothing plays; a failed write is tried again
+$NowText = $null
+function Write-Now([string]$text) {
+    if ($text -ceq $script:NowText) { return }
+    try { [System.IO.File]::WriteAllText($NowFile, $text, $Utf8); $script:NowText = $text } catch { }
+}
+
 # the journal lines for a new track and for play/pause, whichever source reads them
 function Note-Changes([string]$key) {
     if ($key -ne $script:LastKey) {
         $d = [TimeSpan]::FromMilliseconds($State.durationMs); $len = '{0}:{1:00}' -f [int][Math]::Floor($d.TotalMinutes), $d.Seconds
         Log "трек: $($State.title) — $($State.artist) ($len)$(if ($State.album) { ", альбом «$($State.album)»" })"
-        try { [System.IO.File]::WriteAllText($NowFile, (Get-Song), $Utf8) } catch { }
         $script:LastKey = $key
     }
     if ($State.playing -ne $script:LastPlaying) {
@@ -156,11 +164,17 @@ function Update-State {
     $timeline = $session.GetTimelineProperties()
     $playback = $session.GetPlaybackInfo()
 
-    # Spotify Free ads come as a track with a junk title, no artist, and next/previous disabled
+    # Spotify Free ads come as a track with no album and next/previous disabled; they may name an artist
     $c = $playback.Controls
-    $ad = -not $props.Artist -and -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
+    $ad = -not $props.AlbumTitle -and -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
     Note-Ad $ad ([string]$props.Title)
-    if ($ad) { $State.hasTrack = $false; return }
+    if ($ad -or -not $props.Title) { $State.hasTrack = $false; return }   # Spotify with nothing loaded has no title
+    # An ad shows up with its buttons still on and loses them up to 10 s later, so no album waits before it is a track.
+    if (-not $props.AlbumTitle) {
+        $item = "$($props.Title)`0$($props.Artist)"
+        if ($item -ne $script:HeldKey) { $script:HeldKey = $item; $script:HeldAt = [DateTime]::Now }
+        if (([DateTime]::Now - $script:HeldAt).TotalSeconds -lt 12) { $State.hasTrack = $false; return }
+    } else { $script:HeldKey = '' }
 
     $State.hasTrack = $true
     $State.playing = ($playback.PlaybackStatus -eq 'Playing')
@@ -185,15 +199,17 @@ function Update-State {
 
     # The cover can arrive a moment after the title, so retry a few polls after a change.
     if ($key -ne $script:ArtKey) {
-        $script:ArtKey = $key; $script:ArtTries = 0
+        $script:ArtKey = $key; $script:ArtTries = 0; $script:ArtSince = [DateTime]::Now
         $script:ArtBytes = $null; $State.art++
     }
-    if (-not $script:ArtBytes -and $script:ArtTries -lt 6) {
-        $script:ArtTries++
+    # six quick tries, then every 5 s for a minute while the same track plays
+    $age = ([DateTime]::Now - $script:ArtSince).TotalSeconds
+    if (-not $script:ArtBytes -and ($script:ArtTries -lt 6 -or ($age -lt 60 -and ([DateTime]::Now - $script:ArtLast).TotalSeconds -ge 5))) {
+        $script:ArtTries++; $script:ArtLast = [DateTime]::Now
         $got = $false
         try { $got = Read-Cover $props } catch { Log "обложка: ошибка чтения: $_" 'warn' }
         if ($got) { Log "обложка: $([math]::Round($script:ArtBytes.Length / 1KB)) КБ, $script:ArtType, попытка $script:ArtTries" }
-        elseif ($script:ArtTries -eq 6) { Log 'обложка: Spotify так и не отдал картинку' 'warn' }
+        elseif ($script:ArtTries -eq 6) { Log 'обложка: Spotify пока не отдал картинку, пробую ещё минуту' 'warn' }
     }
 }
 
@@ -314,7 +330,7 @@ function Update-FromSpice {
     $s = $script:SpiceState
     $State.source = 'spicetify'
     Note-Ad ([bool]$s.ad) ([string]$s.title)
-    if ($s.ad -or -not $s.hasTrack) { $State.hasTrack = $false; return }
+    if ($s.ad -or -not $s.hasTrack -or -not $s.title) { $State.hasTrack = $false; return }
     $State.hasTrack = $true
     $State.playing = [bool]$s.playing
     $State.title = [string]$s.title
@@ -344,6 +360,50 @@ function Invoke-Control([string]$cmd) {
     return $ok
 }
 
+# ---------------------------------------------------------------- settings and templates on disk
+# They must survive a power cut and must never be replaced by garbage. A read error (a locked file) is
+# thrown; contents that are not a JSON object fall back to the previous copy, .bak.
+function Read-JsonFile([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $text = [System.IO.File]::ReadAllText($path, $Utf8)
+    if ($text.TrimStart()[0] -ne '{') { return $null }   # not StartsWith: it skips over NUL bytes
+    try { $null = $text | ConvertFrom-Json } catch { return $null }
+    return $text
+}
+
+function Load-Json([string]$path) {
+    $text = Read-JsonFile $path
+    if ($null -ne $text) { return $text }
+    $name = Split-Path $path -Leaf
+    $text = Read-JsonFile "$path.bak"
+    if ($null -ne $text) { Log "$name повреждён или пропал, беру прошлую копию $name.bak" 'warn'; return $text }
+    if (Test-Path -LiteralPath $path) {
+        Move-Item -LiteralPath $path "$path.broken" -Force
+        Log "$name повреждён, а копии нет: отложил в $name.broken" 'err'
+    }
+    return $null
+}
+
+function Save-Json([string]$path, [string]$text) {
+    $tmp = "$path.tmp"
+    $bytes = $Utf8.GetBytes($text)
+    $file = [System.IO.File]::Create($tmp)
+    try { $file.Write($bytes, 0, $bytes.Length); $file.Flush($true) } finally { $file.Dispose() }   # on the disk, not in the cache
+    if ($null -ne (Read-JsonFile $path)) { [System.IO.File]::Replace($tmp, $path, "$path.bak"); return }
+    if (Test-Path -LiteralPath $path) { Move-Item -LiteralPath $path "$path.broken" -Force }   # the good .bak stays
+    [System.IO.File]::Move($tmp, $path)
+}
+
+# the revision of the template list: a page saving over a list it has not seen is refused
+function Get-Rev([string]$text) {
+    return -join ([System.Security.Cryptography.MD5]::Create().ComputeHash($Utf8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') })
+}
+function Get-Presets {
+    $text = Load-Json $PresetsFile
+    if ($null -eq $text) { return '{"presets":[]}' }
+    return $text
+}
+
 # ---------------------------------------------------------------- tiny HTTP server
 $Static = @{
     '/' = @('settings.html', 'text/html; charset=utf-8')
@@ -359,20 +419,21 @@ $Static = @{
     '/demo-covers.js' = @('demo-covers.js', 'text/javascript; charset=utf-8')
 }
 
-function Send($stream, [int]$code, [string]$type, [byte[]]$body) {
+function Send($stream, [int]$code, [string]$type, [byte[]]$body, [string]$extra = '') {
     $reason = @{ 200 = 'OK'; 400 = 'Bad Request'; 403 = 'Forbidden'; 404 = 'Not Found'; 409 = 'Conflict'; 413 = 'Payload Too Large'; 500 = 'Internal Server Error'; 502 = 'Bad Gateway' }[$code]
     $head = "HTTP/1.1 $code $reason`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`n" +
-            "Cache-Control: no-store`r`nX-Frame-Options: SAMEORIGIN`r`nContent-Security-Policy: frame-ancestors 'self'`r`nConnection: close`r`n`r`n"
+            "$extra" + "Cache-Control: no-store`r`nX-Frame-Options: SAMEORIGIN`r`nContent-Security-Policy: frame-ancestors 'self'`r`nConnection: close`r`n`r`n"
     $h = [System.Text.Encoding]::ASCII.GetBytes($head)
     $stream.Write($h, 0, $h.Length)
     if ($body.Length) { $stream.Write($body, 0, $body.Length) }
 }
 
 function Read-Request($stream) {
+    $started = [System.Diagnostics.Stopwatch]::StartNew()   # the whole server waits: a slow sender gets 2 s in all
     $buf = New-Object System.IO.MemoryStream
     $one = New-Object byte[] 1
     while ($buf.Length -lt 16384) {          # headers, byte by byte up to the blank line
-        if ($stream.Read($one, 0, 1) -le 0) { break }
+        if ($started.ElapsedMilliseconds -gt 2000 -or $stream.Read($one, 0, 1) -le 0) { break }
         $buf.WriteByte($one[0])
         $b = $buf.GetBuffer(); $n = $buf.Length
         if ($n -ge 4 -and $b[$n - 4] -eq 13 -and $b[$n - 3] -eq 10 -and $b[$n - 2] -eq 13 -and $b[$n - 1] -eq 10) { break }
@@ -382,11 +443,12 @@ function Read-Request($stream) {
     $method = $parts[0]; $target = [string]$parts[1]
     $length = 0
     foreach ($l in $lines) { if ($l -match '^Content-Length:\s*(\d{1,9})\s*$') { $length = [int]$Matches[1] } }
-    $tooBig = $length -gt 2MB
+    $limit = if ($target -like '/api/presets*') { 20MB } else { 2MB }   # templates carry their own pictures
+    $tooBig = $length -gt $limit
     if ($tooBig) { $length = 0 }
     $body = New-Object byte[] $length
     $got = 0
-    while ($got -lt $length) {
+    while ($got -lt $length -and $started.ElapsedMilliseconds -lt 10000) {
         $r = $stream.Read($body, $got, $length - $got)
         if ($r -le 0) { break }
         $got += $r
@@ -455,6 +517,7 @@ function Send-Font($stream, [string]$target) {
 
 function Handle($client) {
     $client.ReceiveTimeout = 2000
+    $client.SendTimeout = 5000
     $stream = $client.GetStream()
     $req = Read-Request $stream
     if (-not $req.method) { return }   # an idle preconnect that sent nothing
@@ -506,9 +569,10 @@ function Handle($client) {
             if ($cmd -notin @('toggle', 'next', 'prev', 'like')) { Send $stream 400 'text/plain' @(); return }
             # one hotkey reaches every toast source in OBS: the same command twice at once is one press
             if ($cmd -eq $LastCmd -and ([DateTime]::Now - $LastCmdAt).TotalMilliseconds -lt 400) { Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}'); return }
-            $script:LastCmd = $cmd; $script:LastCmdAt = [DateTime]::Now
             $ok = $false
             try { $ok = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
+            # counted from the end: a slow command leaves the second source's request waiting behind it
+            $script:LastCmd = $cmd; $script:LastCmdAt = [DateTime]::Now
             Send $stream $(if ($ok) { 200 } else { 409 }) 'application/json' $Utf8.GetBytes("{`"ok`":$("$ok".ToLower())}")
         }
         '/api/log' {
@@ -536,43 +600,44 @@ function Handle($client) {
         '/api/settings' {
             if ($req.method -eq 'POST') {
                 $text = $Utf8.GetString($req.body)
-                try { $null = $text | ConvertFrom-Json } catch { Send $stream 400 'text/plain' @(); return }
-                try {
-                    $tmp = "$SettingsFile.tmp"
-                    [System.IO.File]::WriteAllText($tmp, $text, $Utf8)
-                    if (Test-Path -LiteralPath $SettingsFile) { [System.IO.File]::Replace($tmp, $SettingsFile, "$SettingsFile.bak") }
-                    else { [System.IO.File]::Move($tmp, $SettingsFile) }
-                } catch {
+                $obj = $text.TrimStart()[0] -eq '{'
+                try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
+                if (-not $obj) { Send $stream 400 'text/plain' @(); return }
+                try { Save-Json $SettingsFile $text }
+                catch {
                     Log "настройки не сохранились: $($_.Exception.Message)" 'err'
                     Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл настроек: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
                 }
                 $State.settingsRev++
                 Log "настройки сохранены ($($req.body.Length) байт)"
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
-            } elseif (Test-Path -LiteralPath $SettingsFile) {
-                Send $stream 200 'application/json; charset=utf-8' ([System.IO.File]::ReadAllBytes($SettingsFile))
             } else {
-                Send $stream 200 'application/json' $Utf8.GetBytes('{}')
+                try { $text = Load-Json $SettingsFile }
+                catch { Log "настройки не читаются: $($_.Exception.Message)" 'err'; Send $stream 500 'text/plain' @(); return }
+                if ($null -eq $text) { $text = '{}' }
+                Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes($text)
             }
         }
         '/api/presets' {
             if ($req.method -eq 'POST') {
                 $text = $Utf8.GetString($req.body)
-                try { $null = $text | ConvertFrom-Json } catch { Send $stream 400 'text/plain' @(); return }
+                $obj = $text.TrimStart()[0] -eq '{'
+                try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
+                if (-not $obj) { Send $stream 400 'text/plain' @(); return }
+                $seen = [string]$req.headers['x-rev']
                 try {
-                    $tmp = "$PresetsFile.tmp"
-                    [System.IO.File]::WriteAllText($tmp, $text, $Utf8)
-                    if (Test-Path -LiteralPath $PresetsFile) { [System.IO.File]::Replace($tmp, $PresetsFile, "$PresetsFile.bak") }
-                    else { [System.IO.File]::Move($tmp, $PresetsFile) }
-                } catch {
+                    if ($seen -and $seen -ne (Get-Rev (Get-Presets))) { Send $stream 409 'text/plain' @(); return }
+                    Save-Json $PresetsFile $text
+                }
+                catch {
                     Log "шаблоны не сохранились: $($_.Exception.Message)" 'err'
                     Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл шаблонов: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
                 }
-                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
-            } elseif (Test-Path -LiteralPath $PresetsFile) {
-                Send $stream 200 'application/json; charset=utf-8' ([System.IO.File]::ReadAllBytes($PresetsFile))
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}') "X-Rev: $(Get-Rev $text)`r`n"
             } else {
-                Send $stream 200 'application/json' $Utf8.GetBytes('{"presets":[]}')
+                try { $text = Get-Presets }
+                catch { Log "шаблоны не читаются: $($_.Exception.Message)" 'err'; Send $stream 500 'text/plain' @(); return }
+                Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes($text) "X-Rev: $(Get-Rev $text)`r`n"
             }
         }
         default {
@@ -613,31 +678,44 @@ Write-Host "Файлы настроек:   $DataDir"
 Write-Host "Пока окно открыто, тост работает. Закройте окно, чтобы остановить."
 Log "сервер запущен: порт $Port, PowerShell $($PSVersionTable.PSVersion), Windows $([Environment]::OSVersion.Version)"
 
+$waiting = New-Object System.Collections.Generic.List[object]   # accepted, nothing sent yet
 $lastPoll = [DateTime]::MinValue
 $lastError = ''
 $lastParentCheck = [DateTime]::Now
 while ($true) {
     if ($ParentPid -and ([DateTime]::Now - $lastParentCheck).TotalSeconds -ge 5) {
         $lastParentCheck = [DateTime]::Now
-        try { $null = [System.Diagnostics.Process]::GetProcessById($ParentPid) } catch { Log 'OBS закрыт, сервер останавливается'; exit 0 }
+        try { $null = [System.Diagnostics.Process]::GetProcessById($ParentPid) } catch { Write-Now ''; Log 'OBS закрыт, сервер останавливается'; exit 0 }
     }
     try { Read-Spice } catch { Close-Spice "ошибка разбора: $_" }
     if (([DateTime]::Now - $lastPoll).TotalMilliseconds -ge 500) {
-        $lastPoll = [DateTime]::Now
         $live = Test-SpiceLive
         if ($live -and ($SpiceState.hasTrack -or $SpiceState.ad)) {
             try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
-            continue
+        } else {
+            if ($live) { $State.source = 'windows'; $State.links = $null }
+            try { Update-State; $lastError = '' }
+            catch {
+                $State.hasTrack = $false
+                if ("$_" -ne $lastError) { $lastError = "$_"; Log "чтение SMTC не удалось: $_" 'err' }
+            }
         }
-        if ($live) { $State.source = 'windows'; $State.links = $null }
-        try { Update-State; $lastError = '' }
-        catch {
-            $State.hasTrack = $false
-            if ("$_" -ne $lastError) { $lastError = "$_"; Log "чтение SMTC не удалось: $_" 'err' }
-        }
+        Write-Now (Get-Song)
+        $lastPoll = [DateTime]::Now   # after the read, so that a slow one does not run back to back
     }
-    if (-not $listener.Pending()) { Start-Sleep -Milliseconds 25; continue }
-    $client = $listener.AcceptTcpClient()
+    # a connection is handled once it has sent something: browsers open spare ones and say nothing
+    while ($listener.Pending()) { $waiting.Add(@{ client = $listener.AcceptTcpClient(); at = [DateTime]::Now }) }
+    while ($waiting.Count -gt 64) { $waiting[0].client.Close(); $waiting.RemoveAt(0) }
+    $client = $null
+    for ($i = 0; $i -lt $waiting.Count; $i++) {
+        $w = $waiting[$i]
+        try {
+            if ($w.client.Available -gt 0) { $client = $w.client; $waiting.RemoveAt($i); break }
+            $gone = $w.client.Client.Poll(0, [System.Net.Sockets.SelectMode]::SelectRead) -and $w.client.Available -eq 0
+        } catch { $gone = $true }
+        if ($gone -or ([DateTime]::Now - $w.at).TotalSeconds -gt 10) { $w.client.Close(); $waiting.RemoveAt($i); $i-- }
+    }
+    if (-not $client) { Start-Sleep -Milliseconds 25; continue }
     $KeepClient = $false
     try { Handle $client } catch { } finally { if (-not $KeepClient) { $client.Close() } }
 }

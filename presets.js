@@ -123,7 +123,7 @@ window.TOAST_PRESETS = [
     tFont: 'Unbounded', titleSize: 17, tWeight: 700, aFont: 'Manrope', artistSize: 14, aWeight: 600,
     bg: 'gradient', bgColor: '#1a0b3d', bgColor2: '#6a1066', bgThree: true, bgColor3: '#ff2e88', bgMid: 55, bgAngle: 120, bgOpacity: 0.96,
     pattern: 'grid', patternColor: '#ff7ac8', patternOpacity: 0.1, patternSize: 12,
-    glow: true, glowSource: 'custom', glowColor: '#ff2e88', glowSize: 22, glowStrength: 0.5, glowMotion: 'pulse',
+    glow: true, glowSource: 'custom', glowColor: '#ff2e88', glowSize: 22, glowStrength: 0.5, glowMotion: 'breathe',
     borderWidth: 1, borderColor: '#ff7ac8', shadow: false,
     progressStyle: 'wave', progressSize: 4, progressFill: 'custom', progressColor: '#ff7ac8', progressHead: 'dot', time: 'both',
     idle: 'float', idleAmp: 0.8, idleSpeed: 1.5,

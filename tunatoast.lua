@@ -127,21 +127,86 @@ local function send_state()
     tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active())))
 end
 
+local sync_card_split -- defined below
+local function tick()
+  send_state()
+  sync_card_split() -- the card's source can be removed by hand
+end
+
+-- ---------------------------------------------------------------- the card as a source of its own
+-- While some source shows the card alone (?only=card), the toast source shows the toast alone, or the
+-- viewers get two cards. Only the address this script set is ever put back.
+local function url_of(source)
+  local settings = obs.obs_source_get_settings(source)
+  local url = obs.obs_data_get_string(settings, "url")
+  obs.obs_data_release(settings)
+  return url
+end
+
+local function has_card_source()
+  local sources, found = obs.obs_enum_sources(), false
+  if sources == nil then
+    return false
+  end
+  for _, source in ipairs(sources) do
+    if is_toast(source) and url_of(source):find("only=card", 1, true) then
+      found = true
+    end
+  end
+  obs.source_list_release(sources)
+  return found
+end
+
+function sync_card_split()
+  local source = obs.obs_get_source_by_name(SOURCE_NAME)
+  if source == nil then
+    return
+  end
+  local settings = obs.obs_source_get_settings(source)
+  local url, alone = obs.obs_data_get_string(settings, "url"), BASE .. "/toast.html?only=toast"
+  local split = has_card_source()
+  local ours = obs.obs_data_get_bool(settings, "tunatoast_split")
+  if split and url == BASE .. "/toast.html" then
+    obs.obs_data_set_string(settings, "url", alone)
+    obs.obs_data_set_bool(settings, "tunatoast_split", true)
+    obs.obs_source_update(source, settings)
+  elseif not split and ours and url == alone then
+    obs.obs_data_set_string(settings, "url", BASE .. "/toast.html")
+    obs.obs_data_set_bool(settings, "tunatoast_split", false)
+    obs.obs_source_update(source, settings)
+  end
+  obs.obs_data_release(settings)
+  obs.obs_source_release(source)
+end
+
 -- ---------------------------------------------------------------- buttons
 -- Adds the toast to the scene on air, sized to the canvas. An existing TunaToast source is added again
--- (the same source, not a copy), so a hotkey still reaches one page.
+-- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone.
 local function add_source(name, url)
   local current = obs.obs_frontend_get_current_scene()
   if current == nil then
     return false
   end
   local scene = obs.obs_scene_from_source(current)
+  if obs.obs_scene_find_source(scene, name) ~= nil then
+    obs.script_log(obs.LOG_INFO, name .. " уже есть в этой сцене, второй раз не добавляю")
+    obs.obs_source_release(current)
+    return false
+  end
+  -- the page is laid out for a short side of 1080: give the source the canvas's proportions at that
+  -- size and scale it back, so a vertical canvas gets a vertical source and the corners stay corners
+  local k, width, height = 1, 1920, 1080
+  local ovi = obs.obs_video_info()
+  if obs.obs_get_video_info(ovi) then
+    k = math.min(ovi.base_width, ovi.base_height) / 1080
+    width, height = math.floor(ovi.base_width / k + 0.5), math.floor(ovi.base_height / k + 0.5)
+  end
   local source = obs.obs_get_source_by_name(name)
   if source == nil then
     local s = obs.obs_data_create()
     obs.obs_data_set_string(s, "url", url)
-    obs.obs_data_set_int(s, "width", 1920)
-    obs.obs_data_set_int(s, "height", 1080)
+    obs.obs_data_set_int(s, "width", width)
+    obs.obs_data_set_int(s, "height", height)
     obs.obs_data_set_bool(s, "shutdown", false)            -- keep running when hidden: hotkeys and timers
     obs.obs_data_set_bool(s, "restart_when_active", false)
     source = obs.obs_source_create("browser_source", name, s, nil)
@@ -149,15 +214,10 @@ local function add_source(name, url)
   end
   local item = obs.obs_scene_add(scene, source)
   if item ~= nil then
-    -- the page is laid out for 1920 x 1080: scale it to the canvas, keeping its proportions
-    local ovi = obs.obs_video_info()
-    if obs.obs_get_video_info(ovi) then
-      local k = math.min(ovi.base_width / 1920, ovi.base_height / 1080)
-      local scale = obs.vec2()
-      scale.x = k
-      scale.y = k
-      obs.obs_sceneitem_set_scale(item, scale)
-    end
+    local scale = obs.vec2()
+    scale.x = k
+    scale.y = k
+    obs.obs_sceneitem_set_scale(item, scale)
   end
   obs.obs_source_release(source)
   obs.obs_source_release(current)
@@ -165,12 +225,16 @@ local function add_source(name, url)
 end
 
 local function add_to_scene()
-  return add_source(SOURCE_NAME, BASE .. "/toast.html")
+  add_source(SOURCE_NAME, BASE .. "/toast.html")
+  sync_card_split()
+  return false
 end
 
 -- the QR card as a source of its own: it stays up while the source is on, and can be moved and scaled apart from the toast
 local function add_card_to_scene()
-  return add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
+  add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
+  sync_card_split()
+  return false
 end
 
 local function open_settings()
@@ -185,7 +249,7 @@ function script_description()
   return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
     .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
     .. "2. Нажмите <b>«Открыть настройки»</b> и выберите вид.<br>"
-    .. "Карточку с QR можно вынести отдельным источником: кнопка ниже. Тогда у тоста откройте адрес с <code>?only=toast</code>.<br>"
+    .. "Карточку с QR можно вынести отдельным источником: кнопка ниже.<br>"
     .. "Пульт внутри OBS: <b>Док-панели → Пользовательские док-панели браузера</b>, адрес <code>"
     .. BASE .. "/dock</code>.<br>"
     .. "Горячие клавиши: <b>Настройки → Горячие клавиши</b>, поиск «TunaToast»."
@@ -213,11 +277,11 @@ function script_load(settings)
     obs.obs_hotkey_load(hotkey_id, saved)
     obs.obs_data_array_release(saved)
   end
-  obs.timer_add(send_state, STATE_MS)
+  obs.timer_add(tick, STATE_MS)
 end
 
 function script_unload()
-  obs.timer_remove(send_state)
+  obs.timer_remove(tick)
   for _, hotkey_id in pairs(hotkey_ids) do
     obs.obs_hotkey_unregister(hotkey_id)
   end

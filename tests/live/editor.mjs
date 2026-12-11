@@ -1,0 +1,78 @@
+// the editor against srv.mjs: templates saved elsewhere survive, a second tab greys out the first
+import { OUT } from '../out.mjs';
+import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
+const BASE = 'http://127.0.0.1:8799';
+const port = 9342;
+rmSync(OUT + 'presets.json', { force: true });
+rmSync(OUT + 'editorprof', { recursive: true, force: true });
+const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900', `--user-data-dir=${OUT}editorprof`, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
+async function tab() {
+  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.onopen = r);
+  let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
+  const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
+  await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1500);
+  return { ev, call };
+}
+const saved = async () => (await (await fetch(BASE + '/api/presets')).json()).presets.map((p) => p.name).sort();
+const saveNew = (t, name) => t.ev(`(async () => { openDrawer(); drawer.querySelector('.padd').click(); const f = drawer.querySelector('.sform'); f.querySelector('input').value = ${JSON.stringify(name)}; f.requestSubmit(); await new Promise((r) => setTimeout(r, 100)); await userQueue; closeDrawer(); })()`);
+try {
+  for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
+  const a = await tab();
+  await saveNew(a, 'Первый');
+  check('a template is saved', (await saved()).join() === 'Первый', await saved());
+
+  // someone else (another browser) saves meanwhile: both must survive
+  const other = { format: 'tunatoast-presets', v: 1, presets: [...(await (await fetch(BASE + '/api/presets')).json()).presets, { id: 'x1', name: 'Чужой', settings: {} }] };
+  await fetch(BASE + '/api/presets', { method: 'POST', body: JSON.stringify(other) });
+  await saveNew(a, 'Второй');
+  check('a stale list does not erase a newer one', (await saved()).join() === 'Второй,Первый,Чужой', await saved());
+
+  check('one tab: not greyed', (await a.ev(`nap.hidden`)) === true, await a.ev(`nap.hidden`));
+  const b = await tab();
+  check('second tab greys the first', (await a.ev(`!nap.hidden && document.getElementById('save').closest('[inert]') !== null`)) === true, await a.ev(`nap.hidden`));
+  check('second tab works', (await b.ev(`nap.hidden`)) === true, await b.ev(`nap.hidden`));
+  await a.ev(`nap.querySelector('button').click()`); await sleep(1500);
+  check('«Работать здесь» wakes the first', (await a.ev(`nap.hidden`)) === true, await a.ev(`nap.hidden`));
+  check('and greys the second', (await b.ev(`nap.hidden`)) === false, await b.ev(`nap.hidden`));
+
+  // settings that did not load must not be overwritten
+  const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
+  await fetch(BASE + '/api/settings', { method: 'POST', body: '{"cardLink":"keep.me"}' });
+  await mock({ settingsFail: true });
+  const c = await tab();
+  await c.ev(`save()`); await sleep(300);
+  await mock({ settingsFail: false });
+  check('save is blocked when settings did not load', (await (await fetch(BASE + '/api/settings')).json()).cardLink === 'keep.me', await c.ev(`document.getElementById('status').textContent`));
+
+  // a template changes the look only
+  const d = await tab();
+  await d.ev(`set({ cardLink: 'https://my.link/', position: 'tc', quietScenes: 'Пауза', showMode: 'always' }); usePreset('neon')`);
+  const got = await d.ev(`JSON.stringify([S.cardLink, S.position, S.quietScenes, S.showMode, S.bg, S.preset, document.getElementById('status').textContent])`);
+  check('a template keeps link, place, quiet scenes and mode', got === JSON.stringify(['https://my.link/', 'tc', 'Пауза', 'always', 'gradient', 'neon', 'Есть несохранённые изменения']), got);
+  check('the drawer still names the template', (await d.ev(`document.getElementById('presetName').textContent`)) === 'Неон', await d.ev(`document.getElementById('presetName').textContent`));
+
+  // imported values: only what the editor itself offers
+  const e = await tab();
+  const builtin = await e.ev(`JSON.stringify(TOAST_PRESETS.flatMap((p) => Object.keys(TOAST_DEFAULTS).filter((k) => JSON.stringify(cleanSettings(p.settings)[k]) !== JSON.stringify(p.settings[k])).map((k) => p.id + '.' + k + '=' + JSON.stringify(p.settings[k]))))`);
+  check('every built-in template passes the check unchanged', builtin === '[]', builtin);
+  const bad = await e.ev(`JSON.stringify((({ text, width, position, tFont, separator }) => [text, width, position, tFont, separator])(cleanSettings({ text: 'nope', width: 1e7, position: 'xx', tFont: 'a;b{', separator: '|' })))`);
+  check('unknown names and huge numbers fall back to defaults', bad === JSON.stringify(['title-artist', 400, 'bl', 'Onest', '|']), bad);
+  const kept = await e.ev(`JSON.stringify((({ subColor, tStroke, enterBezier, exitCurve }) => [subColor, tStroke, enterBezier, exitCurve])(cleanSettings({ subColor: '#ffffffcc', tStroke: 0, enterBezier: [0.1, 1.2, 0.3, 1], exitCurve: 'custom' })))`);
+  check('opacity, «no outline» and a drawn curve survive', kept === JSON.stringify(['#ffffffcc', 0, [0.1, 1.2, 0.3, 1], 'custom']), kept);
+
+  // nothing sticks out of the window at any width
+  const f = await tab();
+  for (const width of [861, 1000, 1035, 1036, 1200]) {
+    await f.call('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(400);
+    const over = await f.ev(`Math.round(document.getElementById('save').getBoundingClientRect().right - document.documentElement.clientWidth)`);
+    check(`«Сохранить» is inside the window at ${width} px`, over <= 0, over);
+  }
+} finally { ch.kill(); }
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

@@ -1,0 +1,58 @@
+// the toast against srv.mjs: quiet scenes with the card, mode change, pause seen first, skipping through a pause
+import { OUT } from '../out.mjs';
+import { spawn } from 'node:child_process';
+const BASE = 'http://127.0.0.1:8799';
+const port = 9345 + 1;
+const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}quietprof`, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
+const setS = (o) => fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify(o) });
+let fails = 0;
+const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
+async function tab(url) {
+  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.onopen = r);
+  let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
+  const call = (method, params) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
+  await call('Page.navigate', { url: BASE + url }); await call('Page.bringToFront'); await sleep(1800);
+  const st = () => ev(`({ view, card: cardOn })`);
+  const scene = (n) => ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: ${JSON.stringify(n)} } })); 1`);
+  const key = (cmd) => ev(`dispatchEvent(new CustomEvent('tunaToast:command', { detail: { cmd: ${JSON.stringify(cmd)} } })); 1`);
+  return { ev, st, scene, key };
+}
+try {
+  for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
+  const base = { showSec: 2, enterMs: 100, exitMs: 100, hideOnPause: true, quietScenes: 'Пауза', cardShowSec: 15 };
+  await setS(base);
+  await mock({ hasTrack: true, playing: false, title: 'A', artist: 'B', durationMs: 200000, positionMs: 5000 });
+  let t = await tab('/toast.html');
+  await mock({ playing: true }); await sleep(900);
+  let log = await t.ev(`logBuf.map((x) => x.msg).join('|')`);
+  check('first pause: no absurd duration', !/паузы \d{4,}/.test(log), log);
+
+  // mode «always» and back
+  await setS({ ...base, showMode: 'always' }); await sleep(3200);
+  await setS(base); await sleep(1300);
+  let s = await t.st(); check('back from «always»: the toast leaves', s.view === 'hidden', s);
+
+  // skipping through a pause with a threshold
+  await setS({ ...base, resumeSec: 30 }); await sleep(1300);
+  await mock({ playing: false, title: 'Skipped', positionMs: 0 }); await sleep(900);
+  await mock({ playing: true }); await sleep(900);
+  s = await t.st(); check('a track first seen on pause is announced as new', s.view === 'full', s);
+
+  // quiet scene and the card
+  await t.scene('Игра'); await t.key('card.show'); await t.scene('Пауза'); await sleep(300);
+  s = await t.st(); check('quiet scene hides the card and the toast', !s.card && s.view === 'hidden', s);
+  await t.key('card.show'); s = await t.st(); check('a hotkey still shows it there', s.card, s);
+  await t.key('card.hide'); await t.scene('Игра'); s = await t.st(); check('the toast source does not bring the card back', !s.card, s);
+
+  const c = await tab('/toast.html?only=card');
+  s = await c.st(); check('card source: shows on its own', s.card, s);
+  await c.scene('Пауза'); s = await c.st(); check('card source: hidden on a quiet scene', !s.card, s);
+  await c.scene('Игра'); s = await c.st(); check('card source: back after it', s.card, s);
+  await c.key('card.hide'); await c.scene('Пауза'); await c.scene('Игра'); s = await c.st(); check('card source: put away by hand stays away', !s.card, s);
+} finally { ch.kill(); }
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

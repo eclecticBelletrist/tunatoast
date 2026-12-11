@@ -414,7 +414,7 @@ let cur = null;        // current track
 const PAL0 = [[42, 42, 48], [69, 69, 79], [99, 99, 110]];
 let PAL = PAL0; // cover palette as [r, g, b]
 
-const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgbOf = (hex) => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }; // an eighth pair is opacity
 const rgba = ([r, g, b], a) => `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${a})`;
 const hexToRgba = (hex, a) => rgba(rgbOf(hex), a);
 const CJK = `'Yu Gothic UI', 'Microsoft YaHei UI', 'Malgun Gothic'`; // Windows fonts for Japanese, Chinese, Korean
@@ -748,12 +748,14 @@ function applySettings(next) {
   if (key !== mediaKey) {
     mediaKey = key;
     const img = (src) => Object.assign(document.createElement('img'), { src, alt: '' });
+    // own pictures travel inside the settings; a web address would let a template's author watch and swap it
+    const own = (src) => /^data:image\//i.test(src);
     const icon = $('.icon'), live = $('.live');
     icon.replaceChildren();
-    if (S.icon === 'custom') { if (S.iconData) icon.append(img(S.iconData)); }
+    if (S.icon === 'custom') { if (own(S.iconData)) icon.append(img(S.iconData)); }
     else icon.innerHTML = ICONS[S.icon] || '';
     live.replaceChildren();
-    if (S.live === 'custom') { if (S.liveData) live.append(img(S.liveData)); }
+    if (S.live === 'custom') { if (own(S.liveData)) live.append(img(S.liveData)); }
     else live.innerHTML = LIVE[S.live] || '';
   }
   $('.live').className = `live ${S.live} mo-${S.liveMotion}`;
@@ -961,11 +963,14 @@ function tidy(t) {
   let title = t.title.replace(REMASTER, ''), artist = t.artist;
   const f = title.match(FEAT);
   if (f) {
-    title = title.replace(FEAT, '');
     const split = (x) => x.split(/\s*(?:,|&| and | и )\s*/).filter(Boolean);
     const have = split(artist).map((n) => n.toLowerCase());
     const names = split(f[2]).filter((n) => !have.includes(n.toLowerCase()));
-    if (names.length) artist = [artist, ...names].filter(Boolean).join(', ');
+    // «with» is also an ordinary word («Dancing (With Myself)»): cut it only when it repeats the artist line
+    if (f[1].toLowerCase() !== 'with' || !names.length) {
+      title = title.replace(FEAT, '');
+      if (names.length) artist = [artist, ...names].filter(Boolean).join(', ');
+    }
   }
   return { ...t, title: title.trim() || t.title, artist };
 }
@@ -1038,9 +1043,13 @@ const REST = { change: 'hidden', mini: 'mini', dim: 'dim', always: 'full', hotke
 const VIEW_RU = { hidden: 'скрыт', full: 'показан', mini: 'свёрнут', dim: 'притушен' };
 const preview = () => EMBED && !scenario; // the settings preview keeps the card up while you edit it
 
-function blocked() {
+// a quiet scene hides everything of ours, the toast and the card; a hotkey and the dock still show
+function quiet() {
   const names = (S.quietScenes || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-  if (scene && names.some((n) => scene.toLowerCase().includes(n))) return `сцена «${scene}» в списке тихих`;
+  return scene && names.some((n) => scene.toLowerCase().includes(n)) ? `сцена «${scene}» в списке тихих` : '';
+}
+function blocked() {
+  if (quiet()) return quiet();
   if (S.onlyLive && live === false) return 'нет эфира и записи';
   return '';
 }
@@ -1104,7 +1113,7 @@ function announce(why, force = false) {
   present('full', why, true);
   lastAnnounce = Date.now();
   clearTimeout(settleTimer);
-  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => present(restView(), `прошло ${S.showSec} с`), S.showSec * 1000);
+  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => { settleTimer = 0; present(restView(), `прошло ${S.showSec} с`); }, S.showSec * 1000);
 }
 
 function settingsChanged() {
@@ -1112,7 +1121,7 @@ function settingsChanged() {
   if (!settleTimer || view !== 'full') present(restView(), 'новые настройки');
 }
 
-let pauseLogged = false;
+let pauseLogged = false, unannounced = null;
 // t: {key, title, artist, cover, durationMs, positionMs, playing}
 function onTrack(t) {
   if (!t) { if (cur) log('Spotify: трека нет'); cur = null; present('hidden', 'трека нет'); return; }
@@ -1126,11 +1135,13 @@ function onTrack(t) {
     const ours = cur.positionMs + (t.sampledAt - cur.sampledAt);
     if (Math.abs(ours - t.positionMs) < 600) t.positionMs = ours + (t.positionMs - ours) * 0.1; // drift back gently
   }
-  if (cur && cur.playing && !t.playing) pausedAt = Date.now();
+  // also when the first thing seen is a pause, or the pause came with a new track
+  if (!t.playing && (!cur || cur.playing || cur.key !== t.key)) pausedAt = Date.now();
   cur = t;
   el.classList.toggle('paused', !t.playing);
   el.classList.toggle('nodur', !(t.durationMs > 0));
   if (changed) {
+    unannounced = t.key;
     render(t);
     log(`трек: ${t.title}${t.artist ? ' — ' + t.artist : ''}${t.durationMs ? ' (' + fmt(t.durationMs) + ')' : ''}`);
     midDone = t.durationMs && t.positionMs / t.durationMs > 0.45 ? t.key : '';
@@ -1145,7 +1156,9 @@ function onTrack(t) {
   }
   pauseLogged = false;
   clearTimeout(pauseTimer); pauseTimer = 0;
-  if (changed) {
+  // a track first seen on pause (skipping passes through one) is still new when it plays
+  if (changed || unannounced === t.key) {
+    unannounced = null;
     clearTimeout(playTimer);
     const key = t.key, wait = (S.minPlaySec || 0) * 1000;
     if (S.showMode === 'hotkey' && !preview()) present(restView(), 'новый трек, режим «по хоткею»');
@@ -1160,7 +1173,7 @@ function onTrack(t) {
 
 // reminders, the middle of the track, the card on a schedule
 setInterval(() => {
-  if (cur && cur.playing && !preview() && view !== 'full') {
+  if (cur && cur.playing && !preview() && view !== 'full' && !blocked()) {
     if (S.remindMin > 0 && Date.now() - lastAnnounce > S.remindMin * 60000) announce('напоминание');
     else if (S.remindMid && cur.durationMs >= 120000 && midDone !== cur.key &&
       cur.positionMs + (performance.now() - cur.sampledAt) > cur.durationMs / 2) { midDone = cur.key; announce('середина трека'); }
@@ -1175,6 +1188,8 @@ function setScene(name, from) {
   scene = name;
   log(`сцена: ${name} (${from})`);
   const now = blocked();
+  if (quiet()) { if (cardOn) { cardMuted = cardStays(); cardHide(quiet()); } }
+  else if (cardMuted) { cardMuted = false; cardShow('тихая сцена позади'); }
   if (now && view !== 'hidden' && !pinned) present('hidden', now);
   else if (was && !now && cur && cur.playing) announce('тихая сцена позади');
 }
@@ -1284,6 +1299,8 @@ function toastInk() {
 // ---- the card: a QR code and two lines, in the toast's look
 const card = $('#card');
 let cardOn = false, cardTimer = 0, cardLast = Date.now(), cardKey = '';
+let cardMuted = false; // a card that stays up was put away by a quiet scene: bring it back after
+const cardStays = () => ONLY === 'card' && !S.cardEvery;
 const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
   '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--margin', '--fx', '--enter', '--exit',
   '--ease-enter', '--ease-exit', '--c1', '--c2', '--c3', '--t-box', '--a-box', '--tw', '--th', '--pat-opacity', '--pat-inset', '--pat-x', '--pat-y', '--pat-angle', '--pat-blend',
@@ -1364,10 +1381,11 @@ function cardShow(why) {
   cardOn = true; cardLast = Date.now();
   card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
   clearTimeout(cardTimer);
-  if (S.cardShowSec > 0 && !EMBED && !(ONLY === 'card' && !S.cardEvery)) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
+  if (S.cardShowSec > 0 && !EMBED && !cardStays()) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
   log(`карточка показана: ${why}`); reportState();
 }
 function cardHide(why) {
+  if (why === 'хоткей' || why === 'пульт') cardMuted = false; // put away by hand: stays away
   if (!cardOn) return;
   cardOn = false; clearTimeout(cardTimer);
   card.classList.remove('show');
@@ -1457,10 +1475,10 @@ const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Ma
 })();
 
 
-// The look is made for a 1920×1080 source. On any other size the whole stage is scaled, so a 1280×720
-// or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
+// The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
+// a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
 function fitStage() {
-  const k = Math.min(innerWidth / 1920, innerHeight / 1080), b = document.body.style;
+  const k = Math.min(innerWidth, innerHeight) / 1080, b = document.body.style;
   if (EMBED || !k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = ''; return; }
   Object.assign(b, { transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
 }
@@ -1468,14 +1486,19 @@ addEventListener('resize', fitStage);
 fitStage();
 
 // ---- live data from server.ps1
-let settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1;
+let settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, settingsFailed = false;
 async function poll() {
   try {
     const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     fails = 0;
     if (now.settingsRev !== settingsRev) {
-      settingsRev = now.settingsRev;
-      applySettings(await (await fetch('/api/settings', { cache: 'no-store' })).json());
+      // remembered only once read: a failed read is tried again on the next poll
+      try {
+        const r = await fetch('/api/settings', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+        if (!r.ok) throw new Error(r.status);
+        applySettings(await r.json());
+        settingsRev = now.settingsRev; settingsFailed = false;
+      } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
     }
     if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
     // a command from the dock: run new ones only, not the last one again after a reload
@@ -1524,7 +1547,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'track') demoNext(m.index);
   if (m.type === 'playing' && cur) onTrack({ ...cur, playing: !!m.value, positionMs: Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0)) });
   if (m.type === 'ask') reportState();
-  if (m.type === 'rest') { scenario = false; clearTimeout(settleTimer); present(REST[S.showMode] || 'hidden', 'кнопка «В покое»'); }
+  if (m.type === 'rest') { scenario = false; clearTimeout(settleTimer); settleTimer = 0; present(REST[S.showMode] || 'hidden', 'кнопка «В покое»'); }
   if (m.type === 'hide') { scenario = false; present('hidden', 'кнопка «Спрятать»'); }
   if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); clearTimeout(cycleTimer); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }
   // play the mode once in the preview: the entrance, showSec, then where the mode rests
@@ -1538,7 +1561,7 @@ if (DEMO) {
 } else {
   applySettings({});
   poll();
-  if (ONLY === 'card') setTimeout(() => { if (!S.cardEvery) cardShow('источник карточки'); }, 800);
+  if (ONLY === 'card') setTimeout(() => { if (!cardStays()) return; if (quiet()) cardMuted = true; else cardShow('источник карточки'); }, 800);
 }
 </script>
 </body>

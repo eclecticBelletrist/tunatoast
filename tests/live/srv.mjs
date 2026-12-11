@@ -1,6 +1,7 @@
 // stand-in for server.ps1: files, /api/now (set through /mock?{json}), /api/log, /api/settings, /api/art
 import { ROOT, OUT } from '../out.mjs';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const port = +(process.argv[2] || 8799), life = +(process.argv[3] || 120);
 let st = { hasTrack: false, playing: false, title: '', artist: '', album: '', durationMs: 0, positionMs: 0, art: 0, settingsRev: 1 };
@@ -30,12 +31,22 @@ http.createServer(async (q, s) => {
     s.setHeader('content-type', 'application/json');
     return s.end(JSON.stringify({ ...st, positionMs: Math.min(pos, st.durationMs) }));
   }
+  if (p === '/api/control') { s.statusCode = st.refuse ? 409 : 200; return s.end(); }
+  if (p === '/api/cmd') return s.end('{"ok":true}');
   if (p === '/api/presets') {
     const F = OUT + 'presets.json';
-    if (q.method === 'POST') { const b = await body(q); try { JSON.parse(b); } catch { s.statusCode = 400; return s.end(); } writeFileSync(F, b); return s.end('{"ok":true}'); }
-    return s.end(existsSync(F) ? readFileSync(F) : '{"presets":[]}');
+    const have = () => (existsSync(F) ? readFileSync(F, 'utf8') : '{"presets":[]}');
+    const rev = (t) => createHash('md5').update(t).digest('hex');
+    if (q.method === 'POST') {
+      const b = await body(q); try { JSON.parse(b); } catch { s.statusCode = 400; return s.end(); }
+      if (q.headers['x-rev'] && q.headers['x-rev'] !== rev(have())) { s.statusCode = 409; return s.end(); }
+      writeFileSync(F, b); s.setHeader('x-rev', rev(b)); return s.end('{"ok":true}');
+    }
+    s.setHeader('x-rev', rev(have()));
+    return s.end(have());
   }
   if (p === '/api/settings') {
+    if (q.method !== 'POST' && st.settingsFail) { s.statusCode = 500; return s.end(); }
     if (q.method === 'POST') { settings = await body(q); st.settingsRev++; add('настройки сохранены'); return s.end('{"ok":true}'); }
     return s.end(settings);
   }
