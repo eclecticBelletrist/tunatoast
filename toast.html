@@ -1541,7 +1541,6 @@ let demoIndex = -1;
 function demoNext(index) {
   demoIndex = Number.isInteger(index) ? index % DEMO_TRACKS.length : (demoIndex + 1) % DEMO_TRACKS.length;
   const t = DEMO_TRACKS[demoIndex];
-  if (!t.durationMs && S.hideAds) { onTrack(null); return; } // the ad example: shown only if ads are
   coversReady.then(() => onTrack({ ...t, cover: t.cover ?? (window.DEMO_COVERS || {})[t.cv] ?? '', key: 'demo' + demoIndex + ':' + Date.now(), positionMs: 15000, playing: true }));
 }
 function demoLoop() {

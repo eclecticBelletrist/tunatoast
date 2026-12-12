@@ -1345,11 +1345,11 @@ const CONTROL = {
       put(now() + (e.key === 'ArrowUp' ? 1 : -1) * c.step * (e.shiftKey ? 10 : 1));
       show(true);
     };
-    // drag anywhere on the field to change the value (a click still edits); Shift: ×10
+    // drag by the icon to change the value (a click in the field edits); Shift: ×10
     let moved = false;
     box.onpointerdown = (e) => {
       if (e.button !== 0 || (e.target === input && document.activeElement === input)) return;
-      if (!e.altKey && !e.target.closest('.k')) return; // easy to catch by accident otherwise
+      if (!e.target.closest('.k')) return; // dragging over the field is too easy to catch by accident
       const onInput = e.target === input, x0 = e.clientX, v0 = now();
       if (onInput) e.preventDefault(); // focus only if it turns out to be a click
       moved = false;
