@@ -9,7 +9,7 @@
 //
 // Messages, all JSON. To the server:
 //   {type:'hello', v, spotify, ext}
-//   {type:'state', hasTrack, ad, playing, title, artist, album, durationMs, positionMs, uri, links:{track,album,artist}, liked}
+//   {type:'state', hasTrack, ad, playing, buffering, title, artist, album, durationMs, positionMs, uri, links:{track,album,artist}, liked}
 //     on every change, and each second for the position
 //   {type:'cover', key, mime, data(base64)} or, when the image cannot be read here, {type:'cover', key, url}
 // From the server:
@@ -46,7 +46,7 @@
     const ad = it.type === 'ad' || /^ad/.test(it.provider || '') || m.is_advertisement === 'true';
     const artists = (it.artists || []).map((a) => a.name).filter(Boolean);
     return {
-      hasTrack: !ad, ad, playing: !d.isPaused,
+      hasTrack: !ad, ad, playing: !d.isPaused, buffering: !!d.isBuffering,
       title: it.name || m.title || '',
       artist: artists.join(', ') || m.artist_name || '',
       album: (it.album && it.album.name) || m.album_title || '',
@@ -111,6 +111,11 @@
 
   Spicetify.Player.addEventListener('songchange', push);
   Spicetify.Player.addEventListener('onplaypause', push);
-  setInterval(push, 1000);
+  // Chromium throttles a hidden window's timers to one a minute, and Spotify is usually minimised while streaming:
+  // the server would take the silence for a closed Spotify. A worker's timer is not throttled.
+  try {
+    const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' })));
+    tick.onmessage = push;
+  } catch { setInterval(push, 1000); }
   connect();
 })();

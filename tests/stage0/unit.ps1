@@ -18,7 +18,7 @@ function Find-Session {
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $State = [ordered]@{ hasTrack = $false; playing = $false; title = ''; artist = ''; album = ''; durationMs = 0; positionMs = 0; art = 0; settingsRev = 1; source = 'windows'; links = $null; liked = $false }
 $ArtBytes = $null; $ArtType = 'image/jpeg'; $ArtKey = ''; $ArtTries = 0; $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
-$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $StaleLogged = ''; $NewLen = $null; $NewLenAt = [DateTime]::MinValue
+$LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $TailAt = $null; $StaleLogged = ''; $NewLen = $null; $NewLenAt = [DateTime]::MinValue
 $Log = New-Object System.Collections.Generic.List[object]
 $KeyAt = [DateTimeOffset]::MinValue
 $fails = 0
@@ -37,8 +37,16 @@ function Check($name, $ok) { if ($ok) { "ok   $name" } else { $script:fails++; "
 # an ad names an artist but has no album and no next/previous
 $global:Track.album = ''; $global:Track.next = $false; Update-State
 Check 'ad with an artist is hidden' (-not $State.hasTrack)
+# between two ads the next track shows through for half a second, with its buttons still off
 $global:Track.album = 'Alb'; Update-State
+Check 'right after an ad a track with its buttons off is still the ad' (-not $State.hasTrack -and $State.ad.title -eq 'Song B')
+$TailAt = [DateTime]::UtcNow.AddSeconds(-3); Update-State
+Check 'but not for longer than 2 s' ($State.hasTrack -and -not $State.ad)
 Check 'track with an album is kept although buttons are off' $State.hasTrack
+$global:Track.album = ''; Update-State
+$global:Track.album = 'Alb'; $global:Track.next = $true; Update-State
+Check 'after an ad a track with its buttons on is shown at once' $State.hasTrack
+$global:Track.next = $false
 $global:Track.album = ''; $global:Track.next = $true; Update-State
 Check 'no album with buttons on is held back' (-not $State.hasTrack)
 $global:Track.next = $false; Update-State; $global:Track.next = $true
@@ -75,5 +83,18 @@ $global:Track.title = 'Song G'; Update-State
 Check 'and comes with the new title' ($State.title -eq 'Song G' -and $State.durationMs -eq 150000)
 $global:Track.len = 160000; Update-State; $NewLenAt = [DateTime]::UtcNow.AddSeconds(-2); Update-State
 Check 'a length that stays is taken' ($State.durationMs -eq 160000)
+# the same with Spicetify, where the sign is the player still buffering
+function Spice($ad, $buffering) {
+  $script:SpiceState = [pscustomobject]@{ ad = $ad; buffering = $buffering; hasTrack = (-not $ad); playing = $true; title = $(if ($ad) { 'Ad' } else { 'Song H' }); artist = 'Artist'; album = 'Alb'; durationMs = 180000; positionMs = 500; uri = 'spotify:track:h'; links = $null; liked = $false }
+  $script:SpiceAt = [DateTime]::UtcNow; Update-FromSpice
+}
+Spice $true $false; Spice $false $true
+Check 'spicetify: a buffering track right after an ad is still the ad' (-not $State.hasTrack -and $State.ad.title -eq 'Ad')
+Spice $false $false
+Check 'spicetify: and is shown once it plays' ($State.hasTrack -and -not $State.ad)
+Spice $false $true
+Check 'spicetify: buffering without an ad before hides nothing' $State.hasTrack
+Spice $true $false; Spice $false $true; $TailAt = [DateTime]::UtcNow.AddSeconds(-3); Spice $false $true
+Check 'spicetify: no longer than 2 s' $State.hasTrack
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }

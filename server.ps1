@@ -74,6 +74,7 @@ $ArtTries = 0
 $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
 $NewLen = $null; $NewLenAt = [DateTime]::MinValue
 $LastKey = ''; $LastPlaying = $null; $LastApp = $null; $InAd = $false; $StaleLogged = ''
+$TailAt = $null        # since when the ad's sign has outlived the ad itself
 
 # ---------------------------------------------------------------- journal: the last 15 minutes, in memory
 # The settings page shows it (Журнал); the toast in OBS posts its own lines here too.
@@ -168,6 +169,14 @@ function Note-Ad([bool]$ad, [string]$title, [string]$artist) {
     $script:InAd = $ad
 }
 
+# Between two ads the next track shows through for half a second, still carrying a sign of the ad. After an ad, an
+# item with that sign stays the ad; for 2 s at most, so that a sign that got stuck cannot hide the music.
+function Test-AdTail([bool]$ad, [bool]$sign) {
+    if ($ad -or -not $script:InAd -or -not $sign) { $script:TailAt = $null; return $false }
+    if (-not $script:TailAt) { $script:TailAt = [DateTime]::UtcNow }
+    return ([DateTime]::UtcNow - $script:TailAt).TotalSeconds -lt 2
+}
+
 function Update-State {
     $session = Find-Session
     $app = if ($session) { $session.SourceAppUserModelId } else { '' }
@@ -185,7 +194,9 @@ function Update-State {
 
     # Spotify Free ads come as a track with no album and next/previous disabled; they may name an artist
     $c = $playback.Controls
-    $ad = -not $props.AlbumTitle -and -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
+    $off = -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
+    $ad = -not $props.AlbumTitle -and $off
+    if (Test-AdTail $ad $off) { $State.hasTrack = $false; return }
     Note-Ad $ad ([string]$props.Title) ([string]$props.Artist)
     $verdict = if ($ad) { 'ad' } else { '' }
     # An ad shows up with its buttons still on and loses them up to 10 s later, so no album waits before it is a track.
@@ -363,6 +374,7 @@ function On-Spice([string]$text) {
 function Update-FromSpice {
     $s = $script:SpiceState
     $State.source = 'spicetify'
+    if (Test-AdTail ([bool]$s.ad) ([bool]$s.buffering)) { $State.hasTrack = $false; return }
     Note-Ad ([bool]$s.ad) ([string]$s.title) ([string]$s.artist)
     if ($s.ad -or -not $s.hasTrack -or -not $s.title) { $State.hasTrack = $false; return }
     $State.hasTrack = $true
