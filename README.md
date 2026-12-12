@@ -102,10 +102,10 @@ QR ведёт на вашу ссылку, а со Spicetify ещё и на иг�
 
    ```
    spicetify config extensions tunatoast-spicetify.js
-   spicetify apply
+   spicetify backup apply
    ```
 
-После обновления Spotify выполните `spicetify apply` ещё раз.
+Каждое обновление Spotify стирает правки Spicetify. Чтобы не возиться с этим вручную, запускайте Spotify командой `spicetify auto` (в ярлыке вместо пути к Spotify): она сама применяет Spicetify, когда нужно. Если Spicetify ещё не поддерживает вашу версию Spotify, ничего страшного: TunaToast работает через Windows, пропадают только ссылки для QR, лайк и точное распознавание рекламы.
 
 Без Spicetify TunaToast читает трек из Windows. Если Spicetify отключится, TunaToast переключится на Windows сам.
 

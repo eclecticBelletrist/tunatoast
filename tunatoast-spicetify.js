@@ -4,6 +4,10 @@
 
 /// <reference path="../globals.d.ts" />
 
+// Built to survive Spotify and Spicetify updates: it reads only Spicetify.Player (data, getProgress, events,
+// toggles), every field has a fallback, and any failure just stops the messages: the server then falls back to
+// Windows by itself within 5 s. No settings: the one knob is the port.
+//
 // Spotify cannot open a port, so this connects out to the TunaToast server at ws://127.0.0.1:8787/spicetify
 // and reconnects whenever the server comes up. Another port: localStorage['tunatoast:port'].
 //
@@ -38,12 +42,19 @@
     return u.startsWith('https://') ? u : ''; // local files have no picture Spotify can give out
   }
 
+  // getProgress() is the stable call; the raw fields are the fallback if it ever disappears
+  function position(d) {
+    try { return Math.round(Spicetify.Player.getProgress()); } catch { /* fall through */ }
+    const at = +d.positionAsOfTimestamp || 0;
+    return Math.round(d.isPaused || !d.timestamp ? at : at + (Date.now() - d.timestamp));
+  }
+
   function state() {
     const d = Spicetify.Player.data;
     const it = d && d.item;
     if (!it) return { hasTrack: false };
     const m = it.metadata || {};
-    const ad = it.type === 'ad' || /^ad/.test(it.provider || '') || m.is_advertisement === 'true';
+    const ad = it.type === 'ad' || /^ad/.test(it.provider || '') || m.is_advertisement === 'true' || /^spotify:ad:/.test(it.uri || '');
     const artists = (it.artists || []).map((a) => a.name).filter(Boolean);
     return {
       hasTrack: !ad, ad, playing: !d.isPaused, buffering: !!d.isBuffering,
@@ -51,7 +62,7 @@
       artist: artists.join(', ') || m.artist_name || '',
       album: (it.album && it.album.name) || m.album_title || '',
       durationMs: +(d.duration || (it.duration && it.duration.milliseconds) || m.duration || 0),
-      positionMs: Math.round(Spicetify.Player.getProgress()),
+      positionMs: position(d),
       uri: it.uri || '',
       links: {
         track: it.isLocal ? '' : link(it.uri),
@@ -84,15 +95,24 @@
   }
 
   // also each second: the position, and a sign of life for the server
+  let failed = false;
   function push() {
-    const { cover, ...out } = state();
-    send({ type: 'state', ...out });
-    if (out.uri && out.uri !== coverKey) { coverKey = out.uri; sendCover(out.uri, cover); }
+    try {
+      const { cover, ...out } = state();
+      send({ type: 'state', ...out });
+      if (out.uri && out.uri !== coverKey) { coverKey = out.uri; sendCover(out.uri, cover); }
+      failed = false;
+    } catch (e) {
+      // say nothing: the server notices the silence and reads Windows instead
+      if (!failed) console.warn('[TunaToast] cannot read the player, Spotify changed?', e);
+      failed = true;
+    }
   }
 
   function command(cmd) {
     const P = Spicetify.Player;
-    ({ toggle: () => P.togglePlay(), next: () => P.next(), prev: () => P.back(), like: () => P.toggleHeart() }[cmd] || (() => {}))();
+    try { ({ toggle: () => P.togglePlay(), next: () => P.next(), prev: () => P.back(), like: () => P.toggleHeart() }[cmd] || (() => {}))(); }
+    catch (e) { console.warn('[TunaToast] command failed:', cmd, e); }
     setTimeout(push, 300);
   }
 
