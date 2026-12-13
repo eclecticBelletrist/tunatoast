@@ -94,7 +94,6 @@ try {
   s = await st(); check('card shows', s.card, s);
   await shot('flow-card');
   await sleep(2200); s = await st(); check('card hides after its time', !s.card, s);
-
   await sleep(2500);
   const j = await (await fetch(BASE + '/api/log')).json();
   const mine = j.entries.filter((e) => e.src === 'тост');
@@ -104,4 +103,27 @@ try {
   for (const e of mine.slice(-12)) console.log(new Date(e.t).toLocaleTimeString('ru-RU'), e.msg);
   const errs = j.entries.filter((e) => e.lvl === 'err');
   check('journal: no JS errors', !errs.length, errs);
+
+  // progress: no frames are asked for while there is nothing to draw, and a card on its own keeps its ring moving
+  await ev(`window.raf = 0; const own = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => { window.raf++; return own(f); }; 1`);
+  const frames = async () => { await ev(`window.raf = 0`); await sleep(1000); return ev(`window.raf`); };
+  const ring = () => ev(`document.querySelector('.ptrace.card .tf path').getAttribute('stroke-dasharray')`);
+  const bar = () => ev(`+document.querySelector('.foot .pbar').style.getPropertyValue('--p')`);
+  await mode({ showMode: 'hotkey', progress: 'inline', cardShowSec: 0 });
+  await sleep(2500);
+  let n = await frames(); check('progress: a hidden toast asks for no frames', n === 0, n);
+  await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(600);
+  n = await frames(); check('progress: nor does the card on its own', n === 0, n);
+  await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(300);
+  await mock({ positionMs: 100000 }); await sleep(1300);
+  await fire('tunaToast:command', { cmd: 'toast.show' }); await sleep(150);
+  const p1 = await bar(); await sleep(1500); const p2 = await bar();
+  check('progress: the bar is current on entry and then moves', p1 > 0.49 && p2 > p1, [p1, p2]);
+
+  await mode({ showMode: 'hotkey', progress: 'outline' });
+  await fire('tunaToast:command', { cmd: 'toast.pin' }); await sleep(600);
+  const d1 = await ring(); await sleep(1500); const d2 = await ring();
+  check('progress: the outline around the toast moves', !!d1 && d1 !== d2, [d1, d2]);
+  const after = (await (await fetch(BASE + '/api/log')).json()).entries.filter((e) => e.lvl === 'err');
+  check('progress: no JS errors', !after.length, after);
 } finally { ch.kill(); console.log(fails ? `\n${fails} FAILED` : '\nall passed'); }

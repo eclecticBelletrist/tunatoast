@@ -1146,6 +1146,7 @@ function onTrack(t) {
   cur = t;
   el.classList.toggle('paused', !t.playing);
   el.classList.toggle('nodur', !(t.durationMs > 0));
+  wakeProgress(); // the length of a track can arrive after the card is already up
   if (changed) {
     unannounced = t.key;
     render(t);
@@ -1447,39 +1448,43 @@ function drawWave(bar, p, now) {
 }
 
 const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-(function tickProgress() {
-  if (cur && cur.durationMs > 0 && (el.classList.contains('show') || EMBED)) {
-    const pos = Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0));
-    const p = pos / cur.durationMs;
-    // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
-    // this looks the same as every frame at a fraction of the work. --p goes on the pieces themselves,
-    // since on the card it would restyle the whole card.
-    const moved = (n, len) => { const px = p * len; if (Math.abs(px - n.px) < 0.25) return false; n.px = px; return true; };
-    const now = performance.now();
-    for (const n of document.querySelectorAll('.pbar:not(.hidden), .wash:not(.hidden)')) {
-      const go = moved(n, n.clientWidth);
-      if (go) n.style.setProperty('--p', p.toFixed(5));
-      // the wave runs every frame while it ripples; flat and still, it waits like the rest
-      if (n.classList.contains('s-wave') && (go || !n.amp || n.amp.a || n.amp.to)) drawWave(n, p, now);
-    }
-    for (const tr of document.querySelectorAll('.ptrace:not(.hidden)')) {
-      if (!tr.len || !moved(tr, tr.len)) continue;
-      tr.querySelector('.tf path').setAttribute('stroke-dasharray', `${p * tr.len} ${tr.len + 1}`);
-      if (S.progressHead !== 'none') {
-        const pt = tr.querySelector('.tf path').getPointAtLength(p * tr.len), c = tr.querySelector('circle');
-        c.setAttribute('cx', pt.x);
-        c.setAttribute('cy', pt.y);
-      }
-    }
-    const split = $('.foot').classList.contains('split');
-    const rest = { elapsed: '', both: fmt(cur.durationMs), left: '−' + fmt(cur.durationMs - pos), none: '' }[S.time];
-    const t0 = split ? fmt(pos) : '';
-    const t1 = split ? rest : { elapsed: fmt(pos), both: `${fmt(pos)} / ${fmt(cur.durationMs)}`, left: rest, none: '' }[S.time];
-    if ($('.t0').textContent !== t0) $('.t0').textContent = t0;
-    if ($('.t1').textContent !== t1) $('.t1').textContent = t1;
+// frames are asked for only while there is progress to draw: asking costs a hidden source 1–2% of a thread
+let ticking = false;
+function tickProgress() {
+  ticking = !!cur && cur.durationMs > 0 && (EMBED || el.classList.contains('show'));
+  if (!ticking) return;
+  const pos = Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0));
+  const p = pos / cur.durationMs;
+  // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
+  // this looks the same as every frame at a fraction of the work. --p goes on the pieces themselves,
+  // since on the card it would restyle the whole card.
+  const moved = (n, len) => { const px = p * len; if (Math.abs(px - n.px) < 0.25) return false; n.px = px; return true; };
+  const now = performance.now();
+  for (const n of document.querySelectorAll('.pbar:not(.hidden), .wash:not(.hidden)')) {
+    const go = moved(n, n.clientWidth);
+    if (go) n.style.setProperty('--p', p.toFixed(5));
+    // the wave runs every frame while it ripples; flat and still, it waits like the rest
+    if (n.classList.contains('s-wave') && (go || !n.amp || n.amp.a || n.amp.to)) drawWave(n, p, now);
   }
+  for (const tr of document.querySelectorAll('.ptrace:not(.hidden)')) {
+    if (!tr.len || !moved(tr, tr.len)) continue;
+    tr.querySelector('.tf path').setAttribute('stroke-dasharray', `${p * tr.len} ${tr.len + 1}`);
+    if (S.progressHead !== 'none') {
+      const pt = tr.querySelector('.tf path').getPointAtLength(p * tr.len), c = tr.querySelector('circle');
+      c.setAttribute('cx', pt.x);
+      c.setAttribute('cy', pt.y);
+    }
+  }
+  const split = $('.foot').classList.contains('split');
+  const rest = { elapsed: '', both: fmt(cur.durationMs), left: '−' + fmt(cur.durationMs - pos), none: '' }[S.time];
+  const t0 = split ? fmt(pos) : '';
+  const t1 = split ? rest : { elapsed: fmt(pos), both: `${fmt(pos)} / ${fmt(cur.durationMs)}`, left: rest, none: '' }[S.time];
+  if ($('.t0').textContent !== t0) $('.t0').textContent = t0;
+  if ($('.t1').textContent !== t1) $('.t1').textContent = t1;
   requestAnimationFrame(tickProgress);
-})();
+}
+const wakeProgress = () => { if (!ticking) tickProgress(); };
+new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilter: ['class'] });
 
 
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
