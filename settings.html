@@ -13,7 +13,7 @@
     --fg: #e9e9ec; --muted: #9d9da6; --faint: #72727b; --sel: #0c8ce9;
     --scene: radial-gradient(circle at 28% 30%, #44506a, transparent 55%), radial-gradient(circle at 78% 75%, #6a444c, transparent 50%), #202228;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--app); color: var(--fg); font: 12px/1.4 'Golos Text', 'Segoe UI', system-ui, sans-serif;
          display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -114,6 +114,7 @@
   .jhead > button:not(.icon-btn) { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); }
   .jhead > button:hover { background: var(--field-hi); }
   .jfilter { width: auto; }
+  .seg.jfilter button { flex: none; padding: 0 10px; }
   .jstate { margin: 0; padding: 0 16px 10px; color: var(--muted); border-bottom: 1px solid var(--line); }
   .jlist { overflow: auto; padding: 6px 0; font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
   .jrow { display: grid; grid-template-columns: 64px 56px minmax(0, 1fr); gap: 8px; padding: 1px 16px; }
@@ -160,8 +161,8 @@
   .stage iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; color-scheme: normal; z-index: 1; }
   .tools { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1120px; }
   .tools .grow { flex: 1; }
-  .grp select { height: 28px; max-width: 260px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--field); color: var(--fg); font: inherit; }
-  .grp select:focus-visible { outline: 2px solid var(--sel); }
+  #track { width: 220px; }
+  #track .pop button { color: var(--fg); }
   .dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1120px; }
   .grp { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .grp > .cap { margin: 0 6px 0 8px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
@@ -326,7 +327,9 @@
   .flags .icon-btn { width: 28px; height: 28px; }
   .flags .icon-btn[aria-pressed=true] { background: var(--field-hi); color: var(--fg); }
   .check { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
-  .check input { width: 14px; height: 14px; margin: 0; accent-color: var(--sel); flex-shrink: 0; }
+  .check input { appearance: none; width: 14px; height: 14px; margin: 0; flex-shrink: 0; cursor: pointer; background: var(--field); border: 1px solid var(--edge); border-radius: 4px; }
+  .check input:checked { background: var(--sel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5.5' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E") center / 12px no-repeat; border-color: var(--sel); }
+  .check input:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chips button { height: 24px; padding: 0 9px; border: 0; border-radius: 12px; background: var(--field); color: var(--muted); }
   .chips button[aria-pressed=true] { color: var(--fg); box-shadow: inset 0 0 0 1px var(--sel); }
@@ -442,7 +445,7 @@
                 text-align: start; white-space: nowrap; overflow: hidden; }
   .pop button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pop button .m { color: var(--muted); font-size: 12px; font-family: 'Golos Text', sans-serif; font-weight: 400; font-style: normal; }
-  .pop.fonts button { font-size: 16px; }
+  .pop.fonts button { font-size: 16px; flex-wrap: wrap; row-gap: 0; } /* a wide face gets its sample on a second line */
   .pop.weights { min-width: 200px; width: max-content; }
   .pop.fonts, .pop.curves { width: 320px; }
   .pop.weights button { font-size: 16px; }
@@ -572,13 +575,7 @@
       <div class="grp" role="group" aria-label="Пример трека в превью">
         <span class="cap">Трек</span>
         <button id="pause" data-i="pause" aria-pressed="false" title="Поставить на паузу: бегунок встаёт, волна затихает, плашка может спрятаться" aria-label="Пауза"></button>
-        <select id="track" aria-label="Пример трека">
-          <option value="0">TUNAMATICA</option>
-          <option value="1">song for my lost coast friends</option>
-          <option value="2">≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞</option>
-          <option value="3">Can! Pow! Tuna!</option>
-          <option value="4">Рекламная пауза</option>
-        </select>
+        <div class="pick small" id="track"><button type="button" aria-haspopup="listbox" aria-label="Пример трека"><span></span></button><div class="pop"><small>Пример трека</small></div></div>
         <button id="next" data-i="skip" title="Следующий пример по кругу" aria-label="Дальше"></button>
       </div>
     </div>
@@ -1247,8 +1244,9 @@ function dropdown(box, trigger, list, onOpen) {
     const t = trigger.getBoundingClientRect(), m = 8, vh = innerHeight, st = list.style;
     if (t.bottom < 0 || t.top > vh) { close(); return; }
     st.maxHeight = Math.min(560, vh - 2 * m) + 'px';
-    st.left = Math.max(m, box.closest('.inspector').getBoundingClientRect().left - m - list.offsetWidth) + 'px';
-    st.top = Math.max(m, Math.min(t.top - 5, vh - m - list.offsetHeight)) + 'px';
+    const side = box.closest('.inspector'); // the controls under the preview open theirs upwards
+    st.left = Math.max(m, side ? side.getBoundingClientRect().left - m - list.offsetWidth : Math.min(t.left, innerWidth - m - list.offsetWidth)) + 'px';
+    st.top = Math.max(m, side ? Math.min(t.top - 5, vh - m - list.offsetHeight) : t.top - 4 - list.offsetHeight) + 'px';
   };
   const close = () => {
     if (list.hidden) return;
@@ -2593,8 +2591,23 @@ document.getElementById('scenario').onclick = () => send({ type: 'scenario' });
 cardToggle.onclick = () => send({ type: 'cmd', cmd: cardToggle.getAttribute('aria-pressed') === 'true' ? 'card.hide' : 'card.show' });
 document.getElementById('cardagain').onclick = () => { send({ type: 'cmd', cmd: 'card.hide' }); setTimeout(() => send({ type: 'cmd', cmd: 'card.show' }), (S.exitMs || 400) + 200); };
 document.getElementById('pause').onclick = () => send({ type: 'playing', value: document.getElementById('pause').getAttribute('aria-pressed') === 'true' });
-const trackSel = document.getElementById('track');
-trackSel.onchange = () => send({ type: 'track', index: +trackSel.value });
+const SAMPLES = ['TUNAMATICA', 'song for my lost coast friends', '≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞', 'Can! Pow! Tuna!', 'Рекламная пауза'];
+const trackBox = document.getElementById('track'), trackBtn = trackBox.querySelector('button'), trackList = trackBox.querySelector('.pop');
+trackBtn.insertAdjacentHTML('beforeend', svg('chev'));
+const closeTracks = dropdown(trackBox, trackBtn, trackList);
+SAMPLES.forEach((name, index) => {
+  const b = button(null);
+  b.dataset.v = index;
+  b.append(make('span', null, name));
+  b.onclick = () => { closeTracks(); showSample(index); send({ type: 'track', index }); };
+  trackList.append(b);
+});
+function showSample(index) {
+  if (!SAMPLES[index]) return;
+  trackBtn.querySelector('span').textContent = SAMPLES[index];
+  for (const b of trackList.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', +b.dataset.v === index);
+}
+showSample(0);
 // what the preview says about itself: shown or hidden, paused, which sample, whether the card is up
 const VIEW_LABEL = { hidden: 'Спрятан', full: 'Показан', mini: 'Свёрнут до картинки', dim: 'Притушен' };
 addEventListener('message', (e) => {
@@ -2608,7 +2621,7 @@ addEventListener('message', (e) => {
   document.getElementById('pause').setAttribute('aria-pressed', String(!m.playing));
   const up = m.view !== 'hidden';
   for (const [b, on] of [[toastToggle, up], [cardToggle, m.card]]) { b.setAttribute('aria-pressed', String(on)); }
-  if (document.activeElement !== trackSel && m.track !== undefined) trackSel.value = String(m.track);
+  showSample(m.track);
   const changed = m.card !== cardUp || up !== toastUp;
   cardUp = m.card; toastUp = up;
   if (changed) layoutStage(); else fitStage();

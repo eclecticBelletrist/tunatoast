@@ -72,6 +72,41 @@ try {
   const kept = await e.ev(`JSON.stringify((({ subColor, tStroke, enterBezier, exitCurve }) => [subColor, tStroke, enterBezier, exitCurve])(cleanSettings({ subColor: '#ffffffcc', tStroke: 0, enterBezier: [0.1, 1.2, 0.3, 1], exitCurve: 'custom' })))`);
   check('opacity, «no outline» and a drawn curve survive', kept === JSON.stringify(['#ffffffcc', 0, [0.1, 1.2, 0.3, 1], 'custom']), kept);
 
+  // the sample track list is the editor's own, not the system's
+  const g = await tab();
+  const sys = await g.ev(`[...document.querySelectorAll('select')].filter((s) => s.getClientRects().length).map((s) => s.id)`);
+  check('no system dropdown is on screen', Array.isArray(sys) && !sys.length, sys);
+  const open = await g.ev(`(async () => { document.querySelector('#track > button').click(); await new Promise((r) => setTimeout(r, 100));
+    const l = document.querySelector('#track .pop').getBoundingClientRect(), b = document.querySelector('#track > button').getBoundingClientRect();
+    return [!document.querySelector('#track .pop').hidden, l.top >= 0 && l.left >= 0 && l.right <= innerWidth && l.bottom <= b.top]; })()`);
+  check('the track list opens above its button, inside the window', JSON.stringify(open) === '[true,true]', open);
+  const picked = await g.ev(`(async () => { document.querySelectorAll('#track [data-v]')[3].click(); await new Promise((r) => setTimeout(r, 800));
+    return [document.querySelector('#track .pop').hidden, document.querySelector('#track > button > span').textContent, document.getElementById('preview').contentDocument.querySelector('.toast').textContent.includes('Can! Pow! Tuna!')]; })()`);
+  check('a picked track closes the list and reaches the preview', JSON.stringify(picked) === '[true,"Can! Pow! Tuna!",true]', picked);
+  const next = await g.ev(`(async () => { document.getElementById('next').click(); await new Promise((r) => setTimeout(r, 800));
+    return [document.querySelector('#track > button > span').textContent, document.querySelector('#track [aria-pressed=true]').textContent]; })()`);
+  check('«Дальше» moves the list too', JSON.stringify(next) === '["Рекламная пауза","Рекламная пауза"]', next);
+  const esc = await g.ev(`(() => { const t = document.querySelector('#track > button'); t.click(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return [document.querySelector('#track .pop').hidden, document.activeElement === t]; })()`);
+  check('Escape closes the list and keeps focus', JSON.stringify(esc) === '[true,true]', esc);
+
+  // nothing on the page is drawn by the system
+  const looks = await g.ev(`(async () => { document.querySelector('[data-expert="1"]').click(); document.getElementById('journal-open').click(); await new Promise((r) => setTimeout(r, 500));
+    const out = [getComputedStyle(document.getElementById('inspector')).scrollbarWidth, getComputedStyle(document.querySelector('.check input')).appearance,
+      [...document.querySelectorAll('.jfilter button')].filter((b) => b.scrollWidth > b.clientWidth || b.clientWidth - parseFloat(getComputedStyle(b).fontSize) < b.textContent.length * 3).map((b) => b.textContent),
+      [...document.querySelectorAll('.jfilter button')].map((b) => parseFloat(getComputedStyle(b).paddingLeft) >= 8)];
+    document.getElementById('journal-close').click(); return out; })()`);
+  check('thin scrollbars, own checkboxes, journal filter has room', JSON.stringify(looks) === '["thin","none",[],[true,true,true,true]]', looks);
+
+  // the widest faces must fit their row in the font list, name and sample both; the mock serves no font files,
+  // so the width of «Press Start 2P» and «Rubik Mono One» is made with letter spacing
+  const cut = await g.ev(`(async () => { const b = [...document.querySelectorAll('.pick.font > button')].find((x) => x.getClientRects().length); b.scrollIntoView({ block: 'center' }); b.click();
+    await new Promise((r) => setTimeout(r, 300)); await document.fonts.ready; await new Promise((r) => setTimeout(r, 1500));
+    const list = b.parentElement.querySelector('.pop'), spans = [...list.querySelectorAll('[data-font] span')];
+    spans.forEach((x) => { x.style.letterSpacing = '6px'; });
+    const out = [list.hidden, spans.length, spans.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent), list.clientWidth]; b.click(); return out; })()`);
+  check('no font name or sample is cut off in the font list', cut[0] === false && cut[1] > 40 && cut[3] > 0 && !cut[2].length, cut);
+
   // nothing sticks out of the window at any width
   const f = await tab();
   for (const width of [861, 1000, 1035, 1036, 1200]) {
