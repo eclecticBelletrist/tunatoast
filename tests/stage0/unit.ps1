@@ -20,6 +20,7 @@ $State = [ordered]@{ hasTrack = $false; playing = $false; title = ''; artist = '
 $ArtBytes = $null; $ArtType = 'image/jpeg'; $ArtKey = ''; $ArtTries = 0; $ArtSince = [DateTime]::MinValue; $ArtLast = [DateTime]::MinValue
 $LastKey = ''; $LastPlaying = $null; $LastApp = ''; $InAd = $false; $TailAt = $null; $StaleLogged = ''; $NewLen = $null; $NewLenAt = [DateTime]::MinValue
 $Log = New-Object System.Collections.Generic.List[object]
+$Problems = [ordered]@{}; $Ads = @{ count = 0; last = @() }; $CleanTitle = $true
 $KeyAt = [DateTimeOffset]::MinValue
 $fails = 0
 function Poll($label) {
@@ -96,5 +97,74 @@ Spice $false $true
 Check 'spicetify: buffering without an ad before hides nothing' $State.hasTrack
 Spice $true $false; Spice $false $true; $TailAt = [DateTime]::UtcNow.AddSeconds(-3); Spice $false $true
 Check 'spicetify: no longer than 2 s' $State.hasTrack
+# a cover the server downloads itself must not hold up the loop: the answer is picked up when it is there
+Add-Type -AssemblyName System.Net.Http
+function Answer($code) {
+  $r = New-Object System.Net.Http.HttpResponseMessage($code)
+  $r.Content = New-Object System.Net.Http.ByteArrayContent(, [byte[]]@(7, 8, 9))
+  $r.Content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('image/png')
+  return , $r
+}
+$pending = New-Object 'System.Threading.Tasks.TaskCompletionSource[System.Net.Http.HttpResponseMessage]'
+$ArtKey = 'spotify:track:c'; $ArtBytes = $null; $art = $State.art
+$CoverJob = @{ key = 'spotify:track:c'; task = $pending.Task }
+Complete-Cover
+Check 'a cover still downloading is waited for' ($CoverJob -and -not $ArtBytes)
+$pending.SetResult((Answer 200)); Complete-Cover
+Check 'and taken when it is there' ($ArtBytes.Length -eq 3 -and $ArtType -eq 'image/png' -and $State.art -eq $art + 1 -and -not $CoverJob)
+$ArtBytes = $null; $CoverJob = @{ key = 'spotify:track:old'; task = [System.Threading.Tasks.Task]::FromResult((Answer 200)) }; Complete-Cover
+Check 'the cover of a track already gone is dropped' (-not $ArtBytes -and -not $CoverJob)
+# a download that failed is tried again, the same way Windows covers are: six quick tries, then every 5 s for a minute
+function Failed($code, $tries) { $script:CoverJob = @{ key = 'spotify:track:c'; url = 'https://10.255.255.1/x'; since = [DateTime]::UtcNow; tries = $tries; task = [System.Threading.Tasks.Task]::FromResult((Answer $code)) }; Complete-Cover }
+$n = $Log.Count; Failed 404 1
+Check 'an error answer is no cover, and another try is set' (-not $ArtBytes -and $CoverJob -and -not $CoverJob.task -and $Log.Count -eq $n + 1 -and $Log[$Log.Count - 1].lvl -eq 'warn')
+Check 'the second try comes soon' (($CoverJob.at - [DateTime]::UtcNow).TotalSeconds -le 1)
+Complete-Cover
+Check 'but not before its time' (-not $CoverJob.task)
+$CoverJob.at = [DateTime]::UtcNow; Complete-Cover
+Check 'and then it starts' ($CoverJob.task -and $CoverJob.tries -eq 2)
+$n = $Log.Count; Failed 404 7
+Check 'after six tries the next is 5 s away, without another line in the journal' (($CoverJob.at - [DateTime]::UtcNow).TotalSeconds -gt 4 -and $Log.Count -eq $n)
+$CoverJob.since = [DateTime]::UtcNow.AddSeconds(-61); $CoverJob.task = [System.Threading.Tasks.Task]::FromResult((Answer 404)); Complete-Cover
+Check 'after a minute it stops trying' (-not $CoverJob)
+$late = New-Object 'System.Threading.Tasks.TaskCompletionSource[System.Net.Http.HttpResponseMessage]'; $late.SetCanceled()
+$n = $Log.Count; $CoverJob = @{ key = 'spotify:track:c'; url = 'https://10.255.255.1/x'; since = [DateTime]::UtcNow; tries = 1; task = $late.Task }; Complete-Cover
+Check 'a timeout is tried again too' (-not $ArtBytes -and $CoverJob -and $Log.Count -eq $n + 1 -and $Log[$Log.Count - 1].lvl -eq 'warn')
+$CoverJob = @{ key = 'spotify:track:c'; url = 'https://10.255.255.1/x'; since = [DateTime]::UtcNow; tries = 3; task = $null; at = [DateTime]::UtcNow }; $ArtKey = 'spotify:track:d'; Complete-Cover
+Check 'no more tries once the track has changed' (-not $CoverJob)
+# nobody answers on this address: the start must come back at once, the failure later
+$ArtKey = 'spotify:track:c'; $sw = [System.Diagnostics.Stopwatch]::StartNew(); Start-Cover 'spotify:track:c' 'https://10.255.255.1/x'
+Check 'starting a download does not wait for it' ($sw.ElapsedMilliseconds -lt 1000 -and $CoverJob.task)
+for ($i = 0; $i -lt 80 -and $CoverJob.task; $i++) { Start-Sleep -Milliseconds 100; Complete-Cover }
+Check 'and the attempt gives up by itself' (-not $CoverJob.task -and -not $ArtBytes)
+# now-playing.txt and /api/song carry the same clean title as the toast
+function Song($title, $artist) { $State.hasTrack = $true; $State.title = $title; $State.artist = $artist; $State.links = $null; (Get-Song) -replace ([string][char]0x2014), '-' }
+Check 'song: "- Remastered 2011" is cut' ((Song 'Time - Remastered 2011' 'A') -ceq 'A - Time')
+Check 'song: "(2009 Remaster)" is cut' ((Song 'Time (2009 Remaster)' 'A') -ceq 'A - Time')
+Check 'song: a featured artist moves to the artist' ((Song 'Time (feat. B & C)' 'A') -ceq 'A, B, C - Time')
+Check 'song: and is not repeated' ((Song 'Time (with B)' 'A, B') -ceq 'A, B - Time')
+Check 'song: "with" as a word stays' ((Song 'Dancing (With Myself)' 'A') -ceq 'A - Dancing (With Myself)')
+Check 'song: a title that is nothing but the note stays' ((Song '(Remastered)' 'A') -ceq 'A - (Remastered)')
+Note-Settings '{"cleanTitle":false}'
+Check 'song: left alone with the setting off' ((Song 'Time - Remastered 2011' 'A') -ceq 'A - Time - Remastered 2011')
+Note-Settings '{"margin":1}'
+Check 'song: cleaned when the setting is not saved yet' ((Song 'Time - Remastered' 'A') -ceq 'A - Time')
+$State.hasTrack = $false
+# a font that has to be downloaded is answered later, not waited for
+$FontFails = @{}; $FontCache = Join-Path ([System.IO.Path]::GetTempPath()) "tt-unit-fonts-$PID"
+function Font($code, $type, $css) {
+  $r = Answer $code; $r.Content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue($type)
+  $client = [pscustomobject]@{ closed = $false }; $client | Add-Member ScriptMethod Close { $this.closed = $true }
+  $job = @{ client = $client; stream = (New-Object System.IO.MemoryStream); url = "https://fonts.example/$code/$type"; file = (Join-Path $FontCache "f$code"); css = $css; task = [System.Threading.Tasks.Task]::FromResult($r) }
+  $script:FontJobs.Add($job); Complete-Fonts; return $job
+}
+$FontJobs = New-Object System.Collections.Generic.List[object]
+$j = Font 200 'font/woff2' $false; $out = [System.Text.Encoding]::ASCII.GetString($j.stream.ToArray())
+Check 'fonts: a downloaded font is sent, saved and the connection closed' ($out -match '^HTTP/1.1 200' -and $out -match 'font/woff2' -and (Test-Path $j.file) -and $j.client.closed -and -not $FontJobs.Count)
+$j = Font 201 'text/html' $false; $out = [System.Text.Encoding]::ASCII.GetString($j.stream.ToArray())
+Check 'fonts: a stub page is refused, not saved, not asked for again' ($out -match '^HTTP/1.1 502' -and -not (Test-Path $j.file) -and $FontFails[$j.url] -and $j.client.closed)
+$j = Font 404 'font/woff2' $false; $out = [System.Text.Encoding]::ASCII.GetString($j.stream.ToArray())
+Check 'fonts: an error answer is a 502' ($out -match '^HTTP/1.1 502' -and -not (Test-Path $j.file) -and $j.client.closed)
+Remove-Item -Recurse -Force $FontCache -ErrorAction SilentlyContinue
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }

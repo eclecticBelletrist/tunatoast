@@ -37,6 +37,16 @@ rm "$big"
 for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/127.0.0.1/8797; sleep 6) & done
 sleep 0.3
 chk "10 idle connections: still answers at once" "$(c --max-time 1.5 $B/api/now)" 200
+# half a request must not hold the others; a request in pieces is still answered
+(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'GET /api/now HTTP/1.1\r\n' >&3; sleep 4) &
+sleep 0.3
+chk "half a request: others are answered at once" "$(c --max-time 0.7 $B/api/now)" 200
+ans() { timeout 5 head -1 <&3 | tr -d '\r'; }
+chk "a request in two pieces" "$(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'GET /api/now HTTP/1.1\r\nHo' >&3; sleep 0.4; printf 'st: 127.0.0.1:8797\r\n\r\n' >&3; ans)" "HTTP/1.1 200 OK"
+chk "a body in two pieces" "$(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'POST /api/cmd HTTP/1.1\r\nHost: 127.0.0.1:8797\r\nContent-Length: 19\r\n\r\n{"cmd":' >&3; sleep 0.4; printf '"card.hide"}' >&3; ans)" "HTTP/1.1 200 OK"
+start=$(date +%s)
+chk "half a request is dropped, not answered" "$(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'GET /api/now HT' >&3; timeout 6 cat <&3 | head -1)" ""
+chk "and within about 2 s" "$(test $(($(date +%s) - start)) -le 4 && echo yes)" yes
 # stage 1
 chk "song says so without track" "$(curl -s $B/api/song)" "Сейчас ничего не играет"
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
@@ -44,7 +54,7 @@ chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.sho
 chk "cmd foreign" $(c -X POST -H "Origin: https://evil.example" -d '{"cmd":"card.show"}' $B/api/cmd) 403
 chk "fonts for a foreign page refused" $(c -H "Sec-Fetch-Site: cross-site" "$B/fonts/css?family=Onest") 403
 chk "fonts for another local port refused" $(c -H "Sec-Fetch-Site: same-site" "$B/fonts/css?family=Onest") 403
-curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']=={'n':1,'cmd':'card.show'} else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
+curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']=={'n':2,'cmd':'card.show'} else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.hide','card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
 chk "bundled font css" $(c "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap") 200
 f=$(curl -s "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap" | grep -o "/fonts/file/[^)]*" | head -1)
 chk "bundled font file" $(c "$B$f") 200

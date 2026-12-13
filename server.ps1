@@ -130,10 +130,35 @@ function Read-Cover($props) {
     return $true
 }
 
+# the same clean-up as tidy() in toast.html: "Song - Remastered 2011", "Song (2009 Remaster)", "Song (feat. X)"
+function Get-Tidy([string]$title, [string]$artist) {
+    $remaster = [regex]'(?i)\s+[-–—]\s+(\d{4}\s+)?(digital(ly)?\s+)?remaster(ed)?(\s+(version|\d{4}))*\s*$|\s*[([](\d{4}\s+)?(digital(ly)?\s+)?remaster(ed)?[^)\]]*[)\]]'
+    $feat = [regex]'(?i)\s*[([]\s*(feat\.?|ft\.?|featuring|with)\s+([^)\]]+)[)\]]'
+    $clean = $remaster.Replace($title, '', 1)
+    $f = $feat.Match($clean)
+    if ($f.Success) {
+        $split = '\s*(?:,|&| and | и )\s*'
+        $have = @($artist -csplit $split)
+        $names = @($f.Groups[2].Value -csplit $split | Where-Object { $_ -and $_ -notin $have })
+        # «with» is also an ordinary word («Dancing (With Myself)»): cut it only when it repeats the artist line
+        if ($f.Groups[1].Value -ne 'with' -or -not $names.Count) {
+            $clean = $feat.Replace($clean, '', 1)
+            if ($names.Count) { $artist = (@($artist) + $names | Where-Object { $_ }) -join ', ' }
+        }
+    }
+    $clean = $clean.Trim()
+    return @($(if ($clean) { $clean } else { $title }), $artist)
+}
+$CleanTitle = $true
+function Note-Settings([string]$json) {
+    try { $script:CleanTitle = ($json | ConvertFrom-Json).cleanTitle -ne $false } catch { }
+}
+
 # one line for chat bots (!song) and text sources: artist — title, and the link when Spicetify gives one
 function Get-Song {
     if (-not $State.hasTrack) { return '' }
-    $line = "$($State.artist) — $($State.title)"
+    $title, $artist = if ($CleanTitle) { Get-Tidy $State.title $State.artist } else { $State.title, $State.artist }
+    $line = "$artist — $title"
     if ($State.links -and $State.links.track) { $line += " $($State.links.track)" }
     return $line
 }
@@ -265,6 +290,9 @@ $Spice = $null         # @{ client; stream; buf; msg; seen }
 $SpiceState = $null    # the last state message
 $SpiceAt = [DateTime]::MinValue
 $KeepClient = $false
+$CoverHttp = $null; $CoverJob = $null    # a cover being downloaded, or waiting for its next try
+$SpiceFresh = $false   # a state message has arrived since the last look
+Add-Type -AssemblyName System.Net.Http
 
 # Spotify's own page; anything else (a web page in a browser) may not drive the player
 function Test-SpiceOrigin([string]$o) { return $o -match '^(https://xpui\.app\.spotify\.com|sp://xpui)$' }
@@ -349,25 +377,68 @@ function On-Spice([string]$text) {
     $script:Spice.seen = [DateTime]::UtcNow
     try { $m = $text | ConvertFrom-Json } catch { Log 'Spicetify: непонятное сообщение' 'warn'; return }
     switch ([string]$m.type) {
-        'hello' { Log "Spicetify подключён: Spotify $($m.spotify), расширение v$($m.ext). Читаю из Spotify, а не из Windows" }
+        'hello' { Log "Spicetify подключён: $(if ($m.spotify) { "Spotify $($m.spotify), " })расширение v$($m.ext). Читаю из Spotify, а не из Windows" }
         'state' {
-            $script:SpiceState = $m; $script:SpiceAt = [DateTime]::UtcNow
+            $script:SpiceState = $m; $script:SpiceAt = [DateTime]::UtcNow; $script:SpiceFresh = $true
             $key = [string]$m.uri
             if ($key -and $key -ne $script:ArtKey) { $script:ArtKey = $key; $script:ArtBytes = $null; $State.art++ }
         }
         'cover' {
             if ([string]$m.key -ne $script:ArtKey) { return }
             try {
-                if ($m.data) { $bytes = [Convert]::FromBase64String([string]$m.data); $type = [string]$m.mime }
+                if ($m.data) { Set-SpiceCover ([Convert]::FromBase64String([string]$m.data)) ([string]$m.mime) }
                 else {
                     if ([string]$m.url -notmatch '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/') { throw "чужой адрес $($m.url)" }
-                    $bytes = Get-Url ([string]$m.url) 4000 5MB; $type = $script:LastType
+                    Start-Cover ([string]$m.key) ([string]$m.url)
                 }
-                if ($type -notmatch '^image/(jpeg|png|webp|gif)$') { $type = 'image/jpeg' }
-                $script:ArtBytes = $bytes; $script:ArtType = $type; $State.art++
-                Log "обложка из Spotify: $([math]::Round($bytes.Length / 1KB)) КБ$(if (-not $m.data) { ', скачана сервером' })"
             } catch { Log "обложка из Spotify не получена: $_" 'warn' }
         }
+    }
+}
+
+function Set-SpiceCover([byte[]]$bytes, [string]$type, [string]$note = '') {
+    if ($type -notmatch '^image/(jpeg|png|webp|gif)$') { $type = 'image/jpeg' }
+    $script:ArtBytes = $bytes; $script:ArtType = $type; $State.art++; $script:CoverJob = $null
+    Log "обложка из Spotify: $([math]::Round($bytes.Length / 1KB)) КБ$note"
+}
+
+# The page could not read its own picture: fetch it here, without holding up the loop. A newer request
+# replaces the one in flight. A failed download is tried again as a Windows cover is: six quick tries,
+# then every 5 s for a minute, while the same track plays.
+function Start-Cover([string]$key, [string]$url) {
+    $script:CoverJob = @{ key = $key; url = $url; since = [DateTime]::UtcNow; tries = 0; task = $null; at = [DateTime]::MinValue }
+    Complete-Cover
+}
+
+function Complete-Cover {
+    $job = $script:CoverJob
+    if (-not $job) { return }
+    if ($job.key -ne $script:ArtKey) { $script:CoverJob = $null; return }
+    if (-not $job.task) {
+        if ([DateTime]::UtcNow -lt $job.at) { return }
+        if (-not $script:CoverHttp) {
+            $script:CoverHttp = New-Object System.Net.Http.HttpClient
+            $script:CoverHttp.Timeout = [TimeSpan]::FromSeconds(4)
+            $script:CoverHttp.MaxResponseContentBufferSize = 5MB
+        }
+        $job.tries++
+        $job.task = $script:CoverHttp.GetAsync($job.url)
+        return
+    }
+    if (-not $job.task.IsCompleted) { return }
+    try {
+        if ($job.task.IsCanceled) { throw 'время вышло' }
+        $resp = $job.task.GetAwaiter().GetResult()
+        $null = $resp.EnsureSuccessStatusCode()
+        Set-SpiceCover ($resp.Content.ReadAsByteArrayAsync().Result) ([string]$resp.Content.Headers.ContentType.MediaType) ', скачана сервером'
+    } catch {
+        if ($job.tries -le 1) { Log "обложка из Spotify не получена, пробую ещё: $_" 'warn' }
+        if (([DateTime]::UtcNow - $job.since).TotalSeconds -ge 60) {
+            Log "обложка из Spotify так и не скачалась: $_" 'warn'
+            $script:CoverJob = $null; return
+        }
+        $job.task = $null
+        $job.at = [DateTime]::UtcNow.AddSeconds($(if ($job.tries -lt 6) { 0.5 } else { 5 }))
     }
 }
 
@@ -474,34 +545,40 @@ function Send($stream, [int]$code, [string]$type, [byte[]]$body, [string]$extra 
     if ($body.Length) { $stream.Write($body, 0, $body.Length) }
 }
 
-function Read-Request($stream) {
-    $started = [System.Diagnostics.Stopwatch]::StartNew()   # the whole server waits: a slow sender gets 2 s in all
-    $buf = New-Object System.IO.MemoryStream
-    $one = New-Object byte[] 1
-    while ($buf.Length -lt 16384) {          # headers, byte by byte up to the blank line
-        if ($started.ElapsedMilliseconds -gt 2000 -or $stream.Read($one, 0, 1) -le 0) { break }
-        $buf.WriteByte($one[0])
-        $b = $buf.GetBuffer(); $n = $buf.Length
-        if ($n -ge 4 -and $b[$n - 4] -eq 13 -and $b[$n - 3] -eq 10 -and $b[$n - 2] -eq 13 -and $b[$n - 1] -eq 10) { break }
+# Takes what has arrived on a waiting connection and never waits for more: $null while the request is not
+# all here, an empty method when it never will be.
+$Chunk = New-Object byte[] 65536
+function Read-Request($conn) {
+    while ($true) {
+        $req = $conn.req
+        if (-not $req) {
+            $text = [System.Text.Encoding]::ASCII.GetString($conn.buf.GetBuffer(), 0, [int][Math]::Min($conn.buf.Length, 16384))
+            $end = $text.IndexOf("`r`n`r`n")
+            if ($end -ge 0) {
+                $lines = $text.Substring(0, $end) -split "`r`n"
+                $parts = $lines[0] -split ' '
+                $target = [string]$parts[1]
+                $length = 0
+                foreach ($l in $lines) { if ($l -match '^Content-Length:\s*(\d{1,9})\s*$') { $length = [int]$Matches[1] } }
+                $limit = if ($target -like '/api/presets*') { 20MB } else { 2MB }   # templates carry their own pictures
+                $tooBig = $length -gt $limit
+                if ($tooBig) { $length = 0 }
+                $headers = @{}
+                foreach ($l in $lines | Select-Object -Skip 1) { if ($l -match '^([^:]+):\s*(.*)$') { $headers[$Matches[1].ToLowerInvariant()] = $Matches[2] } }
+                $req = $conn.req = @{ method = $parts[0]; path = ($target -split '\?')[0]; target = $target; body = $null; ua = [string]$headers['user-agent']; headers = $headers; tooBig = $tooBig; head = $end + 4; length = $length }
+            }
+            elseif ($conn.buf.Length -ge 16384) { return @{ method = '' } }
+        }
+        if ($req -and $conn.buf.Length -ge $req.head + $req.length) {
+            $req.body = New-Object byte[] $req.length
+            [Array]::Copy($conn.buf.GetBuffer(), $req.head, $req.body, 0, $req.length)
+            return $req
+        }
+        if ($conn.client.Available -le 0) { return $null }
+        $n = $conn.stream.Read($Chunk, 0, [Math]::Min($conn.client.Available, $Chunk.Length))
+        if ($n -le 0) { return $null }
+        $conn.buf.Write($Chunk, 0, $n)
     }
-    $lines = [System.Text.Encoding]::ASCII.GetString($buf.ToArray()) -split "`r`n"
-    $parts = $lines[0] -split ' '
-    $method = $parts[0]; $target = [string]$parts[1]
-    $length = 0
-    foreach ($l in $lines) { if ($l -match '^Content-Length:\s*(\d{1,9})\s*$') { $length = [int]$Matches[1] } }
-    $limit = if ($target -like '/api/presets*') { 20MB } else { 2MB }   # templates carry their own pictures
-    $tooBig = $length -gt $limit
-    if ($tooBig) { $length = 0 }
-    $body = New-Object byte[] $length
-    $got = 0
-    while ($got -lt $length -and $started.ElapsedMilliseconds -lt 10000) {
-        $r = $stream.Read($body, $got, $length - $got)
-        if ($r -le 0) { break }
-        $got += $r
-    }
-    $headers = @{}
-    foreach ($l in $lines | Select-Object -Skip 1) { if ($l -match '^([^:]+):\s*(.*)$') { $headers[$Matches[1].ToLowerInvariant()] = $Matches[2] } }
-    return @{ method = $method; path = ($target -split '\?')[0]; target = $target; body = $body; ua = [string]$headers['user-agent']; headers = $headers; tooBig = $tooBig }
 }
 
 # ---------------------------------------------------------------- Google Fonts, cached on disk
@@ -511,62 +588,82 @@ $FontBundle = Join-Path $Root 'fonts'          # shipped with the program
 $FontCache = Join-Path $DataDir 'fonts-cache'   # anything else, fetched once
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 
-# one bounded download: the whole server waits on it, so keep it short
-$LastType = ''
-function Get-Url([string]$url, [int]$ms, [long]$max) {
-    $web = [System.Net.HttpWebRequest]::Create($url)
-    $web.Timeout = $ms; $web.ReadWriteTimeout = $ms
-    # a current browser's agent, or Google answers with old formats instead of woff2
-    $web.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36'
-    $resp = $web.GetResponse()
-    try {
-        $script:LastType = [string]$resp.ContentType
-        $in = $resp.GetResponseStream(); $mem = New-Object System.IO.MemoryStream; $buf = New-Object byte[] 65536
-        while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) { $mem.Write($buf, 0, $n); if ($mem.Length -gt $max) { throw 'слишком большой ответ' } }
-        return $mem.ToArray()
-    } finally { $resp.Close() }
-}
-
+# A download does not hold up the loop: the connection waits in $FontJobs until the answer is there.
+$FontHttp = $null
+$FontJobs = New-Object System.Collections.Generic.List[object]
 $FontFails = @{}   # url -> when it failed; not retried for 10 minutes
-function Get-Cached([string]$url, [string]$rel) {
-    $rel = $rel -replace '/', [System.IO.Path]::DirectorySeparatorChar
-    $shipped = Join-Path $FontBundle $rel
-    if (Test-Path -LiteralPath $shipped) { return [System.IO.File]::ReadAllBytes($shipped) }
-    $file = Join-Path $FontCache $rel
-    if (Test-Path -LiteralPath $file) { return [System.IO.File]::ReadAllBytes($file) }
-    if ($FontFails[$url] -and ([DateTime]::UtcNow - $FontFails[$url]).TotalMinutes -lt 10) { throw 'недавно не скачался' }
-    try { $bytes = Get-Url $url 3000 5MB }
-    catch { $FontFails[$url] = [DateTime]::UtcNow; Log "шрифты: не скачать $url ($($_.Exception.Message))" 'warn'; throw }
-    # a provider's stub page answers 200 too: keep only what looks like CSS or a font
-    if ($script:LastType -notmatch '^(text/css|font/|application/(font|x-font|octet-stream))') { $FontFails[$url] = [DateTime]::UtcNow; Log "шрифты: вместо шрифта пришло «$script:LastType», не сохраняю" 'warn'; throw 'не шрифт' }
-    Log "шрифты: скачан и сохранён $(Split-Path $file -Leaf)"
-    $null = New-Item -ItemType Directory -Force -Path (Split-Path $file)
-    [System.IO.File]::WriteAllBytes($file, $bytes)
-    return $bytes
+
+function Send-FontBody($stream, [byte[]]$bytes, [bool]$css) {
+    if (-not $css) { Send $stream 200 'font/woff2' $bytes; return }
+    Send $stream 200 'text/css; charset=utf-8' $Utf8.GetBytes($Utf8.GetString($bytes).Replace('https://fonts.gstatic.com/', '/fonts/file/'))
 }
 
-function Send-Font($stream, [string]$target) {
+# from the program folder or the cache at once, else from Google later
+function Request-Font($client, $stream, [string]$url, [string]$rel, [bool]$css) {
+    $rel = $rel -replace '/', [System.IO.Path]::DirectorySeparatorChar
+    $file = Join-Path $FontCache $rel
+    foreach ($have in (Join-Path $FontBundle $rel), $file) {
+        if (Test-Path -LiteralPath $have) { Send-FontBody $stream ([System.IO.File]::ReadAllBytes($have)) $css; return }
+    }
+    if ($FontFails[$url] -and ([DateTime]::UtcNow - $FontFails[$url]).TotalMinutes -lt 10) { Send $stream 502 'text/plain' @(); return }
+    if ($FontJobs.Count -ge 16) { Send $stream 502 'text/plain' @(); return }
+    if (-not $script:FontHttp) {
+        $script:FontHttp = New-Object System.Net.Http.HttpClient
+        $script:FontHttp.Timeout = [TimeSpan]::FromSeconds(10)
+        $script:FontHttp.MaxResponseContentBufferSize = 5MB
+        # a current browser's agent, or Google answers with old formats instead of woff2
+        $null = $script:FontHttp.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+    }
+    $FontJobs.Add(@{ client = $client; stream = $stream; url = $url; file = $file; css = $css; task = $script:FontHttp.GetAsync($url) })
+    $script:KeepClient = $true
+}
+
+function Complete-Fonts {
+    for ($i = $FontJobs.Count - 1; $i -ge 0; $i--) {
+        $job = $FontJobs[$i]
+        if (-not $job.task.IsCompleted) { continue }
+        $FontJobs.RemoveAt($i)
+        try {
+            $bytes = $null
+            try {
+                if ($job.task.IsCanceled) { throw 'время вышло' }
+                $resp = $job.task.GetAwaiter().GetResult()
+                $null = $resp.EnsureSuccessStatusCode()
+                # a provider's stub page answers 200 too: keep only what looks like CSS or a font
+                $type = [string]$resp.Content.Headers.ContentType.MediaType
+                if ($type -notmatch '^(text/css|font/|application/(font|x-font|octet-stream))') { throw "вместо шрифта пришло «$type»" }
+                $bytes = $resp.Content.ReadAsByteArrayAsync().Result
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path $job.file)
+                [System.IO.File]::WriteAllBytes($job.file, $bytes)
+                Log "шрифты: скачан и сохранён $(Split-Path $job.file -Leaf)"
+            } catch {
+                $FontFails[$job.url] = [DateTime]::UtcNow
+                Log "шрифты: не скачать $($job.url) ($_)" 'warn'
+                $bytes = $null
+            }
+            if ($bytes) { Send-FontBody $job.stream $bytes $job.css } else { Send $job.stream 502 'text/plain' @() }
+        } catch { }   # the page may have gone meanwhile
+        finally { $job.client.Close() }
+    }
+}
+
+function Send-Font($client, $stream, [string]$target) {
     if ($target -like '/fonts/css?*') {
         $query = $target.Substring('/fonts/css?'.Length)
         $md5 = [System.Security.Cryptography.MD5]::Create()
         $name = -join ($md5.ComputeHash($Utf8.GetBytes($query)) | ForEach-Object { $_.ToString('x2') })
-        $css = $Utf8.GetString((Get-Cached "https://fonts.googleapis.com/css2?$query" "$name.css"))
-        Send $stream 200 'text/css; charset=utf-8' $Utf8.GetBytes($css.Replace('https://fonts.gstatic.com/', '/fonts/file/'))
+        Request-Font $client $stream "https://fonts.googleapis.com/css2?$query" "$name.css" $true
         return
     }
     if ($target -notlike '/fonts/file/*') { Send $stream 404 'text/plain' @(); return }
     $path = $target.Substring('/fonts/file/'.Length)
     if ($path -notmatch '^[A-Za-z0-9_./-]+$' -or $path.Contains('..')) { Send $stream 404 'text/plain' @(); return }
-    $bytes = Get-Cached "https://fonts.gstatic.com/$path" "files/$path"
-    Send $stream 200 'font/woff2' $bytes
+    Request-Font $client $stream "https://fonts.gstatic.com/$path" "files/$path" $false
 }
 
-function Handle($client) {
-    $client.ReceiveTimeout = 2000
-    $client.SendTimeout = 5000
+function Handle($client, $req) {
     $stream = $client.GetStream()
-    $req = Read-Request $stream
-    if (-not $req.method) { return }   # an idle preconnect that sent nothing
+    if (-not $req.method) { return }
     # a foreign domain resolved to 127.0.0.1 (DNS rebinding) must not reach the API
     if ([string]$req.headers['host'] -notin @("127.0.0.1:$Port", "localhost:$Port")) { Send $stream 403 'text/plain' @(); return }
     if ($req.tooBig) { Send $stream 413 'text/plain' @(); return }
@@ -577,7 +674,7 @@ function Handle($client) {
     if ($req.target -like '/fonts/*') {
         # browsers say where a request comes from; <img> or <link> on a foreign page sends no Origin
         if ([string]$req.headers['sec-fetch-site'] -in @('cross-site', 'same-site') -or -not $own) { Send $stream 403 'text/plain' @(); return }
-        try { Send-Font $stream $req.target } catch { Send $stream 502 'text/plain' @() }
+        try { Send-Font $client $stream $req.target } catch { Send $stream 502 'text/plain' @() }
         return
     }
     switch ($req.path) {
@@ -655,7 +752,7 @@ function Handle($client) {
                 $obj = $text.TrimStart()[0] -eq '{'
                 try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
                 if (-not $obj) { Send $stream 400 'text/plain' @(); return }
-                try { Save-Json $SettingsFile $text }
+                try { Save-Json $SettingsFile $text; Note-Settings $text }
                 catch {
                     Log "настройки не сохранились: $($_.Exception.Message)" 'err'
                     Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл настроек: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
@@ -733,18 +830,24 @@ Write-Host "Файлы настроек:   $DataDir"
 Write-Host "Пока окно открыто, тост работает. Закройте окно, чтобы остановить."
 Log "сервер запущен: порт $Port, PowerShell $($PSVersionTable.PSVersion), Windows $([Environment]::OSVersion.Version)"
 
-$waiting = New-Object System.Collections.Generic.List[object]   # accepted, nothing sent yet
+try { $text = Load-Json $SettingsFile; if ($text) { Note-Settings $text } } catch { }
+$waiting = New-Object System.Collections.Generic.List[object]   # accepted, the request not all here yet
+$pass = New-Object System.Diagnostics.Stopwatch
 $sincePoll = New-Object System.Diagnostics.Stopwatch   # not the clock: it can be moved back
 $failures = 0
 $lastError = ''
 $lastParentCheck = [DateTime]::UtcNow
 while ($true) {
+    $pass.Restart()
     if ($ParentPid -and ([DateTime]::UtcNow - $lastParentCheck).TotalSeconds -ge 5) {
         $lastParentCheck = [DateTime]::UtcNow
         try { $null = [System.Diagnostics.Process]::GetProcessById($ParentPid) } catch { Write-Now ''; Log 'OBS закрыт, сервер останавливается'; exit 0 }
     }
     try { Read-Spice } catch { Close-Spice "ошибка разбора: $_" }
-    if (-not $sincePoll.IsRunning -or $sincePoll.ElapsedMilliseconds -ge 500) {
+    try { Complete-Cover } catch { $CoverJob = $null; Log "обложка из Spotify не получена: $_" 'warn' }
+    Complete-Fonts
+    if ($SpiceFresh -or -not $sincePoll.IsRunning -or $sincePoll.ElapsedMilliseconds -ge 500) {
+        $SpiceFresh = $false
         $live = Test-SpiceLive
         if ($live -and ($SpiceState.hasTrack -or $SpiceState.ad)) {
             try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
@@ -760,19 +863,44 @@ while ($true) {
         Write-Now (Get-Song)
         $sincePoll.Restart()   # after the read, so that a slow one does not run back to back
     }
-    # a connection is handled once it has sent something: browsers open spare ones and say nothing
-    while ($listener.Pending()) { $waiting.Add(@{ client = $listener.AcceptTcpClient(); at = [DateTime]::UtcNow }) }
+    # a request is handled once all of it is here: browsers open spare connections and say nothing
+    while ($listener.Pending()) {
+        $client = $listener.AcceptTcpClient(); $client.SendTimeout = 5000
+        $waiting.Add(@{ client = $client; stream = $client.GetStream(); buf = (New-Object System.IO.MemoryStream); req = $null; at = [DateTime]::UtcNow; began = $null })
+    }
     while ($waiting.Count -gt 64) { $waiting[0].client.Close(); $waiting.RemoveAt(0) }
-    $client = $null
     for ($i = 0; $i -lt $waiting.Count; $i++) {
         $w = $waiting[$i]
+        $req = $null; $gone = $false
         try {
-            if ($w.client.Available -gt 0) { $client = $w.client; $waiting.RemoveAt($i); break }
-            $gone = $w.client.Client.Poll(0, [System.Net.Sockets.SelectMode]::SelectRead) -and $w.client.Available -eq 0
+            if ($w.client.Available -gt 0) {
+                if (-not $w.began) { $w.began = [DateTime]::UtcNow }
+                $req = Read-Request $w
+            }
+            if (-not $req) { $gone = $w.client.Client.Poll(0, [System.Net.Sockets.SelectMode]::SelectRead) -and $w.client.Available -eq 0 }
         } catch { $gone = $true }
-        if ($gone -or ([DateTime]::UtcNow - $w.at).TotalSeconds -gt 10) { $w.client.Close(); $waiting.RemoveAt($i); $i-- }
+        if ($req) {
+            $waiting.RemoveAt($i); $i--
+            $KeepClient = $false
+            try { Handle $w.client $req } catch { } finally { if (-not $KeepClient) { $w.client.Close() } }
+            continue
+        }
+        # silent: 10 s; started: 2 s for the headers, 10 s with the body
+        $late = if ($w.began) { ([DateTime]::UtcNow - $w.began).TotalSeconds -gt $(if ($w.req) { 10 } else { 2 }) } else { ([DateTime]::UtcNow - $w.at).TotalSeconds -gt 10 }
+        if ($gone -or $late) { $w.client.Close(); $waiting.RemoveAt($i); $i-- }
     }
-    if (-not $client) { Start-Sleep -Milliseconds 25; continue }
-    $KeepClient = $false
-    try { Handle $client } catch { } finally { if (-not $KeepClient) { $client.Close() } }
+    # the toast goes blank when the loop stalls: leave a trace of it
+    if ($pass.ElapsedMilliseconds -gt 1000) { Log "проход сервера занял $($pass.ElapsedMilliseconds) мс" }
+    # sleep until something arrives, or the next look at Spotify is due
+    $ms = 501 - $sincePoll.ElapsedMilliseconds
+    if ($CoverJob -or $FontJobs.Count) { $ms = [Math]::Min($ms, 30) }
+    if ($ms -le 0) { continue }
+    $read = New-Object System.Collections.ArrayList
+    $null = $read.Add($listener.Server)
+    foreach ($w in $waiting) { $null = $read.Add($w.client.Client) }
+    if ($Spice) { $null = $read.Add($Spice.client.Client) }
+    try { [System.Net.Sockets.Socket]::Select($read, $null, $null, [int]($ms * 1000)) } catch { Start-Sleep -Milliseconds 25 }
+    # Select blocks without pumping messages, and this thread is STA: without a pump the finalizer thread gets stuck
+    # releasing COM objects, and handles and memory pile up for as long as the server runs.
+    [void][System.Threading.Thread]::CurrentThread.Join(0)
 }
