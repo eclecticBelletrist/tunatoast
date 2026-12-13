@@ -107,13 +107,39 @@ try {
     const out = [list.hidden, spans.length, spans.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent), list.clientWidth]; b.click(); return out; })()`);
   check('no font name or sample is cut off in the font list', cut[0] === false && cut[1] > 40 && cut[3] > 0 && !cut[2].length, cut);
 
+  // arrows walk every list of its own: open on the current value, move, leave with Escape; Enter picks
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await g.call('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, Escape: 27, Enter: 13 }[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await sleep(60); };
+  const where = () => g.ev(`(() => { const a = document.activeElement, l = a.closest('.pop'); if (!l) return [false, a.tagName]; const all = [...l.querySelectorAll('button:not(.na)')]; return [!l.hidden, all.indexOf(a), all.length, all.findIndex((x) => x.getAttribute('aria-pressed') === 'true')]; })()`);
+  for (const [name, sel] of [['track', '#track > button'], ['font', '.pick.font > button'], ['weight', '.pick.small[title="Насыщенность"] > button'], ['curve', '.curve-row .pick > button'], ['select', '.pick.small:not([title="Насыщенность"]) > button[aria-haspopup]']]) {
+    const found = await g.ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.getClientRects().length); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.focus(); window.trigger = b; return true; })()`);
+    await key('ArrowDown'); const first = await where();
+    await key(first[1] === first[2] - 1 ? 'ArrowUp' : 'ArrowDown'); const second = await where();
+    await key('Home'); const top = await where();
+    await key('ArrowUp'); const above = await where();
+    await key('End'); const last = await where();
+    await key('Escape'); const back = await g.ev(`document.activeElement === window.trigger`);
+    check(`arrows walk the ${name} list`, found && first[0] && first[1] === Math.max(0, first[3]) && Math.abs(second[1] - first[1]) === 1 && top[1] === 0 && above[1] === 0 && last[1] === last[2] - 1 && back, [found, first, second, top, above, last, back]);
+  }
+  await g.ev(`document.querySelector('#track > button').focus()`);
+  await key('ArrowDown'); await key('Home'); await key('ArrowDown'); await key('Enter'); await sleep(600);
+  const entered = await g.ev(`[document.querySelector('#track .pop').hidden, document.querySelector('#track > button > span').textContent, SAMPLES[1]]`);
+  check('Enter picks what the arrows reached', entered[0] === true && entered[1] === entered[2], entered);
+
+  // a save that cannot reach the server says so in Russian, settings and templates alike
+  const down = await g.ev(`(async () => { const real = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+    await save(); const one = document.getElementById('status').textContent; await changeUser(() => {}); const two = document.getElementById('status').textContent; window.fetch = real; return [one, two]; })()`);
+  check('a server that is gone is named in Russian', down[0] === 'Не сохранилось: сервер не отвечает' && !/fetch/i.test(down[1]), down);
+
   // nothing sticks out of the window at any width
   const f = await tab();
-  for (const width of [861, 1000, 1035, 1036, 1200]) {
+  for (const width of [861, 1035, 1036, 1200, 1000]) {
     await f.call('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(400);
     const over = await f.ev(`Math.round(document.getElementById('save').getBoundingClientRect().right - document.documentElement.clientWidth)`);
     check(`«Сохранить» is inside the window at ${width} px`, over <= 0, over);
   }
+  await f.ev(`document.querySelector('[data-expert="1"]').click(); 1`); await sleep(500);
+  const graph = await f.ev(`[...document.querySelectorAll('.graph > svg')].filter((x) => x.getClientRects().length).map((x) => Math.round(x.getBoundingClientRect().width))`);
+  check('the curve graph stays a modest size in a narrow window', graph.length > 0 && Math.max(...graph) <= 360, graph);
 } finally { ch.kill(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

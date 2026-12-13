@@ -465,7 +465,7 @@
   .ball { position: relative; width: 36px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .1); flex-shrink: 0; }
   .ball i { position: absolute; left: -2px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .graph { display: grid; gap: 8px; padding: 8px; background: #18181b; border-radius: 6px; }
-  .graph > svg { width: 100%; height: auto; display: block; touch-action: none; }
+  .graph > svg { width: 100%; max-width: 360px; height: auto; display: block; margin: 0 auto; touch-action: none; }
   .graph .axis { stroke: var(--edge); stroke-width: 1; fill: none; }
   .graph .guide { stroke: var(--faint); stroke-width: 1; }
   .graph .h { fill: var(--fg); stroke: var(--sel); stroke-width: 2; cursor: grab; }
@@ -1237,6 +1237,16 @@ const typed = (key, v) => (typeof TOAST_DEFAULTS[key] === 'number' ? +v : v);
 // open, leaving the list puts the real settings back on the preview.
 // The list opens beside the inspector, level with its button, like a Figma popover, so it never
 // covers the panel or stretches its scroll.
+// ↑ ↓ Home End walk the buttons of a list or a menu; focus tries a value on the toast, Enter keeps it
+function arrowStep(e, list) {
+  if (!/^(ArrowUp|ArrowDown|Home|End)$/.test(e.key)) return;
+  e.preventDefault();
+  const all = [...list.querySelectorAll('button:not(.na)')].filter((b) => b.getClientRects().length);
+  const i = all.indexOf(document.activeElement);
+  const to = { Home: 0, End: all.length - 1, ArrowUp: i < 0 ? all.length - 1 : i - 1, ArrowDown: i + 1 }[e.key];
+  all[Math.max(0, Math.min(all.length - 1, to))]?.focus();
+}
+
 function dropdown(box, trigger, list, onOpen) {
   list.hidden = true;
   const place = (e) => {
@@ -1267,7 +1277,16 @@ function dropdown(box, trigger, list, onOpen) {
   };
   list.onmouseleave = () => push();
   document.addEventListener('click', (e) => { if (!box.contains(e.target)) close(); });
-  box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !list.hidden) { close(); trigger.focus(); } });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !list.hidden) { close(); trigger.focus(); }
+    if (!list.matches('.pop:not(.cpop)')) return; // the colour popover has sliders that use the arrows
+    if (list.hidden) { // an arrow on the button opens the list on the current value
+      if (!/^Arrow(Up|Down)$/.test(e.key)) return;
+      e.preventDefault();
+      trigger.click();
+      (list.querySelector('[aria-pressed=true]') || list.querySelector('button'))?.focus();
+    } else arrowStep(e, list);
+  });
   return close;
 }
 
@@ -2084,6 +2103,7 @@ function section(sec) {
       if (openMenu) { closeMenu(); return; }
       openMenu = make('div', 'menu');
       openMenu.setAttribute('role', 'menu');
+      openMenu.onkeydown = (e) => arrowStep(e, e.currentTarget);
       for (const l of missing) {
         const b = button(null);
         b.setAttribute('role', 'menuitem');
@@ -2239,6 +2259,8 @@ function uniqName(n, skip) {
   if (!taken(n)) return n;
   for (let i = 2; ; i++) if (!taken(`${n} ${i}`)) return `${n} ${i}`;
 }
+// the browser words a dead server in English
+const why = (e) => e.message === 'Failed to fetch' ? 'сервер не отвечает' : /^\d+$/.test(e.message) ? 'сервер ответил ' + e.message : e.message;
 let userRev = null;   // the revision of the saved list we hold; null: not loaded
 async function loadUser() {
   try {
@@ -2274,7 +2296,7 @@ async function saveChange(change) {
     }
     throw new Error('список всё время меняется');
   } catch (e) {
-    status(e.message === '413' ? 'Шаблоны не сохранились: вместе они больше 20 МБ. Удалите лишние или уменьшите свои картинки' : 'Шаблоны не сохранились: ' + e.message);
+    status(e.message === '413' ? 'Шаблоны не сохранились: вместе они больше 20 МБ. Удалите лишние или уменьшите свои картинки' : 'Шаблоны не сохранились: ' + why(e));
     userRev = null; await loadUser(); // show what is really saved
     return false;
   }
@@ -2480,7 +2502,7 @@ async function save() {
       localStorage.setItem(STORE_KEY, body);
       status('Сохранено только в этом браузере, OBS этого не увидит: откройте настройки по адресу http://127.0.0.1:8787/');
     }
-  } catch (e) { status('Не сохранилось: ' + e.message); }
+  } catch (e) { status('Не сохранилось: ' + why(e)); }
 }
 
 // ---- preview: one 1920 × 1080 canvas (backdrop, toast, card) under a camera. «Кадр» is the whole canvas as it goes on air;
