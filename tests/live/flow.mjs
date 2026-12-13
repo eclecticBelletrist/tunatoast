@@ -112,6 +112,10 @@ try {
   await mode({ showMode: 'hotkey', progress: 'inline', cardShowSec: 0 });
   await sleep(2500);
   let n = await frames(); check('progress: a hidden toast asks for no frames', n === 0, n);
+  await fire('tunaToast:command', { cmd: 'toast.show' }); await sleep(600);
+  await fire('tunaToast:command', { cmd: 'toast.hide' }); await ev(`window.raf = 0`); await sleep(200);
+  n = await ev(`window.raf`); check('progress: the way out still gets frames', n > 5, n);
+  await sleep(1200);
   await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(600);
   n = await frames(); check('progress: nor does the card on its own', n === 0, n);
   await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(300);

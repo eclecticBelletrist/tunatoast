@@ -1146,7 +1146,6 @@ function onTrack(t) {
   cur = t;
   el.classList.toggle('paused', !t.playing);
   el.classList.toggle('nodur', !(t.durationMs > 0));
-  wakeProgress(); // the length of a track can arrive after the card is already up
   if (changed) {
     unannounced = t.key;
     render(t);
@@ -1448,11 +1447,16 @@ function drawWave(bar, p, now) {
 }
 
 const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-// frames are asked for only while there is progress to draw: asking costs a hidden source 1–2% of a thread
-let ticking = false;
+// Frames are asked for only while the toast is on screen: asking costs a hidden source 1–2% of a thread.
+// The way out counts too: without the requests OBS 28 repeats frames of it.
+let ticking = false, shownLast = -Infinity;
 function tickProgress() {
-  ticking = !!cur && cur.durationMs > 0 && (EMBED || el.classList.contains('show'));
+  const shown = EMBED || el.classList.contains('show');
+  if (shown) shownLast = performance.now();
+  ticking = shown || performance.now() - shownLast < S.exitMs + 500;
   if (!ticking) return;
+  requestAnimationFrame(tickProgress);
+  if (!shown || !cur || !(cur.durationMs > 0)) return;
   const pos = Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0));
   const p = pos / cur.durationMs;
   // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
@@ -1481,7 +1485,6 @@ function tickProgress() {
   const t1 = split ? rest : { elapsed: fmt(pos), both: `${fmt(pos)} / ${fmt(cur.durationMs)}`, left: rest, none: '' }[S.time];
   if ($('.t0').textContent !== t0) $('.t0').textContent = t0;
   if ($('.t1').textContent !== t1) $('.t1').textContent = t1;
-  requestAnimationFrame(tickProgress);
 }
 const wakeProgress = () => { if (!ticking) tickProgress(); };
 new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilter: ['class'] });
