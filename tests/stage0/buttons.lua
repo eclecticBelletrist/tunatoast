@@ -5,7 +5,14 @@ obs.obs_frontend_get_current_scene = function() return { scene = true } end
 local studio, previewed = false, 0
 obs.obs_frontend_preview_program_mode_active = function() return studio end
 obs.obs_frontend_get_current_preview_scene = function() previewed = previewed + 1; return { scene = true } end
-obs.obs_scene_from_source = function(s) return s end
+obs.obs_scene_from_source = function(s) if s.scene or s.items then return s end end
+obs.obs_scene_enum_items = function(s) return s.items or items end
+obs.sceneitem_list_release = function() end
+obs.obs_sceneitem_get_source = function(i) return i.source end
+obs.obs_sceneitem_is_group = function(i) return i.group ~= nil end
+obs.obs_sceneitem_group_get_scene = function(i) return i.group end
+local written
+obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
 obs.obs_scene_find_source = function(_, name) for _, i in ipairs(items) do if i.source.name == name then return i end end end
 obs.obs_get_source_by_name = function(name) for _, s in ipairs(sources) do if s.name == name then return s end end end
 obs.obs_data_create = function() return {} end
@@ -34,14 +41,17 @@ local said = {}
 obs.obs_properties_add_text = function(_, _, text) said.text = text end
 obs.obs_properties_get = function() return said end
 obs.obs_property_set_description = function(p, text) p.text = text end
-obs.obs_source_get_name = function() return "Сцена" end
+obs.obs_source_get_name = function(s) return s.name or "Сцена" end
+obs.obs_scene_find_source_recursive = obs.obs_scene_find_source
+obs.obs_sceneitem_visible = function(i) return i.visible ~= false end
 obs.obs_source_get_proc_handler = function() end
 obs.calldata_create = function() return {} end
-obs.calldata_set_string = function() end; obs.calldata_destroy = function() end; obs.proc_handler_call = function() end
+obs.calldata_set_string = function() end; obs.calldata_destroy = function() end; obs.proc_handler_call = function() return true end
 obs.obs_frontend_streaming_active = function() return false end
 obs.obs_frontend_recording_active = function() return false end
 obs.timer_add = function(fn) timer = fn end
-obs.obs_hotkey_register_frontend = function() return 1 end
+local press = {}
+obs.obs_hotkey_register_frontend = function(id, _, fn) press[id] = fn return 1 end
 obs.obs_data_get_array = function() return {} end
 obs.obs_hotkey_load = function() end; obs.obs_data_array_release = function() end
 obslua = obs
@@ -56,13 +66,20 @@ buttons.add(); buttons.add()
 check("the toast is added once", #items == 1)
 check("the second press says it is there already", said.text:find("уже есть", 1, true) ~= nil)
 check("a vertical canvas gets a vertical source at full scale", sources[1].settings.width == 1080 and sources[1].settings.height == 1920 and items[1].scale == 1)
-check("without a card source the toast shows the card", sources[1].settings.url == B)
-buttons.addcard()
-check("a card source takes the card from the toast", sources[1].settings.url == B .. "?only=toast")
-local updates = sources[1].updates; timer(); check("the tick leaves it alone", sources[1].updates == updates)
-table.remove(sources, 2); timer()
-check("a removed card source gives the card back", sources[1].settings.url == B)
-sources[1].settings.url = B .. "?only=toast"; sources[1].settings.tunatoast_split = false; timer()
+local sent
+obs.calldata_set_string = function(_, k, v) if k == "jsonString" then sent = v end end
+timer()
+check("without a card source the toast keeps its card", sources[1].settings.url == B and sent:find('"card":false', 1, true) ~= nil)
+buttons.addcard(); timer()
+check("a card source in the scene is told to the toast", sent:find('"card":true', 1, true) ~= nil)
+check("the toast source keeps its address", sources[1].settings.url == B and sources[1].updates == 0)
+items[2].visible = false; timer()
+check("a hidden card source does not count", sent:find('"card":false', 1, true) ~= nil)
+table.remove(items, 2); timer()
+check("a scene without the card source keeps the card", sent:find('"card":false', 1, true) ~= nil)
+sources[1].settings.url = B .. "?only=toast"; sources[1].settings.tunatoast_split = true; timer()
+check("the old split is undone", sources[1].settings.url == B)
+sources[1].settings.url = B .. "?only=toast"; timer()
 check("an address set by hand is kept", sources[1].settings.url == B .. "?only=toast")
 items, sources, canvas = {}, {}, { 1280, 720 }; buttons.add()
 check("720p: a 1920x1080 source scaled down", sources[1].settings.width == 1920 and sources[1].settings.height == 1080 and math.abs(items[1].scale - 2 / 3) < 1e-9)
@@ -77,4 +94,25 @@ for _, url in ipairs({ B, "http://localhost:8787/toast.html?only=card", "https:/
 end
 timer()
 check("only our own pages are told the scene", told == 2)
+-- the card source inside a scene that is itself in the scene on air, or inside a group
+local card = { name = "qr", settings = { url = B .. "?only=card" }, updates = 0 }
+local inner = { name = "inner", settings = {}, updates = 0, items = { { source = card } } }
+sources, items = { card, inner }, { { source = inner } }
+obs.proc_handler_call = function() return true end
+timer()
+check("a card source in a nested scene counts", sent:find('"card":true', 1, true) ~= nil)
+items[1].visible = false; timer()
+check("but not in a hidden nested scene", sent:find('"card":false', 1, true) ~= nil)
+items = { { source = { name = "group", settings = {} }, group = { items = { { source = card } } } } }; timer()
+check("a card source in a group counts", sent:find('"card":true', 1, true) ~= nil)
+check("where the page can be told directly nothing is written", written == nil)
+-- OBS 28 to 29.0: no javascript_event, the server passes it on
+obs.proc_handler_call = function() return false end
+timer()
+check("without javascript_event the state is written for the server", written and written.path:find("obs-studio/tunatoast/script.json", 1, true) and written.text:find('"state":{"v":1', 1, true))
+press.tunatoast_play_next(true); press.tunatoast_play_next(false); press.tunatoast_show(true)
+local n1, n2 = written.text:match('"cmds":%[{"n":(%d+),"cmd":"sp.next".-{"n":(%d+),"cmd":"toast.show"')
+check("and so are the presses, numbered", n1 and tonumber(n2) == tonumber(n1) + 1)
+for _ = 1, 20 do press.tunatoast_show(true) end
+check("only the last 8 are kept", select(2, written.text:gsub('"cmd":', "")) == 8)
 os.exit(fails == 0 and 0 or 1)

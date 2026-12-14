@@ -23,13 +23,16 @@
   .lamp.warn, .lamp.err { color: #fff; }
   .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
   button { width: 100%; min-height: 28px; padding: 3px 6px; font: inherit; color: inherit; background: var(--button); border: 1px solid var(--edge); border-radius: 4px; cursor: pointer; }
-  button:hover, button:focus-visible { background: var(--button-hi); border-color: var(--edge-hi); outline: none; }
-  button[aria-pressed=true] { background: var(--on); border-color: var(--on-edge); }
+  button:hover, button:focus-visible { background: var(--button-hi); border-color: var(--edge-hi); }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+  button[aria-pressed=true], button[aria-pressed=true]:focus-visible { background: var(--on); border-color: var(--on-edge); }
   button:active { background: var(--down); border-color: var(--edge); }
   button:disabled { background: transparent; border-color: var(--edge); color: var(--muted); cursor: default; }
   @media (min-width: 260px) { .row.sp { grid-template-columns: repeat(4, minmax(0, 1fr)); } .row.sp button { padding: 3px 2px; } }
   /* OBS opens a new dock about 80 CSS px wide on a 150 % screen: smaller type, or words break in two */
   @media (max-width: 110px) { body { padding: 1px; font-size: 11px; } button { padding: 3px 0; } h2 { padding: 2px; font-size: 11px; } .lamps { padding: 0 1px; font-size: 10px; } }
+  .lamp .short { display: none; }
+  @media (max-width: 110px) { .lamp .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lamp .short { display: inline; } }
   #said { margin: 4px 4px 0; color: var(--err); }
   .foot { margin: 10px 4px 2px; color: var(--muted); font-size: 12px; }
   .foot a { color: inherit; }
@@ -67,7 +70,11 @@
 <script>
 // A small remote for an OBS dock: what plays, whether the parts are alive, and the buttons the hotkeys have.
 const $ = (id) => document.getElementById(id);
-const lamp = (id, cls, text) => { const e = $(id); e.className = 'lamp ' + cls; e.textContent = text; };
+const lamp = (id, cls, text, short = text) => {
+  const e = $(id); e.className = 'lamp ' + cls; e.title = text;
+  e.innerHTML = '<span class="long"></span><span class="short" aria-hidden="true"></span>';
+  e.firstChild.textContent = text; e.lastChild.textContent = short;
+};
 
 // a command that did not get through says so: a dock button that does nothing looks broken
 let saidTimer = 0;
@@ -90,9 +97,10 @@ async function tick() {
   try {
     const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     const spice = now.source === 'spicetify';
-    lamp('l-server', 'ok', 'Сервер работает');
+    lamp('l-server', 'ok', 'Сервер работает', 'Сервер');
     lamp('l-spotify', spice || now.player ? 'ok' : 'err',
-      spice ? 'Spotify через Spicetify' : now.player ? 'Spotify найден' : 'Spotify не найден: он запущен?');
+      spice ? 'Spotify через Spicetify' : now.player ? 'Spotify найден' : 'Spotify не найден: он запущен?',
+      spice || now.player ? 'Spotify' : 'Нет Spotify');
     $('title').textContent = now.hasTrack ? now.title : '—';
     const paused = now.hasTrack && !now.playing;
     $('artist').textContent = now.hasTrack ? (paused ? 'Пауза · ' : '') + now.artist : 'Трека нет';
@@ -104,9 +112,9 @@ async function tick() {
     $('like').title = spice ? '' : 'Лайк работает только со Spicetify';
     $('ver').textContent = 'v' + now.version;
     const ago = now.toastAgoMs, ok = ago >= 0 && ago < 6000;
-    lamp('l-toast', ok ? 'ok' : 'warn', ok ? 'Тост в OBS на связи' : 'Тост в OBS не отвечает: источник добавлен и включён?');
+    lamp('l-toast', ok ? 'ok' : 'warn', ok ? 'Тост в OBS на связи' : 'Тост в OBS не отвечает: источник добавлен и включён?', ok ? 'Тост' : 'Нет тоста');
   } catch {
-    lamp('l-server', 'err', 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?');
+    lamp('l-server', 'err', 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?', 'Нет связи');
     lamp('l-spotify', '', 'Spotify');
     lamp('l-toast', '', 'Тост в OBS');
   }

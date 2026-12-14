@@ -1,3 +1,5 @@
+# any FAIL line, or a crashed check, gives a failing exit code
+if [ "$1" != run ]; then t=$(mktemp); bash "$0" run 2>&1 | tee "$t"; ! grep -qE '^FAIL|Traceback' "$t"; r=$?; rm "$t"; exit $r; fi
 B=http://127.0.0.1:8797
 c() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
 chk() { [ "$2" = "$3" ] && echo "ok   $1" || echo "FAIL $1 got $2 want $3"; }
@@ -30,7 +32,8 @@ chk "presets save with the current revision" $(c -X POST -H "$P" -H "X-Rev: $r1"
 chk "presets save over a newer list refused" $(c -X POST -H "$P" -H "X-Rev: $r1" -d '{"presets":[]}' $B/api/presets) 409
 chk "the newer list stays" "$(curl -s $B/api/presets)" '{"presets":[1]}'
 big=$(mktemp); { printf '{"presets":["'; head -c 5000000 /dev/zero | tr '\0' x; printf '"]}'; } > "$big"
-chk "5 MB of templates accepted" $(c -X POST -H "$P" --data-binary @"$big" $B/api/presets) 200
+chk "presets save without a revision refused" $(c -X POST -H "$P" -d '{"presets":[]}' $B/api/presets) 409
+chk "5 MB of templates accepted" $(c -X POST -H "$P" -H "X-Rev: $(rev)" --data-binary @"$big" $B/api/presets) 200
 chk "5 MB of settings refused" $(c -X POST -H "$P" --data-binary @"$big" $B/api/settings) 413
 rm "$big"
 # idle connections must not hold the server
@@ -52,9 +55,17 @@ chk "song says so without track" "$(curl -s $B/api/song)" "Сейчас ниче
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
 chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.show"}' $B/api/cmd) 200
 chk "cmd foreign" $(c -X POST -H "Origin: https://evil.example" -d '{"cmd":"card.show"}' $B/api/cmd) 403
+# the hotkeys script of an old OBS leaves a file, /api/now passes it on while it is fresh
+printf '{"v":1,"state":{"v":1,"scene":"S","card":true},"cmds":[{"n":7,"cmd":"toast.show","id":"1-7"}]}' >"$D/script.json"
+chk "relay file is passed on" "$(curl -s $B/api/now | python3 -I -c "import sys,json; s=json.load(sys.stdin).get('script') or {}; print(s['state']['scene'], s['cmds'][0]['cmd'])")" "S toast.show"
+touch -d '1 minute ago' "$D/script.json"
+chk "a stale relay file is not" "$(curl -s $B/api/now | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('script'))")" "None"
+printf 'garbage' >"$D/script.json"
+chk "a torn relay file is not" "$(curl -s $B/api/now | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('script'))")" "None"
+rm "$D/script.json"
 chk "fonts for a foreign page refused" $(c -H "Sec-Fetch-Site: cross-site" "$B/fonts/css?family=Onest") 403
 chk "fonts for another local port refused" $(c -H "Sec-Fetch-Site: same-site" "$B/fonts/css?family=Onest") 403
-curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']=={'n':2,'cmd':'card.show'} else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.hide','card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
+curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']['cmd']=='card.show' and d['cmd']['n']-d['cmds'][0]['n']==1 else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.hide','card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
 chk "bundled font css" $(c "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap") 200
 f=$(curl -s "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap" | grep -o "/fonts/file/[^)]*" | head -1)
 chk "bundled font file" $(c "$B$f") 200

@@ -48,6 +48,35 @@ try {
   await t.key('card.show'); s = await t.st(); check('a hotkey still shows it there', s.card, s);
   await t.key('card.hide'); await t.scene('Игра'); s = await t.st(); check('the toast source does not bring the card back', !s.card, s);
 
+  // a scene added to the quiet list while the toast and the card are up
+  await setS({ ...base, showSec: 30, quietScenes: '' }); await sleep(1300);
+  await t.scene('Чат'); await t.key('toast.show'); await t.key('card.show'); await sleep(200);
+  await setS({ ...base, showSec: 30, quietScenes: 'Чат' }); await sleep(1400);
+  s = await t.st(); check('a scene turned quiet takes both away', !s.card && s.view === 'hidden', s);
+
+  await setS({ ...base, showMode: 'hotkey' }); await sleep(1300);
+  await t.scene('Пауза'); await t.scene('Игра'); await sleep(300);
+  s = await t.st(); check('hotkey mode: leaving a quiet scene shows nothing', s.view === 'hidden', s);
+
+  await t.ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: 'Игра', card: true } })); 1`);
+  check('a scene with a card source hides the built-in card', await t.ev(`getComputedStyle(document.querySelector('#card')).display`) === 'none');
+  await t.scene('Игра');
+  check('and the next scene has it back', await t.ev(`getComputedStyle(document.querySelector('#card')).display`) !== 'none');
+  await setS(base); await sleep(1300);
+
+  // OBS 28 to 29.0: the script cannot reach the page, its words come with /api/now
+  const relay = (scene, cmds, card = false) => mock({ script: { v: 1, state: { scene, card }, cmds } });
+  const show = { n: 5000, cmd: 'card.show', id: '5-1' };
+  await setS({ ...base, showMode: 'hotkey' }); await relay('Игра', [show]); await sleep(1300);
+  s = await t.st(); check('relayed: a browser tab ignores it', !s.card, s);
+  await t.ev(`window.obsstudio = {}; 1`); await relay('Игра', [show], true); await sleep(1300);
+  check('relayed: the card flag arrives', await t.ev(`document.querySelector('#card').hidden`));
+  await relay('Игра', [show, { n: 5001, cmd: 'toast.show', id: '5-2' }]); await sleep(900);
+  s = await t.st(); check('relayed: a new press is run', s.view === 'full', s);
+  await relay('Пауза', [show]); await sleep(900);
+  s = await t.st(); check('relayed: the scene arrives', s.view === 'hidden' && !s.card, s);
+  await mock({ script: null }); await setS(base); await sleep(1300);
+
   const c = await tab('/toast.html?only=card');
   s = await c.st(); check('card source: shows on its own', s.card, s);
   await c.scene('Пауза'); s = await c.st(); check('card source: hidden on a quiet scene', !s.card, s);

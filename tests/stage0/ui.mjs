@@ -25,13 +25,13 @@ for (let i = 0; i < 40; i++) { await sleep(300); if (await ev("document.querySel
 await sleep(800);
 const secs = "[...document.querySelectorAll('.sec')].filter(e => !e.hidden && e.offsetParent !== null).map(e => e.querySelector('h2').textContent)";
 let simple = await ev(secs); console.log('simple sections:', JSON.stringify(simple));
-ok(simple.length === 3 && simple[0] === 'Главное', 'simple mode shows 3 sections');
+ok(simple.join('|') === '1. Шаблон|2. Где на экране|3. Когда показывать|4. Применить в OBS|Внешний вид|Карточка с QR', 'simple mode shows the steps, the look and the card');
 const rowsSimple = await ev("[...document.querySelectorAll('.sec')].filter(e => !e.hidden).map(e => e.querySelectorAll('.row:not([hidden])').length)");
 console.log('visible rows per simple section:', JSON.stringify(rowsSimple));
 await ev("document.querySelector('[data-expert=\"1\"]').click()"); await sleep(400);
-let all = await ev(secs); ok(all.length >= 12 && !all.includes('Главное'), `expert shows all (${all.length}), no «Главное»`);
+let all = await ev(secs); ok(all.length >= 12 && !all.includes('Внешний вид'), `expert shows all (${all.length}), no steps`);
 await ev("document.querySelector('[data-expert=\"0\"]').click()"); await sleep(300);
-ok((await ev(secs)).length === 3, 'back to simple');
+ok((await ev(secs)).length === 6, 'back to simple');
 ok(await ev("document.getElementById('health').textContent.includes('Spotify')"), 'health line: ' + await ev("document.getElementById('health').textContent"));
 ok(await ev("!!document.querySelector('.src .url') && !!document.querySelector('.src a.tile[href*=\"layer-name\"]')"), 'address chip and drag tile present');
 await call('Page.captureScreenshot', {}).then(r => import('node:fs').then(fs => fs.writeFileSync(OUT + 'settings-simple.png', Buffer.from(r.data, 'base64'))));

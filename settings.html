@@ -10,7 +10,7 @@
   :root {
     color-scheme: dark;
     --app: #141416; --panel: #1d1d20; --field: #28282c; --field-hi: #34343a; --line: #2b2b30; --edge: #3d3d44;
-    --fg: #e9e9ec; --muted: #9d9da6; --faint: #72727b; --sel: #0c8ce9;
+    --fg: #e9e9ec; --muted: #9d9da6; --faint: #8f8f99; --sel: #0c8ce9; --fill: #0a6dbd;
     --scene: radial-gradient(circle at 28% 30%, #44506a, transparent 55%), radial-gradient(circle at 78% 75%, #6a444c, transparent 50%), #202228;
   }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
@@ -44,17 +44,17 @@
             transform: translateY(-6px) scale(.98); transform-origin: 24px 0; opacity: 0; visibility: hidden; transition: transform .16s cubic-bezier(.2, 0, 0, 1), opacity .16s, visibility 0s linear .16s; }
   .drawer.open { transform: none; opacity: 1; visibility: visible; transition: transform .16s cubic-bezier(.2, 0, 0, 1), opacity .16s, visibility 0s; }
   .drawer h3 small { display: none; }
-  .drawer h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+  .drawer h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 13px; font-weight: 600; }
   .drawer h3 small { color: var(--faint); font-weight: 400; }
   .drawer h3 .dact { margin-inline-start: auto; display: flex; gap: 6px; }
   .drawer h3 .dact button { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 400; }
   .drawer h3 .dact button:hover { background: var(--field-hi); color: var(--fg); }
-  .drawer h4 { margin: 12px 0 6px; font-size: 11px; font-weight: 500; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
+  .drawer h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 500; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
   .drawer h3 + h4 { margin-top: 0; }
   .drawer.drop { box-shadow: 0 -16px 40px rgb(0 0 0 / .5), inset 0 0 0 2px var(--sel); }
   .pc { position: relative; display: flex; min-width: 0; }
   .pc .pcard { flex: 1; min-width: 0; }
-  .pc.mod .pcard::after { content: 'изменён'; position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--sel); color: #fff; font-size: 10px; line-height: 14px; }
+  .pc.mod .pcard::after { content: 'изменён'; position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--fill); color: #fff; font-size: 10px; line-height: 14px; }
   .pc .acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
   .pc:hover .acts, .pc:focus-within .acts { opacity: 1; }
   @media (hover: none) { .pc .acts { opacity: 1; } }
@@ -74,12 +74,12 @@
   .pc input.rn { width: 100%; height: 22px; font-size: 12px; text-align: center; }
   .sform .row { display: flex; flex-wrap: wrap; gap: 6px; }
   .sform .row button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--field); color: var(--fg); font-size: 12px; }
-  .sform .row .primary { background: var(--sel); color: #fff; }
+  .sform .row .primary { background: var(--fill); color: #fff; }
   .drawer .hint { grid-column: span 2; align-self: center; margin: 0; color: var(--faint); font-size: 12px; line-height: 1.45; max-width: 36ch; }
   #pmine:has(.sform) .hint { display: none; }
   .snack { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; width: fit-content; margin: 12px auto 0; padding: 8px 8px 8px 14px; border-radius: 8px; background: #2c2d34; box-shadow: 0 4px 16px rgb(0 0 0 / .5); font-size: 12px; }
   .snack[hidden] { display: none; }
-  .snack button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-size: 12px; }
+  .snack button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--fill); color: #fff; font-size: 12px; }
   .snack button[hidden] { display: none; }
   .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .pcard { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px 6px; border: 0; border-radius: 10px; background: var(--field); color: var(--muted); }
@@ -101,7 +101,7 @@
   .pi .pr { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; }
   .pi .pr i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; }
   #status { color: var(--muted); }
-  .primary { height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--sel); color: #fff; font-weight: 500; }
+  .primary { height: 28px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--fill); color: #fff; font-weight: 500; }
 
   .ghost { height: 28px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; background: none; }
   .ghost:hover { background: var(--field); }
@@ -156,16 +156,17 @@
   .badge .slot.off { visibility: hidden; }
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7080; }
   .badge[data-v=full] .dot { background: #5bd18b; } .badge[data-v=mini] .dot, .badge[data-v=dim] .dot { background: #f2c46b; }
-  .stage .size { position: absolute; z-index: 3; bottom: 8px; inset-inline-end: 12px; color: rgb(255 255 255 / .28); font: 10px ui-monospace, Consolas, monospace; pointer-events: none; }
-  .stage[data-bg=light] .size { color: rgb(0 0 0 / .35); }
+  .stage .size { position: absolute; z-index: 3; bottom: 8px; inset-inline-end: 12px; color: rgb(255 255 255 / .55); font: 11px ui-monospace, Consolas, monospace; pointer-events: none; }
+  .stage[data-bg=light] .size { color: rgb(0 0 0 / .62); }
   .stage iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; color-scheme: normal; z-index: 1; }
   .tools { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1120px; }
   .tools .grow { flex: 1; }
   #track { width: 220px; }
   #track .pop button { color: var(--fg); }
   .dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1120px; }
+  .dcap { flex: 0 0 100%; margin: 0; text-align: center; font-size: 11px; color: var(--faint); }
   .grp { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .grp > .cap { margin: 0 6px 0 8px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+  .grp > .cap { margin: 0 6px 0 8px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
   .grp button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 7px; background: none; color: var(--muted); }
   .grp button:disabled { opacity: .38; cursor: default; }
   .grp button:disabled:hover { background: none; color: var(--muted); }
@@ -212,8 +213,9 @@
   .top .ghost, .top .primary { display: inline-flex; align-items: center; }
   .top .mode button { gap: 5px; }
   #health { color: var(--muted); display: flex; gap: 12px; white-space: nowrap; }
-  #health span::before { content: '●'; margin-inline-end: 5px; color: var(--faint); }
-  #health .ok::before { color: #5bd18b; } #health .warn::before { color: #f2c46b; } #health .err::before { color: #ff8a80; }
+  #health button { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
+  #health > *::before { content: '●'; margin-inline-end: 5px; color: var(--faint); }
+  #health > .ok::before { color: #5bd18b; } #health .warn::before { color: #f2c46b; } #health .err::before { color: #ff8a80; }
   #update { color: #f2c46b; }
   .top .mode { width: auto; }
   .top .mode button { flex: none; padding: 0 12px; height: 26px; }
@@ -226,7 +228,7 @@
   .sec { position: relative; display: grid; gap: 8px; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); }
   .sec.empty { padding-bottom: 12px; }
   .sec-head { display: flex; align-items: center; gap: 8px; height: 24px; cursor: pointer; }
-  .sec-head h2::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 8px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
+  .sec-head[role=button] h2::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 8px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
   .sec[data-folded] .sec-head h2::after { transform: rotate(-45deg); }
   .sec[data-folded]:not([data-search]) > :not(.sec-head) { display: none; }
   .sec.nomatch { display: none; }
@@ -284,6 +286,7 @@
   .num .k { display: grid; place-items: center; width: 28px; height: 100%; color: var(--muted); cursor: ew-resize; touch-action: none; user-select: none; flex-shrink: 0; }
   .num .k.t { width: auto; padding-inline: 8px 6px; font-size: 11px; }
   .num input { font-variant-numeric: tabular-nums; }
+  .num .w { padding-inline-end: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; pointer-events: none; }
   .num input:focus { cursor: text; }
   .num .u { padding-inline-end: 8px; color: var(--faint); }
   .sel { position: relative; }
@@ -513,6 +516,9 @@
     .top { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px 12px; }
     .top .sel { width: auto; flex: 1 1 140px; }
     #status { margin-inline-start: 0; order: 9; flex-basis: 100%; }
+    #health { flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
+    .top .tail { flex-wrap: wrap; justify-content: flex-end; }
+    #src-open, #journal-open { font-size: 0; padding: 0 9px; } #src-open svg.i, #journal-open svg.i { margin: 0; }
   }
 #nap { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgb(20 21 26 / .8); color: #fff; font-size: 18px; text-align: center; }
 #nap[hidden] { display: none; }
@@ -529,8 +535,8 @@
   <span id="health" aria-live="polite"></span>
   <a id="update" hidden target="_blank" rel="noopener"></a>
   <span id="status" role="status"></span>
-  <span class="tail"><button id="undo" class="ghost" data-i="undo" disabled title="Отменить последнюю правку (Ctrl+Z)" aria-label="Отменить"></button><button id="redo" class="ghost" data-i="redo" disabled title="Вернуть отменённое (Ctrl+Shift+Z)" aria-label="Вернуть"></button> <button id="src-open" class="ghost" data-i="drag" aria-expanded="false" aria-controls="srcpop" title="Как добавить тост и карточку в сцену OBS">В OBS</button> <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут">Журнал</button>
-  <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Сохранить</button></span>
+  <span class="tail"><button id="undo" class="ghost" data-i="undo" disabled title="Отменить последнюю правку (Ctrl+Z)" aria-label="Отменить"></button><button id="redo" class="ghost" data-i="redo" disabled title="Вернуть отменённое (Ctrl+Shift+Z)" aria-label="Вернуть"></button> <button id="src-open" class="ghost" data-i="drag" aria-expanded="false" aria-controls="srcpop" title="Как добавить тост и карточку в сцену OBS" aria-label="Подключить">Подключить</button> <button id="journal-open" class="ghost" data-i="journal" title="Что тост и сервер делали последние 15 минут" aria-label="Журнал">Журнал</button>
+  <button id="save" class="primary" data-i="save" title="Записать настройки: тост в OBS обновится сам (Ctrl+S)">Применить в OBS</button></span>
 </header>
 <main class="app">
   <section class="canvas">
@@ -557,15 +563,16 @@
         <div class="guides" id="guides"></div>
       </div>
       <div class="map" id="map" hidden title="Где стоят тост и QR в эфире"></div>
-      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span class="slot" id="b-view" data-k="hidden"><b data-k="hidden">Спрятан</b><b data-k="full">Показан</b><b data-k="mini">Свёрнут</b><b data-k="dim">Притушен</b></span><span class="slot off" id="b-pause">· пауза</span><span class="slot off" id="b-card">· QR</span></div>
+      <div class="badge" id="badge" data-v="hidden"><span class="dot"></span><span class="slot" id="b-view" data-k="hidden"><b data-k="hidden">Спрятан</b><b data-k="full">Показан</b><b data-k="mini">Свёрнут</b><b data-k="dim">Тусклый</b></span><span class="slot off" id="b-pause">· пауза</span><span class="slot off" id="b-card">· QR</span></div>
       <span class="size">1920 × 1080</span>
     </div>
     <div class="dock" id="dock">
+      <p class="dcap">Управление превью: эфир не меняется</p>
       <div class="grp" role="group" aria-label="Тост в превью">
-        <span class="cap" title="Кнопки под превью меняют только превью. Эфиром управляют пульт и горячие клавиши">Тост</span>
+        <span class="cap" title="Эфиром управляют пульт и горячие клавиши">Тост</span>
         <button id="toastToggle" class="main tg" data-i="play" data-i2="hide" aria-pressed="false" title="Показать тост, как при новом треке, или спрятать"><span class="lbl"><span class="off">Показать</span><span class="on">Спрятать</span></span></button>
         <button id="scenario" data-i="loop" title="Проиграть режим показа целиком: появление, выдержка, куда он уходит">Проиграть</button>
-        <button id="rest" data-i="rest" disabled title="Показать плашку в покое: свёрнутую до картинки или притушенную, как между показами">В покое</button>
+        <button id="rest" data-i="rest" disabled title="Показать плашку в покое: свёрнутую до обложки или тусклую, как между показами">В покое</button>
       </div>
       <div class="grp" role="group" aria-label="Карточка QR в превью">
         <span class="cap">QR</span>
@@ -811,10 +818,10 @@ const TL = (inner) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true">
 const BLOCK = (x, w, h = 12, o = 1) => `<rect x="${x}" y="${21 - h}" width="${w}" height="${h}" rx="2" fill="${FG}" fill-opacity="${o}"/>`;
 const SHOW_MODES = {
   change: { label: 'Смена', html: TL(BLOCK(4, 11) + BLOCK(27, 11)) },
-  mini: { label: 'Мини', html: TL(BLOCK(4, 10) + BLOCK(14, 13, 6) + BLOCK(27, 10) + BLOCK(37, 9, 6)) },
+  mini: { label: 'До обложки', html: TL(BLOCK(4, 10) + BLOCK(14, 13, 6) + BLOCK(27, 10) + BLOCK(37, 9, 6)) },
   dim: { label: 'Тускло', html: TL(BLOCK(4, 10) + BLOCK(14, 13, 12, 0.3) + BLOCK(27, 10) + BLOCK(37, 9, 12, 0.3)) },
   always: { label: 'Всегда', html: TL(BLOCK(4, 42)) },
-  hotkey: { label: 'Хоткей', html: TL(`<rect x="13" y="3" width="10" height="7" rx="1.5" fill="none" stroke="${FG}"/>` + BLOCK(16, 14)) },
+  hotkey: { label: 'По клавише', html: TL(`<rect x="13" y="3" width="10" height="7" rx="1.5" fill="none" stroke="${FG}"/>` + BLOCK(16, 14)) },
 };
 SHOW_MODES.mini.off = (s) => s.media === 'none' ? 'Нет картинки: сворачивать нечего' : '';
 const MODE_HELP = {
@@ -894,17 +901,17 @@ const QRS = (dots) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true">
 
 const SECTIONS = [
   { title: 'Плашка', icon: 'frame', rows: [
-    [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
+    [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px', { word: 'Отступ' })],
     { t: 'corners' },
     { t: 'seg', key: 'fit', label: 'Как считать ширину', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
       off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
-    [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px'), num('padding', 'Поля', 'padding', 4, 36, 1, 'px')],
-    [num('rotate', 'Поворот', 'rotate', -12, 12, 0.5, '°'), num('skew', 'Наклон', 'skew', -20, 20, 0.5, '°')],
+    [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px', { word: 'Ширина' }), num('padding', 'Поля', 'padding', 4, 36, 1, 'px', { word: 'Поля' })],
+    [num('rotate', 'Поворот', 'rotate', -12, 12, 0.5, '°', { word: 'Поворот' }), num('skew', 'Наклон', 'skew', -20, 20, 0.5, '°', { word: 'Наклон' })],
     [num('padX', 'Поля слева и справа, 0 — как общие', 'Лево/право', 0, 60, 1, 'px', { zero: 'как все' }), num('padY', 'Поля сверху и снизу, 0 — как общие', 'Верх/низ', 0, 60, 1, 'px', { zero: 'как все' })],
     num('gap', 'Зазор между картинкой и текстом, 0 — по полям', 'Зазор', 0, 60, 1, 'px', { zero: 'авто' }),
     { t: 'seg', key: 'accentBar', label: 'Полоса акцента', cap: 'Полоса акцента на краю', opts: { none: 'Нет', left: 'Слева', top: 'Сверху', right: 'Справа', bottom: 'Снизу' } },
     num('accentBarW', 'Толщина полосы', 'Толщина', 1, 24, 1, 'px', { when: (s) => s.accentBar !== 'none' }),
-    pct('toastOpacity', 'Непрозрачность всей плашки, вместе с текстом: 100% — видна полностью', { cap: 'Непрозрачность всего' }),
+    pct('toastOpacity', 'Непрозрачность всей плашки, вместе с текстом: 100% — видна полностью', { cap: 'Непрозрачность всего', word: 'Непрозрачность' }),
   ] },
   { title: 'Заливка', icon: 'fill', rows: [
     // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
@@ -1122,7 +1129,7 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'clock', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост висит всегда: проверить кнопкой «Проиграть»', 'Держать', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост висит всегда: проверить кнопкой «Проиграть»', 'Длительность', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
      pct('dimOpacity', 'Яркость притушенного: 100% — как обычная плашка', { when: (s) => s.showMode === 'dim' })],
     { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
@@ -1338,6 +1345,7 @@ const CONTROL = {
     input.setAttribute('aria-label', c.label);
     const unit = make('span', 'u', c.unit);
     box.append(k, input, unit);
+    if (c.word) k.after(make('span', 'w', c.word));
     const now = () => S[keys()[0]];
     const show = (force) => {
       if (!force && document.activeElement === input) return;
@@ -1408,6 +1416,7 @@ const CONTROL = {
     box.append(current, list);
     return [box, () => {
       name.textContent = c.opts[S[c.key]] ?? S[c.key];
+      current.setAttribute('aria-label', `${c.label}: ${name.textContent}`);
       for (const b of list.querySelectorAll('[data-v]')) {
         b.setAttribute('aria-pressed', b.dataset.v === String(S[c.key]));
         const why = c.off?.[b.dataset.v]?.(S) || '';
@@ -2062,7 +2071,7 @@ function section(sec) {
   const el = make('section', 'sec');
   const head = make('div', 'sec-head', sec.icon ? svg(sec.icon) : '');
   head.append(make('h2', null, sec.title));
-  if (sec.title !== 'Главное') { // a section folds to its title; the choice is remembered
+  if (!sec.fixed) { // a section folds to its title; the choice is remembered
     el.toggleAttribute('data-folded', FOLDED.has(sec.title));
     head.tabIndex = 0; head.setAttribute('role', 'button'); head.setAttribute('aria-expanded', String(!FOLDED.has(sec.title)));
     const fold = () => {
@@ -2205,7 +2214,7 @@ function settingRules() {
     else if (x.key && x.opts) allow(x.key, Object.keys(x.opts));
     else if (x.key && x.groups) for (const [, opts] of x.groups) allow(x.key, Object.keys(opts));
     Object.values(x).forEach(walk);
-  })([SECTIONS, MAIN]);
+  })([SECTIONS, STEPS]);
   // controls that draw their own choices
   const places = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
   allow('position', places); allow('cardPos', places);
@@ -2317,11 +2326,11 @@ const pmine = drawer.querySelector('#pmine'), pbuilt = drawer.querySelector('#pb
 const presetBtn = document.getElementById('presetBtn');
 
 let snackTimer = 0;
-function note(text, undo) {
+function note(text, undo, stay) {
   clearTimeout(snackTimer);
   snack.hidden = false; snack.firstChild.textContent = text;
   const b = snack.querySelector('button'); b.hidden = !undo; b.onclick = () => { undo(); snack.hidden = true; };
-  snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
+  if (!stay) snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
 }
 let hoverTimer = 0, hoverShown = false;
 function pcard(p, mine) {
@@ -2337,7 +2346,7 @@ function pcard(p, mine) {
   w.append(b);
   if (mine) {
     const acts = document.createElement('span'); acts.className = 'acts';
-    for (const [n, label, fn] of [['save', 'Обновить: записать сюда нынешний вид', () => updateUser(p)], ['pen', 'Переименовать', () => renameStart(w, p)], ['out', 'Экспортировать', () => download(shared([p]), `tunatoast-${p.name}`)], ['del', 'Удалить', () => removeUser(p)]]) {
+    for (const [n, label, fn] of [['save', 'Обновить шаблон: записать сюда нынешний вид', () => updateUser(p)], ['pen', 'Переименовать', () => renameStart(w, p)], ['out', 'Экспортировать', () => download(shared([p]), `tunatoast-${p.name}`)], ['del', 'Удалить', () => removeUser(p)]]) {
       const x = document.createElement('button'); x.type = 'button'; x.title = label; x.setAttribute('aria-label', `${label}: ${p.name}`); x.innerHTML = ico(n); x.onclick = fn; acts.append(x);
     }
     w.append(acts);
@@ -2348,7 +2357,7 @@ function renderDrawer() {
   pbuilt.replaceChildren(...TOAST_PRESETS.map((p) => pcard(p, false)));
   const tiles = USER.map((p) => pcard(p, true));
   const add = document.createElement('button'); add.type = 'button'; add.className = 'pcard padd';
-  add.innerHTML = '<span class="plus">' + ico('plus') + '</span><span class="nm">Сохранить текущий</span>'; add.onclick = saveFormOpen;
+  add.innerHTML = '<span class="plus">' + ico('plus') + '</span><span class="nm">Сохранить как шаблон</span>'; add.onclick = saveFormOpen;
   pmine.replaceChildren(add, ...tiles);
   if (!USER.length) { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Настройте вид тоста и сохраните: он появится здесь рядом с готовыми.'; pmine.append(h); }
   syncPresetBtn();
@@ -2384,7 +2393,7 @@ function saveFormOpen() {
 }
 async function commit(p, msg, undo) {
   const ok = await changeUser(putUser(p));
-  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Сохранить»
+  if (ok) { S.preset = p.id; LASTBASE = p.id; localStorage.setItem('tunatoast:base', p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Применить в OBS»
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
 function renameStart(w, p) {
@@ -2401,7 +2410,7 @@ async function updateUser(p) {
 }
 async function removeUser(p) {
   const i = USER.indexOf(p); if (i < 0) return;
-  if (await changeUser(dropUser(p.id))) note(`Удалено: «${p.name}»`, () => changeUser(putUser(p, i)));
+  if (await changeUser(dropUser(p.id))) note(`Удалено: «${p.name}»`, () => changeUser(putUser(p, i)), true);
 }
 function download(text, name) {
   const a = document.createElement('a');
@@ -2411,11 +2420,11 @@ function download(text, name) {
 }
 async function importFile(file) {
   if (!file) return;
-  if (file.size > 8e6) return note('Файл слишком большой для шаблонов');
+  if (file.size > 20 * 1024 * 1024) return note('Файл слишком большой для шаблонов');
   try {
     const j = JSON.parse(await file.text());
     let list = Array.isArray(j) ? j : j && j.presets ? j.presets : j && typeof j === 'object' && ('bg' in j || 'position' in j) ? [{ name: file.name.replace(/\.json$/i, ''), settings: j }] : [];
-    list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object').slice(0, 60);
+    list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object');
     if (!list.length) return note('В файле нет шаблонов');
     const added = [];
     for (const x of list) added.push({ id: uid(), name: String(x.name || 'Импорт'), settings: cleanSettings(x.settings) });
@@ -2430,7 +2439,13 @@ drawer.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTra
 drawer.addEventListener('dragleave', (e) => { if (!drawer.contains(e.relatedTarget)) drawer.classList.remove('drop'); });
 drawer.addEventListener('drop', (e) => { e.preventDefault(); drawer.classList.remove('drop'); importFile(e.dataTransfer.files[0]); });
 
-function openDrawer() { syncPresetBtn(); const r = presetBtn.getBoundingClientRect(); drawer.style.left = Math.max(8, r.left) + 'px'; drawer.style.top = r.bottom + 6 + 'px'; drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
+function placeDrawer() {
+  const r = presetBtn.getBoundingClientRect(), room = document.documentElement.clientWidth;
+  drawer.style.maxWidth = room - 16 + 'px';
+  drawer.style.left = Math.max(8, Math.min(r.left, room - drawer.offsetWidth - 8)) + 'px'; drawer.style.top = r.bottom + 6 + 'px';
+}
+addEventListener('resize', () => { if (drawer.classList.contains('open')) placeDrawer(); });
+function openDrawer() { syncPresetBtn(); const r = presetBtn.getBoundingClientRect(); placeDrawer(); drawer.classList.add('open'); presetBtn.setAttribute('aria-expanded', 'true'); (drawer.querySelector('.pcard[aria-pressed=true]') || drawer.querySelector('.padd')).focus({ preventScroll: true }); }
 function closeDrawer(back = true) { if (!drawer.classList.contains('open')) return; pmine.querySelector('.sform')?.cancel(); drawer.classList.remove('open'); presetBtn.setAttribute('aria-expanded', 'false'); clearTimeout(hoverTimer); if (hoverShown) { hoverShown = false; swapLook(); } if (back) presetBtn.focus(); }
 presetBtn.onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.querySelector('input:focus')) closeDrawer(); }, true);
@@ -2481,9 +2496,9 @@ async function load() {
   }
   if (saved && Object.keys(saved).length) {
     // keep only keys the toast knows, so settings from older versions fall back to defaults
-    S = { preset: saved.preset || '' };
-    for (const k in TOAST_DEFAULTS) S[k] = k in saved ? saved[k] : TOAST_DEFAULTS[k];
-    TOAST_MIGRATE(S);
+    const all = {};
+    for (const k in TOAST_DEFAULTS) all[k] = k in saved ? saved[k] : TOAST_DEFAULTS[k];
+    S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(TOAST_MIGRATE(all)) };
     refresh(); push();
   } else usePreset(TOAST_PRESETS[0].id);
 }
@@ -2496,8 +2511,9 @@ async function save() {
     if (SERVED) {
       const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
       if (!r.ok) throw new Error(r.status);
-      dirty = false;
-      status('Сохранено, тост в OBS обновится сам');
+      // edited while the request was on its way: that part is not saved yet
+      dirty = JSON.stringify(S, null, 2) !== body;
+      status(dirty ? 'Есть несохранённые изменения' : 'Сохранено, тост в OBS обновится сам');
     } else {
       localStorage.setItem(STORE_KEY, body);
       status('Сохранено только в этом браузере, OBS этого не увидит: откройте настройки по адресу http://127.0.0.1:8787/');
@@ -2631,7 +2647,7 @@ function showSample(index) {
 }
 showSample(0);
 // what the preview says about itself: shown or hidden, paused, which sample, whether the card is up
-const VIEW_LABEL = { hidden: 'Спрятан', full: 'Показан', mini: 'Свёрнут до картинки', dim: 'Притушен' };
+const VIEW_LABEL = { hidden: 'Спрятан', full: 'Показан', mini: 'Свёрнут до картинки', dim: 'Тусклый' };
 addEventListener('message', (e) => {
   if (e.source !== frame.contentWindow || e.data?.type !== 'state') return;
   const m = e.data, badge = document.getElementById('badge');
@@ -2827,17 +2843,31 @@ for (const sec of SECTIONS) {
     if (!(SIMPLE_KEYS.has(c.key) || (c.t === 'note' && c.when))) c.adv = true;
   }
 }
-const MAIN = { title: 'Главное', icon: 'frame', when: () => !EXPERT, rows: [
-  { t: 'note', kind: 'tip', text: 'Выберите **шаблон** сверху и поправьте здесь. Остальное — в режиме **«Всё»**.' },
+const simple = () => !EXPERT;
+const STEPS = [
+  { title: '1. Шаблон', fixed: true, when: simple, rows: [{ t: 'note', text: 'Задаёт весь вид сразу.' }] },
+  { title: '2. Где на экране', fixed: true, when: simple, rows: [
   [{ t: 'pos', key: 'position' }, num('margin', 'Отступ от края экрана', 'margin', 0, 120, 2, 'px')],
+  ] },
+  { title: '4. Применить в OBS', fixed: true, when: simple, rows: [{ t: 'note', text: 'Кнопка вверху справа или Ctrl+S.' }] },
+  { title: 'Внешний вид', fixed: true, when: simple, rows: [
   num('width', 'Ширина', 'width', 200, 760, 4, 'px'),
   { t: 'font', key: 'tFont', also: ['aFont'], cap: 'Шрифт названия и исполнителя' },
   [num('titleSize', 'Размер названия', 'Название', 9, 72, 1, 'px'), num('artistSize', 'Размер исполнителя', 'Артист', 9, 72, 1, 'px')],
   [{ t: 'color', key: 'textColor', label: 'Цвет названия' }, { t: 'color', key: 'subColor', label: 'Цвет исполнителя' }],
   [{ t: 'color', key: 'accent', label: 'Акцентный цвет' },
    { t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' }],
-] };
-document.getElementById('inspector').append(...[MAIN, ...SECTIONS].map(section));
+] },
+];
+const inspector = document.getElementById('inspector');
+const [pickStep, placeStep, applyStep, lookStep] = STEPS.map(section);
+const pickBtn = button('ghost', 'Выбрать шаблон');
+pickBtn.onclick = () => openDrawer();
+pickStep.append(pickBtn);
+const built = SECTIONS.map(section), whenAt = SECTIONS.findIndex((x) => x.title === 'Когда показывать');
+inspector.append(pickStep, placeStep, ...built);
+built[whenAt].after(applyStep, lookStep);
+const whenTitle = built[whenAt].querySelector('h2');
 const focusBar = make('div', 'focus', `<div class="seg" role="group" aria-label="Что настраивать">
   <button type="button" data-focus="toast">${svg('frame')}Тост</button><button type="button" data-focus="card">${svg('qr')}QR-карточка</button></div>`);
 document.getElementById('inspector').prepend(focusBar);
@@ -2870,7 +2900,7 @@ for (const b of focusBar.querySelectorAll('button')) b.onclick = () => {
   showFocus(); refresh(); fitStage();
 };
 const modeButtons = document.querySelectorAll('[data-expert]');
-const showMode = () => { document.body.classList.toggle('simple', !EXPERT); showFocus(); fitStage(); for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset.expert === '1') === EXPERT)); };
+const showMode = () => { whenTitle.textContent = (EXPERT ? '' : '3. ') + 'Когда показывать'; document.body.classList.toggle('simple', !EXPERT); showFocus(); fitStage(); for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset.expert === '1') === EXPERT)); };
 for (const b of modeButtons) b.onclick = () => {
   EXPERT = b.dataset.expert === '1';
   if (EXPERT && lastSide) { FOCUS = lastSide; localStorage.setItem('tunatoast:focus', FOCUS); } // the settings just edited stay in view
@@ -2889,12 +2919,11 @@ async function health() {
     const spice = now.source === 'spicetify', ago = now.toastAgoMs;
     const toastOk = ago >= 0 && ago < 6000;
     h.innerHTML = '';
-    const lamp = (cls, text, tip) => { const e = make('span', cls); e.textContent = text; if (tip) e.title = tip; h.append(e); };
-    lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Spotify не найден',
+    const lamp = (cls, text, tip, act) => { const e = act ? button(cls) : make('span', cls); e.textContent = text; if (tip) e.title = tip; if (act) e.onclick = act; h.append(e); };
+    lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Запустите Spotify',
       spice || now.player ? '' : 'Запустите приложение Spotify и включите любой трек. Веб-плеер в браузере не подходит');
-    lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Тост в OBS не на связи',
-      toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён. Нажмите, чтобы увидеть, как добавить вручную');
-    if (!toastOk) { const l = h.lastChild; l.style.cursor = 'pointer'; l.onclick = () => srcToggle(true); }
+    lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Нет тоста в OBS: помощь',
+      toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён. Нажмите, чтобы увидеть, как добавить вручную', toastOk ? null : () => srcToggle(true));
     checkUpdate(now.version);
   } catch { h.innerHTML = '<span class="err">Сервер не отвечает: перезапустите OBS (или start.cmd)</span>'; }
 }

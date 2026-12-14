@@ -39,7 +39,7 @@ http.createServer(async (q, s) => {
     const rev = (t) => createHash('md5').update(t).digest('hex');
     if (q.method === 'POST') {
       const b = await body(q); try { JSON.parse(b); } catch { s.statusCode = 400; return s.end(); }
-      if (q.headers['x-rev'] && q.headers['x-rev'] !== rev(have())) { s.statusCode = 409; return s.end(); }
+      if (q.headers['x-rev'] !== rev(have())) { s.statusCode = 409; return s.end(); }
       writeFileSync(F, b); s.setHeader('x-rev', rev(b)); return s.end('{"ok":true}');
     }
     s.setHeader('x-rev', rev(have()));

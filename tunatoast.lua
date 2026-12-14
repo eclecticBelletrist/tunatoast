@@ -40,6 +40,8 @@ local COMMANDS = {
 }
 
 local hotkey_ids = {}
+local presses = 0 -- with the start time: one id per press, so that two sources asking Spotify count once
+local started = os.time()
 
 -- ---------------------------------------------------------------- Windows: start programs without a console flash
 if IS_WINDOWS then
@@ -48,6 +50,8 @@ if IS_WINDOWS then
     unsigned long GetCurrentProcessId(void);
     void* OpenMutexW(unsigned long access, int inherit, const wchar_t* name);
     int CloseHandle(void* h);
+    int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* w, int wn, char* s, int n, const char* d, int* u);
+    unsigned long GetEnvironmentVariableW(const wchar_t* name, wchar_t* buf, unsigned long size);
     void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
   ]]
 end
@@ -120,6 +124,9 @@ local function is_toast(source)
   return url:find(BASE .. "/toast.html", 1, true) == 1 or url:find("http://localhost:" .. PORT .. "/toast.html", 1, true) == 1
 end
 
+-- false once obs-browser turns out to have no javascript_event (OBS 28 to 29.0)
+local direct = true
+
 local function send(event_name, json)
   local sources, told = obs.obs_enum_sources(), 0
   if sources == nil then
@@ -131,7 +138,7 @@ local function send(event_name, json)
       local cd = obs.calldata_create()
       obs.calldata_set_string(cd, "eventName", event_name)
       obs.calldata_set_string(cd, "jsonString", json)
-      obs.proc_handler_call(obs.obs_source_get_proc_handler(source), "javascript_event", cd)
+      direct = obs.proc_handler_call(obs.obs_source_get_proc_handler(source), "javascript_event", cd) ~= false
       obs.calldata_destroy(cd)
     end
   end
@@ -147,27 +154,29 @@ local function json_string(s)
   end) .. '"'
 end
 
-local function send_state()
-  local scene = ""
-  local current = obs.obs_frontend_get_current_scene()
-  if current ~= nil then
-    scene = obs.obs_source_get_name(current) or ""
-    obs.obs_source_release(current)
+-- ---------------------------------------------------------------- old OBS: through the server
+-- What cannot be told to the page goes into a file that the server hands out with /api/now.
+local state_json, queued = "{}", {}
+
+-- %APPDATA% as UTF-8: os.getenv would give a Cyrillic user name in the ANSI code page
+local function appdata()
+  if not IS_WINDOWS then
+    return os.getenv("APPDATA") or "."
   end
-  send(STATE_EVENT, string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s}', json_string(scene),
-    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active())))
+  local buf = ffi.new("wchar_t[?]", 1024)
+  ffi.C.GetEnvironmentVariableW(wide("APPDATA"), buf, 1024)
+  local n = ffi.C.WideCharToMultiByte(65001, 0, buf, -1, nil, 0, nil, nil)
+  local out = ffi.new("char[?]", n)
+  ffi.C.WideCharToMultiByte(65001, 0, buf, -1, out, n, nil, nil)
+  return ffi.string(out)
 end
 
-local sync_card_split -- defined below
-local function tick()
-  send_state()
-  sync_card_split() -- the card's source can be removed by hand
-  watch_server()
+local function relay()
+  local text = '{"v":1,"state":' .. state_json .. ',"cmds":[' .. table.concat(queued, ",") .. "]}"
+  obs.os_quick_write_utf8_file_safe(appdata() .. "/obs-studio/tunatoast/script.json", text, #text, false, "tmp", "bak")
 end
 
 -- ---------------------------------------------------------------- the card as a source of its own
--- While some source shows the card alone (?only=card), the toast source shows the toast alone, or the
--- viewers get two cards. Only the address this script set is ever put back.
 local function url_of(source)
   local settings = obs.obs_source_get_settings(source)
   local url = obs.obs_data_get_string(settings, "url")
@@ -175,40 +184,69 @@ local function url_of(source)
   return url
 end
 
-local function has_card_source()
-  local sources, found = obs.obs_enum_sources(), false
-  if sources == nil then
+-- Where a scene shows the card alone (?only=card), the toast keeps its built-in card back, or the viewers
+-- get two. The toast source is shared between scenes, so the page is told rather than its address changed.
+local function has_card(scene, depth)
+  local items, found = obs.obs_scene_enum_items(scene), false
+  if items == nil then
     return false
   end
-  for _, source in ipairs(sources) do
-    if is_toast(source) and url_of(source):find("only=card", 1, true) then
-      found = true
+  for _, item in ipairs(items) do
+    if not found and obs.obs_sceneitem_visible(item) then
+      local source = obs.obs_sceneitem_get_source(item) -- borrowed from the item: not to be released
+      local inner
+      if obs.obs_sceneitem_is_group(item) then
+        inner = obs.obs_sceneitem_group_get_scene(item)
+      else
+        inner = obs.obs_scene_from_source(source)
+      end
+      if inner ~= nil then
+        found = depth < 8 and has_card(inner, depth + 1)
+      else
+        found = is_toast(source) and url_of(source):find("only=card", 1, true) ~= nil
+      end
     end
   end
-  obs.source_list_release(sources)
+  obs.sceneitem_list_release(items)
   return found
 end
 
-function sync_card_split()
+local function send_state()
+  local scene, card = "", false
+  local current = obs.obs_frontend_get_current_scene()
+  if current ~= nil then
+    scene = obs.obs_source_get_name(current) or ""
+    card = has_card(obs.obs_scene_from_source(current), 0)
+    obs.obs_source_release(current)
+  end
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"card":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), tostring(card))
+  send(STATE_EVENT, state_json)
+  if not direct then
+    relay()
+  end
+end
+
+-- versions before this one gave the toast source "?only=toast" for every scene: put our own change back
+local function undo_split()
   local source = obs.obs_get_source_by_name(SOURCE_NAME)
   if source == nil then
     return
   end
   local settings = obs.obs_source_get_settings(source)
-  local url, alone = obs.obs_data_get_string(settings, "url"), BASE .. "/toast.html?only=toast"
-  local split = has_card_source()
-  local ours = obs.obs_data_get_bool(settings, "tunatoast_split")
-  if split and url == BASE .. "/toast.html" then
-    obs.obs_data_set_string(settings, "url", alone)
-    obs.obs_data_set_bool(settings, "tunatoast_split", true)
-    obs.obs_source_update(source, settings)
-  elseif not split and ours and url == alone then
+  if obs.obs_data_get_bool(settings, "tunatoast_split") and obs.obs_data_get_string(settings, "url") == BASE .. "/toast.html?only=toast" then
     obs.obs_data_set_string(settings, "url", BASE .. "/toast.html")
     obs.obs_data_set_bool(settings, "tunatoast_split", false)
     obs.obs_source_update(source, settings)
   end
   obs.obs_data_release(settings)
   obs.obs_source_release(source)
+end
+
+local function tick()
+  send_state()
+  undo_split() -- the scenes may load after the script
+  watch_server()
 end
 
 -- ---------------------------------------------------------------- buttons
@@ -282,14 +320,14 @@ end
 
 local function add_to_scene(props)
   local text = add_source(SOURCE_NAME, BASE .. "/toast.html")
-  sync_card_split()
+  send_state()
   return say(props, text)
 end
 
 -- the QR card as a source of its own: it stays up while the source is on, and can be moved and scaled apart from the toast
 local function add_card_to_scene(props)
   local text = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
-  sync_card_split()
+  send_state()
   return say(props, text)
 end
 
@@ -307,7 +345,7 @@ function script_description()
     or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
   return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
     .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
-    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Сохранить»</b>.<br>"
+    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>.<br>"
     .. "Карточку с QR можно вынести отдельным источником: кнопка ниже.<br>"
     .. "Пульт внутри OBS: <b>Док-панели → Пользовательские док-панели браузера</b>, адрес <code>"
     .. BASE .. "/dock</code>.<br>"
@@ -329,8 +367,19 @@ function script_load(settings)
   for _, entry in ipairs(COMMANDS) do
     local id, name, cmd = entry[1], entry[2], entry[3]
     local hotkey_id = obs.obs_hotkey_register_frontend(id, name, function(pressed)
-      if pressed and send(COMMAND_EVENT, '{"cmd":"' .. cmd .. '"}') == 0 then
+      if not pressed then
+        return
+      end
+      presses = presses + 1
+      local id = started .. "-" .. presses
+      if send(COMMAND_EVENT, string.format('{"cmd":"%s","id":"%s"}', cmd, id)) == 0 then
         obs.script_log(obs.LOG_WARNING, "клавиша ничего не сделала: в OBS нет источника с тостом")
+      elseif not direct then
+        queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s"}', started * 1000 + presses, cmd, id)
+        if #queued > 8 then
+          table.remove(queued, 1)
+        end
+        relay()
       end
     end)
     hotkey_ids[id] = hotkey_id

@@ -31,6 +31,7 @@ trap { try { Add-Content -LiteralPath (Join-Path $DataDir 'server-error.log') -V
 $SettingsFile = Join-Path $DataDir 'settings.json'
 $PresetsFile = Join-Path $DataDir 'presets.json'   # the user's own saved templates
 $NowFile = Join-Path $DataDir 'now-playing.txt'
+$RelayFile = Join-Path $DataDir 'script.json'   # OBS 28 to 29.0: what the hotkeys script cannot tell the page itself
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 # ---------------------------------------------------------------- WinRT plumbing
@@ -97,7 +98,7 @@ function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер',
     if ($src -eq 'сервер') { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $msg) }
 }
 $KeyAt = [DateTimeOffset]::MinValue   # when the track last changed
-$LastCmd = ''; $LastCmdAt = [DateTime]::MinValue
+$LastPress = ''; $LastPressOk = $false
 $HeldKey = ''; $HeldAt = [DateTime]::MinValue   # an item with no album, waiting to be believed
 
 function Find-Session {
@@ -292,6 +293,7 @@ $SpiceAt = [DateTime]::MinValue
 $KeepClient = $false
 $CoverHttp = $null; $CoverJob = $null    # a cover being downloaded, or waiting for its next try
 $SpiceFresh = $false   # a state message has arrived since the last look
+$SpiceCover = $null    # @{ key; bytes; type }: Spotify sends a cover once, Windows may be read in between
 Add-Type -AssemblyName System.Net.Http
 
 # Spotify's own page; anything else (a web page in a browser) may not drive the player
@@ -381,7 +383,10 @@ function On-Spice([string]$text) {
         'state' {
             $script:SpiceState = $m; $script:SpiceAt = [DateTime]::UtcNow; $script:SpiceFresh = $true
             $key = [string]$m.uri
-            if ($key -and $key -ne $script:ArtKey) { $script:ArtKey = $key; $script:ArtBytes = $null; $State.art++ }
+            if ($key -and $key -ne $script:ArtKey) {
+                $script:ArtKey = $key; $script:ArtBytes = $null; $State.art++
+                if ($SpiceCover -and $SpiceCover.key -eq $key) { $script:ArtBytes = $SpiceCover.bytes; $script:ArtType = $SpiceCover.type }
+            }
         }
         'cover' {
             if ([string]$m.key -ne $script:ArtKey) { return }
@@ -399,6 +404,7 @@ function On-Spice([string]$text) {
 function Set-SpiceCover([byte[]]$bytes, [string]$type, [string]$note = '') {
     if ($type -notmatch '^image/(jpeg|png|webp|gif)$') { $type = 'image/jpeg' }
     $script:ArtBytes = $bytes; $script:ArtType = $type; $State.art++; $script:CoverJob = $null
+    $script:SpiceCover = @{ key = $script:ArtKey; bytes = $bytes; type = $type }
     Log "обложка из Spotify: $([math]::Round($bytes.Length / 1KB)) КБ$note"
 }
 
@@ -691,7 +697,12 @@ function Handle($client, $req) {
             # for the status line of the settings and the dock: when the toast in OBS last reported
             $State.pinned = [bool]($ToastState -and $ToastState.obs -and $ToastState.pinned)
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
-            Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes(($State | ConvertTo-Json -Compress))
+            # the script rewrites it every 2 s while OBS runs: an old file says nothing
+            $State.script = $null
+            if (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($RelayFile)).TotalSeconds -lt 6) {
+                try { $State.script = [IO.File]::ReadAllText($RelayFile) | ConvertFrom-Json } catch { }
+            }
+            Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes(($State | ConvertTo-Json -Compress -Depth 4))
         }
         '/api/art' {
             if ($ArtBytes) { Send $stream 200 $ArtType $ArtBytes } else { Send $stream 404 'text/plain' @() }
@@ -703,7 +714,7 @@ function Handle($client, $req) {
             $cmd = ''
             try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
             if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
-            $n = if ($State.cmd) { $State.cmd.n + 1 } else { 1 }
+            $n = if ($State.cmd) { $State.cmd.n + 1 } else { [DateTimeOffset]::Now.ToUnixTimeSeconds() }   # grows across restarts too
             $State.cmd = [ordered]@{ n = $n; cmd = $cmd }
             $State.cmds = @(@($State.cmds) + $State.cmd | Select-Object -Last 8)
             Log "команда «$cmd» из пульта"
@@ -712,14 +723,16 @@ function Handle($client, $req) {
         '/api/control' {
             if ($req.method -ne 'POST') { Send $stream 403 'text/plain' @(); return }
             $cmd = ''
-            try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
+            $id = ''
+            try { $in = $Utf8.GetString($req.body) | ConvertFrom-Json; $cmd = [string]$in.cmd; if ($in.id) { $id = "$cmd $($in.id)" } } catch { }
             if ($cmd -notin @('toggle', 'next', 'prev', 'like')) { Send $stream 400 'text/plain' @(); return }
-            # one hotkey reaches every toast source in OBS: the same command twice at once is one press
-            if ($cmd -eq $LastCmd -and ([DateTime]::UtcNow - $LastCmdAt).TotalMilliseconds -lt 400) { Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}'); return }
-            $ok = $false
-            try { $ok = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
-            # counted from the end: a slow command leaves the second source's request waiting behind it
-            $script:LastCmd = $cmd; $script:LastCmdAt = [DateTime]::UtcNow
+            # one hotkey reaches every toast source in OBS with the same id: run it once, answer all alike
+            if ($id -and $id -eq $LastPress) { $ok = $LastPressOk }
+            else {
+                $ok = $false
+                try { $ok = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
+                $script:LastPress = $id; $script:LastPressOk = $ok
+            }
             Send $stream $(if ($ok) { 200 } else { 409 }) 'application/json' $Utf8.GetBytes("{`"ok`":$("$ok".ToLower())}")
         }
         '/api/log' {
@@ -727,7 +740,9 @@ function Handle($client, $req) {
                 try {
                     $in = $Utf8.GetString($req.body) | ConvertFrom-Json
                     foreach ($e in @($in.entries)) { if ($e) { $src = [string]$e.src; if ($src -eq 'сервер') { $src = 'тост' }; Log ([string]$e.msg) ([string]$e.lvl) $src ([long]$e.t) } }
-                    $script:ToastState = $in.state; $script:ToastSeen = [DateTime]::UtcNow
+                    # a card-only page sends no state; a browser tab must not hide the report of the toast in OBS
+                    $fresh = $ToastState -and $ToastState.obs -and ([DateTime]::UtcNow - $ToastSeen).TotalSeconds -lt 6
+                    if ($in.state -and ($in.state.obs -or -not $fresh)) { $script:ToastState = $in.state; $script:ToastSeen = [DateTime]::UtcNow }
                 } catch { }
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
             } else {
@@ -775,7 +790,7 @@ function Handle($client, $req) {
                 if (-not $obj) { Send $stream 400 'text/plain' @(); return }
                 $seen = [string]$req.headers['x-rev']
                 try {
-                    if ($seen -and $seen -ne (Get-Rev (Get-Presets))) { Send $stream 409 'text/plain' @(); return }
+                    if ($seen -ne (Get-Rev (Get-Presets))) { Send $stream 409 'text/plain' @(); return }
                     Save-Json $PresetsFile $text
                 }
                 catch {
@@ -852,7 +867,7 @@ while ($true) {
         if ($live -and ($SpiceState.hasTrack -or $SpiceState.ad)) {
             try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
         } else {
-            if ($live) { $State.source = 'windows'; $State.links = $null }
+            $State.source = 'windows'; $State.links = $null; $State.liked = $false
             try { Update-State; $lastError = ''; $failures = 0 }
             catch {
                 $State.hasTrack = $false

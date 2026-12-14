@@ -708,7 +708,6 @@ function applySettings(next) {
   if (mw > 0) mout.push(...[[mw, 0], [-mw, 0], [0, mw], [0, -mw]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${S.mediaStrokeColor})`));
   if (S.mediaShadow > 0) mout.push(`drop-shadow(0 ${S.mediaShadow / 3}px ${S.mediaShadow}px rgb(0 0 0 / .55))`);
   if (S.mediaGlow > 0) mout.push(`drop-shadow(0 0 ${S.mediaGlow}px ${S.accent})`);
-  const hBox = S.headerSource === 'custom';
   const vars = {
     '--pady': (S.padY || S.padding) + 'px', '--padx': (S.padX || S.padding) + 'px', '--gap': S.gap > 0 ? S.gap + 'px' : `${S.padding + 2}px`,
     '--pat-angle': S.patternAngle + 'deg', '--pat-x': S.patternX + 'px', '--pat-y': S.patternY + 'px', '--pat-blend': S.patternBlend,
@@ -1031,7 +1030,7 @@ addEventListener('unhandledrejection', (e) => log(`ошибка JS: ${e.reason}`
 if (!EMBED && !DEMO) setInterval(() => {
   const state = { view, pinned, mode: S.showMode, scene, live, card: cardOn, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '' };
-  fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), state }), signal: AbortSignal.timeout(2000) }).catch(() => {});
+  fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), state: ONLY === 'card' ? null : state }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }, 2000);
 
 // ---- when the card is on screen. One director for the modes, the triggers and the conditions.
@@ -1122,15 +1121,37 @@ function announce(why, force = false) {
   if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => { settleTimer = 0; present(restView(), `прошло ${S.showSec} с`); }, S.showSec * 1000);
 }
 
+let quietWas = false, cardPlan = '';
+// a quiet scene puts the card away; one that stays up comes back after it
+function quietCard() {
+  const q = quiet();
+  quietWas = !!q;
+  if (q) { if (cardOn) { cardMuted = cardStays(); cardHide(q); } }
+  else if (cardMuted) { cardMuted = false; cardShow('тихая сцена позади'); }
+}
+// a changed schedule applies to the card that is already up, or already due
+function replanCard() {
+  const plan = S.cardEvery + '/' + S.cardShowSec;
+  if (plan === cardPlan) return;
+  cardPlan = plan;
+  if (EMBED || settingsRev < 0) return; // the first settings: the page's start takes care of the card
+  clearTimeout(cardTimer);
+  if (cardStays()) { if (quiet()) cardMuted = true; else if (!cardOn) cardShow('новое расписание'); }
+  else { cardMuted = false; if (cardOn && S.cardShowSec > 0) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000); }
+}
 function settingsChanged() {
   if (preview()) return;
-  if (!settleTimer || view !== 'full') present(restView(), 'новые настройки');
+  replanCard();
+  const was = quietWas;
+  if (!!quiet() !== was) quietCard();
+  // a scene that has just become quiet takes the toast away even before its time is up
+  if (!settleTimer || view !== 'full' || (quietWas && !was && !pinned)) present(restView(), 'новые настройки');
 }
 
 let pauseLogged = false, unannounced = null;
 // t: {key, title, artist, cover, durationMs, positionMs, playing}
 function onTrack(t) {
-  if (!t) { if (cur) log('Spotify: трека нет'); cur = null; present('hidden', 'трека нет'); return; }
+  if (!t) { if (cur) log('Spotify: трека нет'); cur = null; followLink(); present('hidden', 'трека нет'); return; }
   // the same track again (repeat one): it jumps from the end back to the start
   const changed = !cur || cur.key !== t.key || (t.positionMs < 3000 && cur.positionMs > t.positionMs + 10000);
   const resumed = cur && !cur.playing && t.playing;
@@ -1153,6 +1174,7 @@ function onTrack(t) {
     midDone = t.durationMs && t.positionMs / t.durationMs > 0.45 ? t.key : '';
     if (S.cardSource !== 'custom') renderCard();
   } else setCover(t.cover); // the cover can come a poll after the title
+  followLink();
 
   if (!t.playing) {
     if (!pauseLogged) { log('пауза'); pauseLogged = true; }
@@ -1194,17 +1216,16 @@ function setScene(name, from) {
   scene = name;
   log(`сцена: ${name} (${from})`);
   const now = blocked();
-  if (quiet()) { if (cardOn) { cardMuted = cardStays(); cardHide(quiet()); } }
-  else if (cardMuted) { cardMuted = false; cardShow('тихая сцена позади'); }
+  quietCard();
   if (now && view !== 'hidden' && !pinned) present('hidden', now);
-  else if (was && !now && cur && cur.playing) announce('тихая сцена позади');
+  else if (was && !now && cur && cur.playing && S.showMode !== 'hotkey') announce('тихая сцена позади');
 }
 function setLive(on, from) {
   if (on === live) return;
   const first = live === null;
   live = on;
   log(on ? `идёт эфир или запись (${from})` : `эфир и запись остановлены (${from})`);
-  if (on && !first && S.onLive && cur && cur.playing) announce('начало эфира');
+  if (on && !first && S.onLive && S.showMode !== 'hotkey' && cur && cur.playing) announce('начало эфира');
   else if (!on && blocked() && view !== 'hidden' && !pinned) present('hidden', blocked());
 }
 let streaming = false, recording = false;
@@ -1217,23 +1238,33 @@ addEventListener('obsRecordingStopped', () => { recording = false; liveFrom('OBS
 addEventListener('obsSourceActiveChanged', (e) => {
   const on = !!(e.detail && e.detail.active);
   log(on ? 'источник с тостом вышел в эфир' : 'источник с тостом ушёл из эфира');
-  if (on && S.onScene && cur && cur.playing) announce('сцена с тостом в эфире');
+  if (on && S.onScene && S.showMode !== 'hotkey' && cur && cur.playing) announce('сцена с тостом в эфире');
 });
 // the hotkeys script reports every 2 s: the scene on air and whether OBS streams or records
-addEventListener('tunaToast:script', (e) => {
-  const d = e.detail || {};
+function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт хоткеев OBS на связи');
   scriptSeen = Date.now();
+  if (ONLY !== 'card') $('#card').hidden = !!d.card; // this scene has a card source of its own
   setScene(d.scene, 'скрипт');
   streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
-});
-addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'хоткей'));
+}
+addEventListener('tunaToast:script', (e) => scriptState(e.detail || {}));
+// OBS 28 to 29.0 cannot be told directly: the script's words come with /api/now
+let scriptN = -1;
+function relayed(r) {
+  if (!window.obsstudio) return;
+  const cmds = r && r.cmds ? [].concat(r.cmds) : [];
+  if (r && r.state) scriptState(r.state);
+  if (scriptN >= 0) for (const c of cmds) if (c.n > scriptN) command(c.cmd, 'хоткей', c.id);
+  scriptN = Math.max(scriptN, 0, ...cmds.map((c) => c.n)); // what was pressed before this page opened stays
+}
+addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'хоткей', e.detail && e.detail.id));
 if (window.obsstudio) {
   log(`в OBS: obs-browser ${window.obsstudio.pluginVersion || '?'}`);
   try { window.obsstudio.getStatus((st) => { streaming = !!st.streaming; recording = !!st.recording; liveFrom('статус OBS'); }); } catch { /* no permission */ }
 }
 
-function command(cmd, from) {
+function command(cmd, from, id) {
   if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.show': announce(from, true); break;
@@ -1252,7 +1283,7 @@ function command(cmd, from) {
     // Spotify itself: through server.ps1, by Spicetify or by Windows
     case 'sp.toggle': case 'sp.next': case 'sp.prev': case 'sp.like':
       if (DEMO) break;
-      fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: cmd.slice(3) }), signal: AbortSignal.timeout(5000) })
+      fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: cmd.slice(3), id }), signal: AbortSignal.timeout(5000) })
         .then((r) => { if (!r.ok) log(`Spotify не выполнил «${cmd}»: см. строки сервера`, 'warn'); }).catch(() => log('сервер не ответил на команду Spotify', 'warn'));
       break;
     default: log(`неизвестная команда «${cmd}»`, 'warn');
@@ -1384,6 +1415,7 @@ function cardLink() {
   const l = cur && cur.links && cur.links[S.cardSource];
   return l || (DEMO ? `https://open.spotify.com/${S.cardSource}/4uLU6hMCjMI75M1A2tKUQC` : '');
 }
+function followLink() { if (S.cardSource !== 'custom' && cardLink() + '|' + S.cardQRStyle !== cardKey) renderCard(); }
 function cardShow(why) {
   cardOn = true; cardLast = Date.now();
   card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
@@ -1518,11 +1550,6 @@ async function poll() {
       } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
     }
     if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
-    // a command from the dock: run new ones only, not the last one again after a reload
-    const n = now.cmd ? now.cmd.n : 0;
-    // every command since the last poll; a smaller number means the server restarted
-    if (cmdN >= 0 && n !== cmdN && now.cmd) for (const c of n > cmdN && now.cmds ? [].concat(now.cmds).filter((c) => c.n > cmdN) : [now.cmd]) command(c.cmd, 'пульт');
-    cmdN = n;
     onTrack(now.hasTrack ? {
       key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,
       durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
@@ -1530,6 +1557,12 @@ async function poll() {
       key: 'ad\u0000' + now.ad.title, title: now.ad.title, artist: now.ad.artist, cover: '',
       durationMs: 0, positionMs: 0, playing: true,
     } : null);
+    // a command from the dock: run new ones only, not the last one again after a reload
+    const n = now.cmd ? now.cmd.n : 0;
+    // every command since the last poll; a smaller number means the server restarted
+    if (cmdN >= 0 && n !== cmdN && now.cmd) for (const c of n > cmdN && now.cmds ? [].concat(now.cmds).filter((c) => c.n > cmdN) : [now.cmd]) command(c.cmd, 'пульт');
+    cmdN = n;
+    relayed(now.script);
   } catch (e) { if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   setTimeout(poll, 500);
 }

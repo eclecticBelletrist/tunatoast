@@ -29,7 +29,7 @@ try {
 
   // someone else (another browser) saves meanwhile: both must survive
   const other = { format: 'tunatoast-presets', v: 1, presets: [...(await (await fetch(BASE + '/api/presets')).json()).presets, { id: 'x1', name: 'Чужой', settings: {} }] };
-  await fetch(BASE + '/api/presets', { method: 'POST', body: JSON.stringify(other) });
+  await fetch(BASE + '/api/presets', { method: 'POST', headers: { 'X-Rev': (await fetch(BASE + '/api/presets')).headers.get('x-rev') }, body: JSON.stringify(other) });
   await saveNew(a, 'Второй');
   check('a stale list does not erase a newer one', (await saved()).join() === 'Второй,Первый,Чужой', await saved());
 
