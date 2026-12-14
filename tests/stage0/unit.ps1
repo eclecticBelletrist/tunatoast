@@ -1,11 +1,12 @@
 param([string]$File)
 $src = Get-Content $File -Raw -Encoding UTF8
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$null, [ref]$null)
-$skip = 'Await', 'Find-Session', 'Read-Cover'
+$skip = 'Await', 'Start-Read', 'Find-Session', 'Read-Cover'
 foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
   if ($f.Name -notin $skip) { . ([scriptblock]::Create(($f.Extent.Text -replace "\(\[Windows\.[A-Za-z.]+\]\)", '($null)'))) }
 }
 function Await($op, $type) { return $op }
+function Start-Read($op, $type) { if ($global:Hang) { return (New-Object 'System.Threading.Tasks.TaskCompletionSource[object]').Task }; return [System.Threading.Tasks.Task]::FromResult([object]$op) }
 function Read-Cover($p) { return $false }
 $global:Track = @{ title = 'Song A'; artist = 'Artist'; album = 'Alb'; next = $true; pos = 30000; upd = [DateTimeOffset]::Now.AddSeconds(-2) }
 function Find-Session {
@@ -56,6 +57,15 @@ $HeldAt = [DateTime]::UtcNow.AddSeconds(-13); Update-State
 Check 'after 12 s a track without an album is shown' $State.hasTrack
 $global:Track.title = ''; Update-State
 Check 'no title is no track' (-not $State.hasTrack)
+# a media broker that does not answer must not hold the server: the read is picked up on a later poll
+$global:Track.title = 'Song C'; $global:Track.album = 'Alb'; Update-State
+$global:Hang = $true; $global:Track.title = 'Song D'
+$sw = [Diagnostics.Stopwatch]::StartNew(); Update-State
+Check 'a hung read returns at once and keeps the last track' ($sw.ElapsedMilliseconds -lt 500 -and $State.hasTrack -and $State.title -eq 'Song C')
+$PropsAt = [DateTime]::UtcNow.AddSeconds(-4); $threw = $false; try { Update-State } catch { $threw = $true }
+Check 'and is given up after 3 s' $threw
+$global:Hang = $false; Update-State
+Check 'the next read starts afresh' ($State.title -eq 'Song D')
 # now-playing.txt follows the song, and empties when there is none
 $NowFile = Join-Path ([System.IO.Path]::GetTempPath()) 'tt-unit-now.txt'; $NowText = $null
 $global:Track.album = 'Alb'; $global:Track.title = 'Song C'; Update-State; Write-Now (Get-Song)

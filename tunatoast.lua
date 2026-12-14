@@ -50,6 +50,8 @@ if IS_WINDOWS then
     unsigned long GetCurrentProcessId(void);
     void* OpenMutexW(unsigned long access, int inherit, const wchar_t* name);
     int CloseHandle(void* h);
+    void* OpenProcess(unsigned long access, int inherit, unsigned long pid);
+    int TerminateProcess(void* h, unsigned int code);
     int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* w, int wn, char* s, int n, const char* d, int* u);
     unsigned long GetEnvironmentVariableW(const wchar_t* name, wchar_t* buf, unsigned long size);
     void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
@@ -97,6 +99,39 @@ local function server_alive()
   return true
 end
 
+-- %APPDATA% as UTF-8: os.getenv would give a Cyrillic user name in the ANSI code page
+local function appdata()
+  if not IS_WINDOWS then
+    return os.getenv("APPDATA") or "."
+  end
+  local buf = ffi.new("wchar_t[?]", 1024)
+  ffi.C.GetEnvironmentVariableW(wide("APPDATA"), buf, 1024)
+  local n = ffi.C.WideCharToMultiByte(65001, 0, buf, -1, nil, 0, nil, nil)
+  local out = ffi.new("char[?]", n)
+  ffi.C.WideCharToMultiByte(65001, 0, buf, -1, out, n, nil, nil)
+  return ffi.string(out)
+end
+
+-- A hung server keeps its mutex. It counts in alive.txt every 5 s ("pid count"): a count that was seen to
+-- move and then stands still for two looks in a row (60 s) means the process is stuck, so it is ended. One
+-- still look is not enough: after the computer sleeps the first one can come before the server's turn.
+local beat_pid, beat_count, moved, still = nil, nil, false, 0
+local function server_stuck()
+  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  local pid, count = text:match("^(%d+) (%d+)")
+  if pid == nil then
+    return nil
+  end
+  if pid ~= beat_pid then
+    beat_pid, beat_count, moved, still = pid, count, false, 0
+  elseif count ~= beat_count then
+    beat_count, moved, still = count, true, 0
+  elseif moved then
+    still = still + 1
+  end
+  return still >= 2 and tonumber(pid) or nil
+end
+
 local function watch_server()
   checks = checks + 1
   if not IS_WINDOWS or checks % 15 ~= 0 then -- every 30 s: a start can take 15 s waiting for the port
@@ -104,6 +139,16 @@ local function watch_server()
   end
   if server_alive() then
     restarts = 0
+    local pid = server_stuck()
+    if pid then
+      local h = ffi.C.OpenProcess(1, 0, pid) -- PROCESS_TERMINATE
+      if h ~= nil then
+        obs.script_log(obs.LOG_WARNING, "сервер завис, останавливаю его")
+        ffi.C.TerminateProcess(h, 1)
+        ffi.C.CloseHandle(h)
+        moved = false
+      end -- the next look finds no mutex and starts it again
+    end
   elseif restarts < 3 then
     restarts = restarts + 1
     obs.script_log(obs.LOG_WARNING, "сервер не отвечает, запускаю снова")
@@ -157,19 +202,6 @@ end
 -- ---------------------------------------------------------------- old OBS: through the server
 -- What cannot be told to the page goes into a file that the server hands out with /api/now.
 local state_json, queued = "{}", {}
-
--- %APPDATA% as UTF-8: os.getenv would give a Cyrillic user name in the ANSI code page
-local function appdata()
-  if not IS_WINDOWS then
-    return os.getenv("APPDATA") or "."
-  end
-  local buf = ffi.new("wchar_t[?]", 1024)
-  ffi.C.GetEnvironmentVariableW(wide("APPDATA"), buf, 1024)
-  local n = ffi.C.WideCharToMultiByte(65001, 0, buf, -1, nil, 0, nil, nil)
-  local out = ffi.new("char[?]", n)
-  ffi.C.WideCharToMultiByte(65001, 0, buf, -1, out, n, nil, nil)
-  return ffi.string(out)
-end
 
 local function relay()
   local text = '{"v":1,"state":' .. state_json .. ',"cmds":[' .. table.concat(queued, ",") .. "]}"

@@ -44,11 +44,13 @@ $AsTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 } | Select-Object -First 1
 
-function Await($op, [type]$type) {
-    $task = $AsTask.MakeGenericMethod($type).Invoke($null, @($op))
-    if (-not $task.Wait(3000)) { throw 'WinRT call timed out' }   # a hung media broker must not freeze the server
+function Start-Read($op, [type]$type) { $AsTask.MakeGenericMethod($type).Invoke($null, @($op)) }
+function Await($op, [type]$type, [int]$ms = 3000) {
+    $task = Start-Read $op $type
+    if (-not $task.Wait($ms)) { throw 'WinRT call timed out' }   # a hung media broker must not freeze the server
     $task.Result
 }
+$PropsTask = $null; $PropsAt = [DateTime]::MinValue   # the track being read, see Update-State
 
 $Manager = $null   # asked for on the first read, and again when reads keep failing (after sleep)
 
@@ -116,7 +118,8 @@ function Find-Session {
 
 function Read-Cover($props) {
     if (-not $props.Thumbnail) { return $false }
-    $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    # a short wait: the cover is tried again anyway
+    $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]) 500
     if (-not $stream -or $stream.Size -eq 0) { return $false }
     # some builds hand PowerShell a bare __ComObject that matches no overload by name; invoking by signature casts it
     $net = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream])).Invoke($null, @($stream))
@@ -211,9 +214,20 @@ function Update-State {
         if ($app) { Log "Spotify найден: $app" } else { Log 'Spotify не найден среди медиасессий Windows' 'warn' }
         $script:LastApp = $app
     }
-    if (-not $session) { $State.hasTrack = $false; $State.ad = $null; return }
+    if (-not $session) { $script:PropsTask = $null; $State.hasTrack = $false; $State.ad = $null; return }
 
-    $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+    # A hung Spotify leaves this unanswered for seconds, and waiting here would starve the page's polls: look
+    # briefly, and pick the answer up on a later pass. The last track stays meanwhile.
+    if (-not $script:PropsTask) {
+        $script:PropsTask = Start-Read ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+        $script:PropsAt = [DateTime]::UtcNow
+    }
+    if (-not $script:PropsTask.Wait(100)) {
+        if (([DateTime]::UtcNow - $script:PropsAt).TotalSeconds -lt 3) { return }
+        $script:PropsTask = $null; throw 'WinRT call timed out'
+    }
+    $task = $script:PropsTask; $script:PropsTask = $null
+    $props = $task.Result
     if (-not $props) { $State.hasTrack = $false; $State.ad = $null; return }
     $timeline = $session.GetTimelineProperties()
     $playback = $session.GetPlaybackInfo()
@@ -838,6 +852,9 @@ for ($i = 1; ; $i++) {
     }
 }
 $Alive = New-Object System.Threading.Mutex($false, "TunaToast-$Port")   # held until the process ends
+# The mutex says the process exists, not that it still answers: the hotkeys script watches this count move.
+$BeatFile = Join-Path $DataDir 'alive.txt'
+$beats = 0; $beatAt = [DateTime]::MinValue
 Write-Host "TunaToast $Version"
 Write-Host "Настройки:        http://127.0.0.1:$Port/   (откройте в браузере)"
 Write-Host "Адрес для OBS:    http://127.0.0.1:$Port/toast.html   (источник «Браузер», 1920 x 1080)"
@@ -854,6 +871,10 @@ $lastError = ''
 $lastParentCheck = [DateTime]::UtcNow
 while ($true) {
     $pass.Restart()
+    if (([DateTime]::UtcNow - $beatAt).TotalSeconds -ge 5) {
+        $beatAt = [DateTime]::UtcNow
+        try { [System.IO.File]::WriteAllText($BeatFile, "$PID $((++$beats))") } catch { }
+    }
     if ($ParentPid -and ([DateTime]::UtcNow - $lastParentCheck).TotalSeconds -ge 5) {
         $lastParentCheck = [DateTime]::UtcNow
         try { $null = [System.Diagnostics.Process]::GetProcessById($ParentPid) } catch { Write-Now ''; Log 'OBS закрыт, сервер останавливается'; exit 0 }
