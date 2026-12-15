@@ -753,7 +753,6 @@ const cover = (s) => s.media === 'cover';
 const live = (s) => s.media === 'live';
 const oneLine = (s) => s.text === 'line' || s.text === 'ticker';
 const DYNAMIC = ['cover', 'liveBlur', 'coverColor', 'coverGradient', 'flow', 'aura', 'duotone'];
-const DYNAMIC_FILLS = ['cover', 'liveBlur', 'coverColor', 'coverGradient', 'flow', 'aura', 'duotone'];
 const dyn = (s) => DYNAMIC.includes(s.bg);
 const num = (key, label, icon, min, max, step, unit = '', more = {}) => ({ t: 'num', key, label, icon, min, max, step, unit, ...more });
 const pct = (key, label, more) => num(key, label, 'opacity', 0, 1, 0.01, '%', { scale: 100, ...more });
@@ -916,7 +915,7 @@ const SECTIONS = [
   { title: 'Заливка', icon: 'fill', rows: [
     // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
     { t: 'cards', key: 'bg', groups: FILLS, pick: (v, s) => {
-      const to = DYNAMIC_FILLS.includes(v), from = dyn(s);
+      const to = DYNAMIC.includes(v), from = dyn(s);
       return { bg: v, ...(to && !from && s.bgOpacity > 0.65 ? { bgOpacity: 0.45 } : {}), ...(!to && from && s.bgOpacity < 0.85 ? { bgOpacity: 0.94 } : {}) };
     } },
     [{ t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' },

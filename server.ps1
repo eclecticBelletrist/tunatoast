@@ -15,7 +15,6 @@
 
 param(
     [int]$Port = 8787,
-    [string[]]$Sources = @('spotify'),  # substrings of the app id, in priority order
     [string]$DataDir = '',              # settings, caches, now-playing.txt; default: next to OBS's own settings
     [int]$ParentPid = 0                 # started by the OBS script: quit when OBS quits
 )
@@ -108,10 +107,8 @@ function Find-Session {
         $script:Manager = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
     }
     $sessions = $script:Manager.GetSessions()
-    foreach ($name in $Sources) {
-        foreach ($s in $sessions) {
-            if ($s.SourceAppUserModelId.ToLowerInvariant().Contains($name)) { return $s }
-        }
+    foreach ($s in $sessions) {
+        if ($s.SourceAppUserModelId.ToLowerInvariant().Contains('spotify')) { return $s }
     }
     return $null
 }
