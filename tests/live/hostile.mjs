@@ -40,6 +40,12 @@ try {
   await mock({ cmd: { n: 1, cmd: 'card.hide' }, cmds: [{ n: 1, cmd: 'card.hide' }] }); await sleep(900);
   s = await t.st(); check('a restarted server: its first command runs', s.card === false, s);
 
+  // a hand-edited settings.json with names the toast does not know must not stop it
+  await setS({ showSec: 2, enterMs: 100, exitMs: 100, showMode: 'always', discType: 'vinyl', discPrint: 'x', text: 'nope' }); await mock({ title: 'Plain', artist: 'Name' }); await sleep(2500);
+  got = await t.ev(`({ title: document.querySelector('#l1')?.textContent || '', view })`);
+  check('unknown discType and text: the toast still draws', got.title.includes('Plain') && got.view === 'full', got);
+  await setS({ showSec: 2, enterMs: 100, exitMs: 100 }); await sleep(1500);
+
   await t.key('toast.pin'); await sleep(300); await t.reload(); await sleep(3000);
   s = await t.st(); check('a pin survives a reload', s.view === 'full' && await t.ev('pinned'), s);
   await t.key('toast.pin'); await sleep(300); await t.reload(); await sleep(3000);

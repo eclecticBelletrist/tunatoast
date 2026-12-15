@@ -2480,7 +2480,7 @@ async function load() {
 }
 
 let settingsRev = ''; // what the server held when this page read it: a save over newer settings is refused
-async function save() {
+async function saveNow() {
   if (asleep) return;
   if (!loaded) { status('Не сохраняю: настройки не загрузились, обновите страницу'); return; }
   const body = JSON.stringify(S, null, 2);
@@ -2499,6 +2499,9 @@ async function save() {
     }
   } catch (e) { status('Не сохранилось: ' + why(e)); }
 }
+// one save at a time: two at once carry the same revision and the second would be refused as stale
+let saving = Promise.resolve();
+const save = () => (saving = saving.then(saveNow));
 
 // ---- preview: one 1920 × 1080 canvas (backdrop, toast, card) under a camera. «Кадр» is the whole canvas as it goes on air;
 // «Вплотную» moves the camera to the toast and the card, and the card stands beside the toast so both fit

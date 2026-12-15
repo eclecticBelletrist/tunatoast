@@ -458,14 +458,15 @@ function background() {
 
 // the record: what turns (the print) and where the grooves start (the label)
 function disc() {
-  const print = { cover: 'var(--cover-img) center / cover no-repeat, #1b1b1f', color: 'var(--c1)', accent: S.accent }[S.discPrint];
+  const print = { cover: 'var(--cover-img) center / cover no-repeat, #1b1b1f', color: 'var(--c1)', accent: S.accent }[S.discPrint] || 'var(--c1)';
   const solid = S.discPrint === 'accent' ? S.accent : 'var(--c1)';
-  return {
+  const kinds = {
     label: [`radial-gradient(circle closest-side, transparent 0 36%, #1c1c20 36.6%), ${print}`, '36%'],
     picture: [print, '0%'],
     rim: [`radial-gradient(circle closest-side, #1c1c20 0 31%, rgba(255, 255, 255, .14) 31.5% 32%, transparent 32.5%), ${print}`, '32%'],
     solid: [solid, '0%'],
-  }[S.discType];
+  };
+  return kinds[S.discType] || kinds.label; // a hand-edited name must not stop the toast
 }
 
 // Entrance and exit. Both ends use the same list of transform functions, so they interpolate
@@ -988,7 +989,7 @@ function render(raw) {
     'line': [oneLine(t), []],
     'ticker': [[...oneLine(t), gap(), ...oneLine(t), gap()], []],
   };
-  const [p1, p2] = layouts[S.text];
+  const [p1, p2] = layouts[S.text] || layouts['title-artist'];
   fill(l1, p1);
   fill(l2, p2);
   setCover(t.cover);

@@ -6,6 +6,7 @@ chk() { [ "$2" = "$3" ] && echo "ok   $1" || echo "FAIL $1 got $2 want $3"; }
 chk "foreign Host (rebinding)" $(c -H "Host: evil.example:8797" $B/api/now) 403
 chk "own Host" $(c $B/api/now) 200
 chk "settings POST foreign origin" $(c -X POST -H "Origin: https://evil.example" -H "Content-Type: text/plain" -d '{"cardLink":"x"}' $B/api/settings) 403
+chk "foreign origin POST is refused without waiting for its body" $(c -m 5 -X POST -H "Origin: https://evil.example" -H "Content-Length: 1500000" --data-binary @/dev/null $B/api/settings) 403
 chk "settings POST own origin" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"a":1}' $B/api/settings) 200
 chk "settings POST again (bak)" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"a":2}' $B/api/settings) 200
 chk "settings read back" "$(curl -s $B/api/settings)" '{"a":2}'

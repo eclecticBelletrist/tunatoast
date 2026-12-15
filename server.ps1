@@ -584,6 +584,9 @@ function Read-Request($conn) {
                 if ($tooBig) { $length = 0 }
                 $headers = @{}
                 foreach ($l in $lines | Select-Object -Skip 1) { if ($l -match '^([^:]+):\s*(.*)$') { $headers[$Matches[1].ToLowerInvariant()] = $Matches[2] } }
+                # a POST from a foreign page is refused in Handle: its body is not waited for
+                $o = [string]$headers['origin']
+                if ($parts[0] -eq 'POST' -and $o -and $o -ne "http://127.0.0.1:$Port" -and $o -ne "http://localhost:$Port") { $length = 0 }
                 $req = $conn.req = @{ method = $parts[0]; path = ($target -split '\?')[0]; target = $target; body = $null; ua = [string]$headers['user-agent']; headers = $headers; tooBig = $tooBig; head = $end + 4; length = $length }
             }
             elseif ($conn.buf.Length -ge 16384) { return @{ method = '' } }
