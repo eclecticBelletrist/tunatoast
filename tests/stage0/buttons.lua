@@ -12,6 +12,8 @@ obs.obs_sceneitem_get_source = function(i) return i.source end
 obs.obs_sceneitem_is_group = function(i) return i.group ~= nil end
 obs.obs_sceneitem_group_get_scene = function(i) return i.group end
 local written
+local alive = "11 3"
+obs.os_quick_read_utf8_file = function() return alive end
 obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
 obs.obs_scene_find_source = function(_, name) for _, i in ipairs(items) do if i.source.name == name then return i end end end
 obs.obs_get_source_by_name = function(name) for _, s in ipairs(sources) do if s.name == name then return s end end end
@@ -115,4 +117,16 @@ local n1, n2 = written.text:match('"cmds":%[{"n":(%d+),"cmd":"sp.next".-{"n":(%d
 check("and so are the presses, numbered", n1 and tonumber(n2) == tonumber(n1) + 1)
 for _ = 1, 20 do press.tunatoast_show(true) end
 check("only the last 8 are kept", select(2, written.text:gsub('"cmd":', "")) == 8)
+-- the server comes up after the page tried to open: the toast pages are reloaded once, only for a new server
+local clicked = 0
+obs.obs_source_properties = function() return {} end
+obs.obs_properties_get = function(_, id) return id == "refreshnocache" and { refresh = true } or said end
+obs.obs_property_button_clicked = function(p) if p.refresh then clicked = clicked + 1 end end
+obs.obs_properties_destroy = function() end
+sources = { { name = "toast", settings = { url = B }, updates = 0 } }
+script_load({})
+timer()
+check("a server that was already up does not reload the page", clicked == 0)
+alive = "22 1"; timer(); timer()
+check("a new server reloads it once", clicked == 1)
 os.exit(fails == 0 and 0 or 1)

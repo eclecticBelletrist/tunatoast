@@ -1538,7 +1538,7 @@ fitStage();
 let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, settingsFailed = false;
 async function poll() {
   try {
-    const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
+    const now = await (await fetch('/api/now?from=toast', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     fails = 0;
     if (now.settingsRev !== settingsRev) {
       // remembered only once read: a failed read is tried again on the next poll

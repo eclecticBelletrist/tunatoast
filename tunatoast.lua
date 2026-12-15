@@ -191,6 +191,44 @@ local function send(event_name, json)
   return told
 end
 
+-- OBS builds its sources before it loads scripts, so a page can try to open before the server listens and
+-- stays on the error page. The server writes alive.txt once it listens: the first sight of a new process there
+-- reloads the toast pages once.
+local boot_pid, reloaded = nil, false
+local function heartbeat_pid()
+  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  return text:match("^(%d+) %d+")
+end
+local function reload_pages()
+  local sources = obs.obs_enum_sources()
+  if sources == nil then
+    return
+  end
+  for _, source in ipairs(sources) do
+    if is_toast(source) then
+      local props = obs.obs_source_properties(source)
+      local button = obs.obs_properties_get(props, "refreshnocache")
+      if button ~= nil then
+        obs.obs_property_button_clicked(button, source)
+      end
+      obs.obs_properties_destroy(props)
+    end
+  end
+  obs.source_list_release(sources)
+end
+local function watch_start()
+  if reloaded then
+    return
+  end
+  local pid = heartbeat_pid()
+  if boot_pid == nil then
+    boot_pid = pid or false
+  elseif pid and pid ~= boot_pid then
+    reloaded = true
+    reload_pages()
+  end
+end
+
 local function json_string(s)
   return '"' .. s:gsub('[%c"\\]', function(c)
     if c == '"' then return '\\"' end
@@ -278,6 +316,7 @@ end
 local function tick()
   send_state()
   undo_split() -- the scenes may load after the script
+  watch_start()
   watch_server()
 end
 
@@ -395,6 +434,7 @@ function script_properties()
 end
 
 function script_load(settings)
+  boot_pid = heartbeat_pid() or false -- the file of an earlier run, if any: a different process in it is the new server
   start_server()
   for _, entry in ipairs(COMMANDS) do
     local id, name, cmd = entry[1], entry[2], entry[3]
@@ -424,9 +464,7 @@ end
 
 function script_unload()
   obs.timer_remove(tick)
-  for _, hotkey_id in pairs(hotkey_ids) do
-    obs.obs_hotkey_unregister(hotkey_id)
-  end
+  -- OBS drops a script's hotkeys when it unloads; obs_hotkey_unregister in Lua wants the callback, not an id
 end
 
 function script_save(settings)

@@ -9,6 +9,10 @@ chk "settings POST foreign origin" $(c -X POST -H "Origin: https://evil.example"
 chk "settings POST own origin" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"a":1}' $B/api/settings) 200
 chk "settings POST again (bak)" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"a":2}' $B/api/settings) 200
 chk "settings read back" "$(curl -s $B/api/settings)" '{"a":2}'
+REV=$(curl -si $B/api/settings | tr -d '\r' | sed -n 's/^X-Rev: //Ip')
+chk "settings carry a revision" "$([ -n "$REV" ] && echo y)" y
+chk "settings POST with a stale revision" $(c -X POST -H "Origin: http://127.0.0.1:8797" -H "X-Rev: 00" -d '{"a":9}' $B/api/settings) 409
+chk "settings kept after a refused save" "$(curl -s $B/api/settings)" '{"a":2}'
 chk "log POST foreign origin" $(c -X POST -H "Origin: https://evil.example" -d '{"entries":[]}' $B/api/log) 403
 chk "too big body" $(c -X POST -H "Content-Length: 99999999" --data-binary @/dev/null $B/api/settings) 413
 curl -s -X POST -H "Origin: http://127.0.0.1:8797" -d '{"entries":[{"msg":"<b>fake</b>","src":"сервер","lvl":"info","t":99999999999999}]}' $B/api/log >/dev/null
@@ -26,6 +30,8 @@ chk "broken settings: the good .bak stays" "$(cat "$D/settings.json.bak")" '{"a"
 head -c 40 /dev/zero > "$D/settings.json"; rm "$D/settings.json.bak"
 chk "broken without a copy: defaults" "$(curl -s $B/api/settings)" '{}'
 chk "broken without a copy: kept aside" "$(test -s "$D/settings.json.broken" && echo yes)" yes
+REV=$(curl -si $B/api/settings | tr -d '\r' | sed -n 's/^X-Rev: //Ip')
+chk "settings POST with the current revision" $(c -X POST -H "Origin: http://127.0.0.1:8797" -H "X-Rev: $REV" -d '{"a":3}' $B/api/settings) 200
 rev() { curl -s -D - -o /dev/null $B/api/presets | tr -d '\r' | sed -n 's/^X-Rev: //p'; }
 r1=$(rev)
 chk "presets save with the current revision" $(c -X POST -H "$P" -H "X-Rev: $r1" -d '{"presets":[1]}' $B/api/presets) 200

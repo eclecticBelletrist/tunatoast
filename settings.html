@@ -2487,6 +2487,7 @@ async function load() {
     if (SERVED) {
       const r = await fetch('/api/settings', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
+      settingsRev = r.headers.get('X-Rev') || '';
       saved = await r.json();
     } else saved = JSON.parse(localStorage.getItem(STORE_KEY));
     loaded = true;
@@ -2503,14 +2504,17 @@ async function load() {
   } else usePreset(TOAST_PRESETS[0].id);
 }
 
+let settingsRev = ''; // what the server held when this page read it: a save over newer settings is refused
 async function save() {
   if (asleep) return;
   if (!loaded) { status('Не сохраняю: настройки не загрузились, обновите страницу'); return; }
   const body = JSON.stringify(S, null, 2);
   try {
     if (SERVED) {
-      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rev': settingsRev }, body });
+      if (r.status === 409) { status('Настройки изменились в другом окне. Сохранение отменено: обновите страницу, иначе чужие правки затрутся'); return; }
       if (!r.ok) throw new Error(r.status);
+      settingsRev = r.headers.get('X-Rev') || '';
       // edited while the request was on its way: that part is not saved yet
       dirty = JSON.stringify(S, null, 2) !== body;
       status(dirty ? 'Есть несохранённые изменения' : 'Сохранено, тост в OBS обновится сам');
@@ -2977,7 +2981,7 @@ function setAsleep(on) {
 }
 nap.querySelector('button').onclick = async () => {
   if (!dirty) return location.reload(); // pick up what the other tab saved
-  setAsleep(false); tabs.postMessage('claim'); userRev = null; await loadUser();
+  setAsleep(false); tabs.postMessage('claim'); userRev = null; settingsRev = ''; await loadUser();
 };
 if (tabs) { tabs.onmessage = (e) => { if (e.data === 'claim') setAsleep(true); }; tabs.postMessage('claim'); }
 

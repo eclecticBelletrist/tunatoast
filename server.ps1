@@ -702,14 +702,16 @@ function Handle($client, $req) {
     switch ($req.path) {
         '/api/now' {
             # note who watches: the OBS source, a browser tab
-            $last = $Pollers[$req.ua]
-            if (-not $last -or ([DateTime]::UtcNow - $last).TotalSeconds -gt 10) {
+            # the toast page asks with ?from=toast: the dock and the editor in the same browser are not the toast
+            $isToast = $req.target -match 'from=toast'; $pk = "$($req.ua)|$isToast"
+            $last = $Pollers[$pk]
+            if ($isToast -and (-not $last -or ([DateTime]::UtcNow - $last).TotalSeconds -gt 10)) {
                 $who = if ($req.ua -match 'OBS') { 'OBS' } else { 'браузер' }
                 $chrome = if ($req.ua -match 'Chrome/(\d+)') { "Chromium $($Matches[1])" } else { $req.ua }
                 Log "тост подключился: $who, $chrome"
             }
             if ($Pollers.Count -gt 50) { $Pollers.Clear() }
-            $Pollers[$req.ua] = [DateTime]::UtcNow
+            $Pollers[$pk] = [DateTime]::UtcNow
             # for the status line of the settings and the dock: when the toast in OBS last reported
             $State.pinned = [bool]($ToastState -and $ToastState.obs -and $ToastState.pinned)
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
@@ -783,19 +785,27 @@ function Handle($client, $req) {
                 $obj = $text.TrimStart()[0] -eq '{'
                 try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
                 if (-not $obj) { Send $stream 400 'text/plain' @(); return }
-                try { Save-Json $SettingsFile $text; Note-Settings $text }
+                $seen = [string]$req.headers['x-rev']
+                try {
+                    # an editor that read older settings must not overwrite newer ones; one that sends no revision is let through
+                    if ($seen) {
+                        $now = Load-Json $SettingsFile; if ($null -eq $now) { $now = '{}' }
+                        if ($seen -ne (Get-Rev $now)) { Send $stream 409 'text/plain' @(); return }
+                    }
+                    Save-Json $SettingsFile $text; Note-Settings $text
+                }
                 catch {
                     Log "настройки не сохранились: $($_.Exception.Message)" 'err'
                     Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл настроек: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
                 }
                 $State.settingsRev++
                 Log "настройки сохранены ($($req.body.Length) байт)"
-                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+                Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}') "X-Rev: $(Get-Rev $text)`r`n"
             } else {
                 try { $text = Load-Json $SettingsFile }
                 catch { Log "настройки не читаются: $($_.Exception.Message)" 'err'; Send $stream 500 'text/plain' @(); return }
                 if ($null -eq $text) { $text = '{}' }
-                Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes($text)
+                Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes($text) "X-Rev: $(Get-Rev $text)`r`n"
             }
         }
         '/api/presets' {
