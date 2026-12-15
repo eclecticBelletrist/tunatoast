@@ -297,25 +297,8 @@ local function send_state()
   end
 end
 
--- versions before this one gave the toast source "?only=toast" for every scene: put our own change back
-local function undo_split()
-  local source = obs.obs_get_source_by_name(SOURCE_NAME)
-  if source == nil then
-    return
-  end
-  local settings = obs.obs_source_get_settings(source)
-  if obs.obs_data_get_bool(settings, "tunatoast_split") and obs.obs_data_get_string(settings, "url") == BASE .. "/toast.html?only=toast" then
-    obs.obs_data_set_string(settings, "url", BASE .. "/toast.html")
-    obs.obs_data_set_bool(settings, "tunatoast_split", false)
-    obs.obs_source_update(source, settings)
-  end
-  obs.obs_data_release(settings)
-  obs.obs_source_release(source)
-end
-
 local function tick()
   send_state()
-  undo_split() -- the scenes may load after the script
   watch_start()
   watch_server()
 end
