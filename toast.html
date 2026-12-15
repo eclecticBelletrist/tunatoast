@@ -1320,21 +1320,16 @@ function withInvert(r) {
   if (S.aInvert) { r.sub = '#ffffff'; r.aBlend = 'difference'; }
   return r;
 }
-function cardInk(unders) {
+// the text colours for a given backdrop (the plate's colours, or what lies under the card); `soft` adds the light shadow
+function inkOver(under, soft) {
   if (S.textContrast === 'off') return withInvert({ text: S.textColor, sub: S.subColor });
-  const t = strokeUnder('t', S.tBox === 'box' ? [rgbOf(S.tBoxColor)] : unders), a = strokeUnder('a', S.aBox === 'box' ? [rgbOf(S.aBoxColor)] : unders);
+  const t = strokeUnder('t', S.tBox === 'box' ? [rgbOf(S.tBoxColor)] : under), a = strokeUnder('a', S.aBox === 'box' ? [rgbOf(S.aBoxColor)] : under);
   const r = { text: t ? inkOn(S.textColor, t, 4.5) : S.textColor, sub: a ? inkOn(S.subColor, a, 3.5) : S.subColor };
-  if (!unders && !(S.tStroke > 0 && S.aStroke > 0)) r.shadow = SOFT_SHADOW;
+  if (soft) r.shadow = SOFT_SHADOW;
   return withInvert(r);
 }
-function toastInk() {
-  if (S.textContrast === 'off') return withInvert({ text: S.textColor, sub: S.subColor });
-  const plate = plateColors();
-  const t = strokeUnder('t', S.tBox === 'box' ? [rgbOf(S.tBoxColor)] : plate), a = strokeUnder('a', S.aBox === 'box' ? [rgbOf(S.aBoxColor)] : plate);
-  const r = { text: t ? inkOn(S.textColor, t, 4.5) : S.textColor, sub: a ? inkOn(S.subColor, a, 3.5) : S.subColor };
-  if (!plate) r.shadow = SOFT_SHADOW;
-  return withInvert(r);
-}
+const cardInk = (unders) => inkOver(unders, !unders && !(S.tStroke > 0 && S.aStroke > 0));
+function toastInk() { const plate = plateColors(); return inkOver(plate, !plate); }
 
 // ---- the card: a QR code and two lines, in the toast's look
 const card = $('#card');

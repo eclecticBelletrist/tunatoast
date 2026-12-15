@@ -680,6 +680,26 @@ function Send-Font($client, $stream, [string]$target) {
     Request-Font $client $stream "https://fonts.gstatic.com/$path" "files/$path" $false
 }
 
+# A POST of a JSON object into one of the two stores. Answers 400 when it is not an object, 409 when the editor read an older
+# copy ($current gives the text its revision is compared with; $needRev: a POST with no revision is refused too), 500 when the
+# write fails. Returns the saved text, or $null when it has already answered.
+function Save-Posted($stream, $req, [string]$file, [string]$what, [string]$fileWhat, [bool]$needRev, [scriptblock]$current) {
+    $text = $Utf8.GetString($req.body)
+    $obj = $text.TrimStart()[0] -eq '{'
+    try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
+    if (-not $obj) { Send $stream 400 'text/plain' @(); return $null }
+    $seen = [string]$req.headers['x-rev']
+    try {
+        if (($seen -or $needRev) -and $seen -ne (Get-Rev (& $current))) { Send $stream 409 'text/plain' @(); return $null }
+        Save-Json $file $text
+    }
+    catch {
+        Log "$what не сохранились: $($_.Exception.Message)" 'err'
+        Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать $fileWhat`: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return $null
+    }
+    return $text
+}
+
 function Handle($client, $req) {
     $stream = $client.GetStream()
     if (-not $req.method) { return }
@@ -778,23 +798,10 @@ function Handle($client, $req) {
         }
         '/api/settings' {
             if ($req.method -eq 'POST') {
-                $text = $Utf8.GetString($req.body)
-                $obj = $text.TrimStart()[0] -eq '{'
-                try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
-                if (-not $obj) { Send $stream 400 'text/plain' @(); return }
-                $seen = [string]$req.headers['x-rev']
-                try {
-                    # an editor that read older settings must not overwrite newer ones; one that sends no revision is let through
-                    if ($seen) {
-                        $now = Load-Json $SettingsFile; if ($null -eq $now) { $now = '{}' }
-                        if ($seen -ne (Get-Rev $now)) { Send $stream 409 'text/plain' @(); return }
-                    }
-                    Save-Json $SettingsFile $text; Note-Settings $text
-                }
-                catch {
-                    Log "настройки не сохранились: $($_.Exception.Message)" 'err'
-                    Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл настроек: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
-                }
+                # an editor that read older settings must not overwrite newer ones; one that sends no revision is let through
+                $text = Save-Posted $stream $req $SettingsFile 'настройки' 'файл настроек' $false { $now = Load-Json $SettingsFile; if ($null -eq $now) { '{}' } else { $now } }
+                if ($null -eq $text) { return }
+                Note-Settings $text
                 $State.settingsRev++
                 Log "настройки сохранены ($($req.body.Length) байт)"
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}') "X-Rev: $(Get-Rev $text)`r`n"
@@ -807,19 +814,8 @@ function Handle($client, $req) {
         }
         '/api/presets' {
             if ($req.method -eq 'POST') {
-                $text = $Utf8.GetString($req.body)
-                $obj = $text.TrimStart()[0] -eq '{'
-                try { $null = $text | ConvertFrom-Json } catch { $obj = $false }
-                if (-not $obj) { Send $stream 400 'text/plain' @(); return }
-                $seen = [string]$req.headers['x-rev']
-                try {
-                    if ($seen -ne (Get-Rev (Get-Presets))) { Send $stream 409 'text/plain' @(); return }
-                    Save-Json $PresetsFile $text
-                }
-                catch {
-                    Log "шаблоны не сохранились: $($_.Exception.Message)" 'err'
-                    Send $stream 500 'application/json; charset=utf-8' $Utf8.GetBytes((@{ error = "Не удалось записать файл шаблонов: $($_.Exception.Message)" } | ConvertTo-Json -Compress)); return
-                }
+                $text = Save-Posted $stream $req $PresetsFile 'шаблоны' 'файл шаблонов' $true { Get-Presets }
+                if ($null -eq $text) { return }
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}') "X-Rev: $(Get-Rev $text)`r`n"
             } else {
                 try { $text = Get-Presets }
