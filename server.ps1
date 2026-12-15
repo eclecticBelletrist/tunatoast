@@ -1,7 +1,8 @@
 ﻿# server.ps1 - the TunaToast server: reads "now playing" from Windows media controls (SMTC), only from
 # Spotify, and serves it to toast.html at http://127.0.0.1:8787/
 #
-# The reading part is ported from the OBS plugin lingeriegoat/OBSSpotifyPlugin
+# TunaToast is free software under the GNU GPL, version 3 or later (see LICENSE).
+# The reading part is ported from the OBS plugin lingeriegoat/OBSSpotifyPlugin (GPL-2.0-or-later, Copyright (C) 2026 lingeriegoat)
 # (GetCurrentTrackNative): pick the session whose app id contains a source name,
 # read title/artist/album, timeline, playback status and the cover thumbnail.
 #

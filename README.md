@@ -157,4 +157,6 @@ QR ведёт на вашу ссылку, а со Spicetify ещё и на иг�
 
 ## Лицензии
 
-Шрифты в папке `fonts` взяты из Google Fonts и распространяются по их лицензиям (SIL Open Font License, Apache 2.0, Ubuntu Font Licence). Чтение медиасессий Windows основано на коде плагина lingeriegoat/OBSSpotifyPlugin.
+TunaToast распространяется по GNU GPL версии 3 или любой более новой, текст в файле `LICENSE`.
+
+Чтение медиасессий Windows в `server.ps1` основано на коде плагина lingeriegoat/OBSSpotifyPlugin (GPL-2.0 или новее). Шрифты из Google Fonts лежат в `fonts` под своими лицензиями (SIL Open Font License 1.1 и Ubuntu Font Licence 1.0), значки в `icons.js` взяты из Lucide (ISC), Tabler и Phosphor (MIT), Material Symbols (Apache 2.0). Тексты лицензий и авторы: `fonts/LICENSES.md` и `licenses/`.
