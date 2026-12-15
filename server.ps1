@@ -222,7 +222,9 @@ function Update-State {
         $script:PropsTask = Start-Read ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
         $script:PropsAt = [DateTime]::UtcNow
     }
-    if (-not $script:PropsTask.Wait(100)) {
+    # Wait throws on a failed read: forget it, or every later pass gets the same failure back
+    try { $done = $script:PropsTask.Wait(100) } catch { $script:PropsTask = $null; throw }
+    if (-not $done) {
         if (([DateTime]::UtcNow - $script:PropsAt).TotalSeconds -lt 3) { return }
         $script:PropsTask = $null; throw 'WinRT call timed out'
     }

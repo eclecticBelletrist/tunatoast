@@ -1061,7 +1061,7 @@ function blocked() {
 function restView() {
   if (!cur || (!cur.playing && S.hideOnPause)) return 'hidden';
   if (pinned || preview()) return 'full';
-  if (blocked()) return 'hidden';
+  if (blocked() || cur.key === hiddenKey) return 'hidden';
   return REST[S.showMode] || 'hidden';
 }
 
@@ -1113,7 +1113,8 @@ function present(next, why, replay = false) {
 // bring the card up in full for showSec (0: until something else moves it), then settle
 function announce(why, force = false) {
   if (!cur) return;
-  const b = blocked();
+  if (force) hiddenKey = '';
+  const b = blocked() || (cur.key === hiddenKey && 'спрятан до следующего трека');
   if (b && !force) { log(`не показываю (${why}): ${b}`); return; }
   present('full', why, true);
   lastAnnounce = Date.now();
@@ -1122,6 +1123,7 @@ function announce(why, force = false) {
 }
 
 let quietWas = false, cardPlan = '';
+let hiddenKey = ''; // «Спрятать»: this track stays away until «Показать» or the next one
 // a quiet scene puts the card away; one that stays up comes back after it
 function quietCard() {
   const q = quiet();
@@ -1168,6 +1170,7 @@ function onTrack(t) {
   el.classList.toggle('paused', !t.playing);
   el.classList.toggle('nodur', !(t.durationMs > 0));
   if (changed) {
+    hiddenKey = '';
     unannounced = t.key;
     render(t);
     log(`трек: ${t.title}${t.artist ? ' — ' + t.artist : ''}${t.durationMs ? ' (' + fmt(t.durationMs) + ')' : ''}`);
@@ -1268,7 +1271,7 @@ function command(cmd, from, id) {
   if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.show': announce(from, true); break;
-    case 'toast.hide': clearTimeout(settleTimer); settleTimer = 0; present('hidden', from); break;
+    case 'toast.hide': if (cur && !preview()) hiddenKey = cur.key; clearTimeout(settleTimer); settleTimer = 0; present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
       pinned = !pinned;

@@ -77,6 +77,19 @@ try {
   s = await t.st(); check('relayed: the scene arrives', s.view === 'hidden' && !s.card, s);
   await mock({ script: null }); await setS(base); await sleep(1300);
 
+  await t.scene('Игра'); // the relayed cases left the quiet one
+  await mock({ title: 'H1', playing: true, positionMs: 50000 }); await sleep(900);
+  s = await t.st(); check('a new track is up before «hide»', s.view === 'full', s);
+  await t.key('toast.hide'); await mock({ playing: false }); await sleep(900); await mock({ playing: true }); await sleep(900);
+  s = await t.st(); check('«hide» holds through a pause and resume', s.view === 'hidden', s);
+  await setS({ ...base, showMode: 'always' }); await sleep(1300);
+  s = await t.st(); check('«hide» holds in «always» mode', s.view === 'hidden', s);
+  await t.key('toast.show'); await sleep(300);
+  s = await t.st(); check('«show» takes it back', s.view === 'full', s);
+  await t.key('toast.hide'); await mock({ title: 'H2' }); await sleep(900);
+  s = await t.st(); check('the next track ends «hide»', s.view === 'full', s);
+  await setS(base); await sleep(1300);
+
   const c = await tab('/toast.html?only=card');
   s = await c.st(); check('card source: shows on its own', s.card, s);
   await c.scene('Пауза'); s = await c.st(); check('card source: hidden on a quiet scene', !s.card, s);

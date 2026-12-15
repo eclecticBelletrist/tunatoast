@@ -6,7 +6,7 @@ foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Languag
   if ($f.Name -notin $skip) { . ([scriptblock]::Create(($f.Extent.Text -replace "\(\[Windows\.[A-Za-z.]+\]\)", '($null)'))) }
 }
 function Await($op, $type) { return $op }
-function Start-Read($op, $type) { if ($global:Hang) { return (New-Object 'System.Threading.Tasks.TaskCompletionSource[object]').Task }; return [System.Threading.Tasks.Task]::FromResult([object]$op) }
+function Start-Read($op, $type) { if ($global:Broken) { $t = New-Object 'System.Threading.Tasks.TaskCompletionSource[object]'; $t.SetException((New-Object Exception 'broker')); return $t.Task }; if ($global:Hang) { return (New-Object 'System.Threading.Tasks.TaskCompletionSource[object]').Task }; return [System.Threading.Tasks.Task]::FromResult([object]$op) }
 function Read-Cover($p) { return $false }
 $global:Track = @{ title = 'Song A'; artist = 'Artist'; album = 'Alb'; next = $true; pos = 30000; upd = [DateTimeOffset]::Now.AddSeconds(-2) }
 function Find-Session {
@@ -66,6 +66,9 @@ $PropsAt = [DateTime]::UtcNow.AddSeconds(-4); $threw = $false; try { Update-Stat
 Check 'and is given up after 3 s' $threw
 $global:Hang = $false; Update-State
 Check 'the next read starts afresh' ($State.title -eq 'Song D')
+$global:Broken = $true; $global:Track.title = 'Song E'; try { Update-State } catch { }
+$global:Broken = $false; Update-State
+Check 'a failed read is not kept' ($State.title -eq 'Song E')
 # now-playing.txt follows the song, and empties when there is none
 $NowFile = Join-Path ([System.IO.Path]::GetTempPath()) 'tt-unit-now.txt'; $NowText = $null
 $global:Track.album = 'Alb'; $global:Track.title = 'Song C'; Update-State; Write-Now (Get-Song)

@@ -63,6 +63,7 @@ try {
   await fire('tunaToast:command', { cmd: 'toast.toggle' }); await sleep(400);
   s = await st(); check('toggle hides', s.view === 'hidden', s);
 
+  await fire('tunaToast:command', { cmd: 'toast.show' }); await sleep(400); // or «hide» still holds this track
   await mode({ showMode: 'always', quietScenes: 'Перерыв*, начало' });
   await fire('tunaToast:script', { v: 1, scene: 'Игра', streaming: true, recording: false }); await sleep(600);
   s = await st(); check('always on a normal scene', s.view === 'full', s);
