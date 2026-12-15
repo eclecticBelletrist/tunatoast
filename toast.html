@@ -452,7 +452,7 @@ function background() {
     solid: c1, none: 'none',
     split: `linear-gradient(${S.bgAngle}deg, ${c1} calc(${S.bgSplit}% - .6px), ${c2} calc(${S.bgSplit}% + .6px))`,
     gradient: `linear-gradient(${S.bgAngle}deg, ${stops(c1, c2)})`,
-    radial: `radial-gradient(${S.bgShape} at ${S.bgSplit}% ${S.bgCenterY}%, ${stops(c2, c1)}${S.bgThree ? '' : ''} ${S.bgRadius}%)`,
+    radial: `radial-gradient(${S.bgShape} at ${S.bgSplit}% ${S.bgCenterY}%, ${stops(c2, c1)} ${S.bgRadius}%)`,
   }[S.bg] ?? c1;
 }
 
@@ -769,7 +769,6 @@ function applySettings(next) {
   $('.label').textContent = label;
   $('.label').classList.toggle('hidden', !label);
   $('.label').classList.toggle('boxed', S.headerBox);
-  $('.label').style.setProperty('--h-box', S.hBoxColor);
   $('.plate').style.boxShadow = S.shadowInner > 0 ? `inset 0 ${S.shadowInner / 3}px ${S.shadowInner}px rgb(0 0 0 / ${S.shadowInnerOpacity})` : 'none';
   $('.label').classList.toggle('dot', S.headerDot);
   progressLook();
@@ -1536,7 +1535,7 @@ addEventListener('resize', fitStage);
 fitStage();
 
 // ---- live data from server.ps1
-let settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, settingsFailed = false;
+let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, settingsFailed = false;
 async function poll() {
   try {
     const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
@@ -1566,7 +1565,7 @@ async function poll() {
     if (cmdN >= 0 && n !== cmdN && now.cmd) for (const c of n > cmdN && now.cmds ? [].concat(now.cmds).filter((c) => c.n > cmdN) : [now.cmd]) command(c.cmd, 'пульт');
     cmdN = n;
     relayed(now.script);
-  } catch (e) { if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
+  } catch (e) { if (e.message !== pollErr) { pollErr = e.message; log(`опрос не удался: ${pollErr}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   setTimeout(poll, 500);
 }
 

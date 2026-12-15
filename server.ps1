@@ -268,7 +268,7 @@ function Update-State {
     # SMTC updates Position only now and then; extrapolate from its timestamp while playing.
     $pos = $timeline.Position.TotalMilliseconds
     $key = $State.title + "`0" + $State.artist
-    if ($key -ne $script:ArtKey -and $script:ArtKey) { $script:KeyAt = [DateTimeOffset]::Now }   # a skip, not the first read
+    if ($key -ne $script:ArtKey -and $script:ArtKey) { $script:KeyAt = if ($script:HeldKey) { [DateTimeOffset]$script:HeldAt } else { [DateTimeOffset]::Now } }   # a skip, not the first read; a track held back for lack of an album began when it was first seen
     # right after a skip the timeline can still be the previous track's: wait for a fresh one
     if ($script:KeyAt -ne [DateTimeOffset]::MinValue -and $timeline.LastUpdatedTime -lt $script:KeyAt.AddSeconds(-1)) {
         $pos = 0
@@ -494,7 +494,7 @@ function Invoke-Control([string]$cmd) {
     $session = Find-Session
     if (-not $session) { Log "Spotify: «$cmd» некуда отправить, Spotify не найден" 'warn'; return $false }
     $op = switch ($cmd) { 'toggle' { $session.TryTogglePlayPauseAsync() } 'next' { $session.TrySkipNextAsync() } 'prev' { $session.TrySkipPreviousAsync() } }
-    $ok = Await $op ([bool])
+    $ok = Await $op ([bool]) 500   # a hung Spotify must not hold the server for the full 3 s
     Log "Spotify: «$cmd» через Windows$(if (-not $ok) { ', Spotify отказал' })"
     return $ok
 }
@@ -887,7 +887,7 @@ while ($true) {
     if ($SpiceFresh -or -not $sincePoll.IsRunning -or $sincePoll.ElapsedMilliseconds -ge 500) {
         $SpiceFresh = $false
         $live = Test-SpiceLive
-        if ($live -and ($SpiceState.hasTrack -or $SpiceState.ad)) {
+        if ($live -and (($SpiceState.hasTrack -and $SpiceState.title) -or $SpiceState.ad)) {
             try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
         } else {
             $State.source = 'windows'; $State.links = $null; $State.liked = $false

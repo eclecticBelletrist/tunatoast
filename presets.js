@@ -37,7 +37,7 @@ const base = {
   // text
   textAlign: 'start', lineHeight: 1.3, textFit: 'marquee', maxLines: 2, sepSource: 'accent',
   hSame: true, hFont: 'Segoe UI', headerSize: 12, hWeight: 700, hItalic: false, hUpper: false, hSpacing: 0,
-  hStroke: 0, hStrokeColor: '#000000', hShadow: 'none', hShadowColor: '#000000', hBoxColor: '#000000',
+  hStroke: 0, hStrokeColor: '#000000', hShadow: 'none', hShadowColor: '#000000',
   headerSource: 'accent', headerColor: '#ffffff', headerPos: 'above', headerGap: 3,
   // shadow, second layer, progress, QR card
   shadowSpread: 0, shadowInner: 0, shadowInnerOpacity: 0.4, underOpacity: 1, underBlur: 0, underScale: 1,
