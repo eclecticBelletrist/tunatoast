@@ -179,5 +179,52 @@ Check 'fonts: a stub page is refused, not saved, not asked for again' ($out -mat
 $j = Font 404 'font/woff2' $false; $out = [System.Text.Encoding]::ASCII.GetString($j.stream.ToArray())
 Check 'fonts: an error answer is a 502' ($out -match '^HTTP/1.1 502' -and -not (Test-Path $j.file) -and $j.client.closed)
 Remove-Item -Recurse -Force $FontCache -ErrorAction SilentlyContinue
+# ---- Spicetify: who may connect, and what the frame reader does with odd input
+Add-Type -TypeDefinition 'public static class WsMask { public static void Apply(byte[] d, byte[] m) { for (int i = 0; i < d.Length; i++) d[i] ^= m[i & 3]; } }' -ErrorAction SilentlyContinue
+Check 'spicetify origin: the Spotify app is let in' ((Test-SpiceOrigin 'https://xpui.app.spotify.com') -and (Test-SpiceOrigin 'sp://xpui'))
+Check 'spicetify origin: a foreign page, a lookalike and no origin are not' (-not ((Test-SpiceOrigin 'https://evil.example') -or (Test-SpiceOrigin 'https://xpui.app.spotify.com.evil.example') -or (Test-SpiceOrigin 'http://xpui.app.spotify.com') -or (Test-SpiceOrigin '') -or (Test-SpiceOrigin 'sp://xpui/x')))
+function Frame([string]$text, [int]$op = 1, [bool]$fin = $true, [bool]$mask = $true, [byte[]]$raw = $null) {
+  $p = if ($raw) { $raw } else { [Text.Encoding]::UTF8.GetBytes($text) }
+  $first = if ($fin) { 0x80 -bor $op } else { $op }; $m = [byte[]](1, 2, 3, 4); $mb = if ($mask) { 0x80 } else { 0 }
+  $h = if ($p.Length -lt 126) { [byte[]]@($first, ($mb -bor $p.Length)) } else { [byte[]]@($first, ($mb -bor 126), ($p.Length -shr 8), ($p.Length -band 255)) }
+  $d = [byte[]]$p.Clone(); if ($mask) { for ($i = 0; $i -lt $d.Length; $i++) { $d[$i] = $d[$i] -bxor $m[$i % 4] }; $h = $h + $m }
+  return [byte[]]($h + $d)
+}
+function WsOpen {
+  $global:WsIn = [byte[]]@(); $global:WsPos = 0; $global:WsOut = 0
+  $c = [pscustomobject]@{ closed = $false }
+  $c | Add-Member NoteProperty Client ([pscustomobject]@{})
+  $c.Client | Add-Member ScriptMethod Poll { param($a, $b) $false }
+  $c | Add-Member ScriptProperty Available { $global:WsIn.Length - $global:WsPos }
+  $c | Add-Member ScriptMethod Close { $this.closed = $true }
+  $st = [pscustomobject]@{}
+  $st | Add-Member ScriptMethod Read { param($b, $o, $n) $k = [Math]::Min($n, $global:WsIn.Length - $global:WsPos); [Array]::Copy($global:WsIn, $global:WsPos, $b, $o, $k); $global:WsPos += $k; $k }
+  $st | Add-Member ScriptMethod Write { param($b, $o, $n) $global:WsOut += $n }
+  $script:Spice = @{ client = $c; stream = $st; buf = (New-Object System.IO.MemoryStream); msg = $null; seen = [DateTime]::UtcNow }
+  $script:SpiceState = $null; $script:ArtKey = ''
+}
+function WsFeed([byte[]]$b) { $global:WsIn = [byte[]]($global:WsIn + $b); Read-Spice }
+$st = '{"type":"state","uri":"spotify:track:A","title":"T"}'
+WsOpen; WsFeed (Frame $st)
+Check 'spicetify frames: a masked text message is read' ($script:SpiceState.uri -eq 'spotify:track:A')
+WsOpen; $big = '{"type":"state","uri":"spotify:track:B","pad":"' + ('x' * 300) + '"}'; WsFeed (Frame $big)
+Check 'spicetify frames: a message over 125 bytes (long length field)' ($script:SpiceState.uri -eq 'spotify:track:B')
+WsOpen; WsFeed (Frame '{"type":"state","uri":' 1 $false); WsFeed (Frame '"spotify:track:C"}' 0 $true)
+Check 'spicetify frames: a message in two fragments' ($script:SpiceState.uri -eq 'spotify:track:C')
+WsOpen; $two = [byte[]]((Frame '{"type":"state","uri":"spotify:track:D"}') + (Frame '{"type":"state","uri":"spotify:track:E"}')); WsFeed $two
+Check 'spicetify frames: two messages in one read, both taken' ($script:SpiceState.uri -eq 'spotify:track:E')
+WsOpen; $f = Frame $st; WsFeed ([byte[]]$f[0..9])
+Check 'spicetify frames: half a message waits' ($null -eq $script:SpiceState -and $script:Spice)
+WsFeed ([byte[]]$f[10..($f.Length - 1)])
+Check 'spicetify frames: and is taken when the rest comes' ($script:SpiceState.uri -eq 'spotify:track:A')
+WsOpen; WsFeed (Frame 'not json at all'); Check 'spicetify frames: text that is not JSON keeps the connection' ($null -ne $script:Spice)
+WsOpen; WsFeed (Frame '' 9 $true $true ([byte[]](1, 2))); Check 'spicetify frames: a ping is answered' ($global:WsOut -gt 0 -and $null -ne $script:Spice)
+WsOpen; $huge = [byte[]](0x81, 127, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF); WsFeed $huge
+Check 'spicetify frames: a length of 4 GB closes the connection, nothing is waited for' ($null -eq $script:Spice)
+WsOpen; WsFeed ([byte[]](0x81, 127, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF))
+Check 'spicetify frames: a negative length closes it too' ($null -eq $script:Spice)
+WsOpen; WsFeed (Frame '' 8 $true $true ([byte[]](3, 232))); Check 'spicetify frames: a close frame closes' ($null -eq $script:Spice)
+WsOpen; $script:Spice.seen = [DateTime]::UtcNow.AddSeconds(-11); Read-Spice; Check 'spicetify frames: ten silent seconds close it' ($null -eq $script:Spice)
+$Spice = $null; Read-Spice; Check 'spicetify frames: no connection is no work' $true
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }
