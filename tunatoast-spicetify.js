@@ -1,6 +1,6 @@
 // NAME: TunaToast
 // DESCRIPTION: Sends the current track, its exact position, cover and links to TunaToast in OBS, and takes play/next/previous/like commands back.
-// VERSION: 1
+// VERSION: 2
 
 /// <reference path="../globals.d.ts" />
 
@@ -13,9 +13,12 @@
 //
 // Messages, all JSON. To the server:
 //   {type:'hello', v, spotify, ext}
-//   {type:'state', hasTrack, ad, playing, buffering, title, artist, album, durationMs, positionMs, uri, links:{track,album,artist}, liked}
+//   {type:'state', hasTrack, ad, playing, buffering, title, artist, album, durationMs, positionMs, uri, links:{track,album,artist}, liked,
+//     next:{title, artist, cover(url)}|null}
 //     on every change, and each second for the position
 //   {type:'cover', key, mime, data(base64)} or, when the image cannot be read here, {type:'cover', key, url}
+//   {type:'nextcover', url, mime, data(base64)}: the picture of next, once, for the dock (the large one, as for a cover: Spotify
+//     has usually loaded it ahead, while a small one may have to come over the network)
 // From the server:
 //   {type:'cmd', cmd:'toggle'|'next'|'prev'|'like'}
 
@@ -24,9 +27,10 @@
     setTimeout(tunaToast, 300);
     return;
   }
-  const VERSION = 1;
+  const VERSION = 2;
   const PORT = +localStorage.getItem('tunatoast:port') || 8787;
-  let ws = null, wait = 1000, coverKey = '';
+  let ws = null, wait = 1000;
+  let coverPair = '', coverSeq = 0, curUri = '', nextUrl = ''; // the track and picture address actually asked for; a counter that tells the newest request
 
   // spotify:album:ID -> https://open.spotify.com/album/ID
   const link = (uri) => {
@@ -36,10 +40,21 @@
   // the largest picture; spotify:image:ID -> https://i.scdn.co/image/ID
   function coverUrl(item) {
     const order = ['xlarge', 'large', 'standard', 'small'];
-    const imgs = [...(item.images || [])].sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
+    const rank = (l) => { const i = order.indexOf(l); return i < 0 ? order.length : i; }; // an unknown size is the last choice
+    const imgs = [...(item.images || [])].sort((a, b) => rank(a.label) - rank(b.label));
     const u = (imgs[0] && imgs[0].url) || (item.metadata && (item.metadata.image_xlarge_url || item.metadata.image_url)) || '';
     if (u.startsWith('spotify:image:')) return 'https://i.scdn.co/image/' + u.slice(14);
     return u.startsWith('https://') ? u : ''; // local files have no picture Spotify can give out
+  }
+
+  const isAd = (it) => it.type === 'ad' || /^ad/.test(it.provider || '') || it.metadata?.is_advertisement === 'true' || /^spotify:ad:/.test(it.uri || '');
+  const artistsOf = (it) => (it.artists || []).map((a) => a.name).filter(Boolean).join(', ') || it.metadata?.artist_name || '';
+  // what plays after this: the first of the queue, and only when it is a song or an episode (not an ad, not the end of the list)
+  function upNext(d) {
+    const it = d.nextItems?.[0];
+    const title = it?.name || it?.metadata?.title;
+    if (!title || !/^spotify:(track|episode|local):/.test(it.uri || '') || isAd(it)) return null;
+    return { title, artist: artistsOf(it), cover: coverUrl(it) };
   }
 
   // getProgress() is the stable call; the raw fields are the fallback if it ever disappears
@@ -54,12 +69,11 @@
     const it = d && d.item;
     if (!it) return { hasTrack: false };
     const m = it.metadata || {};
-    const ad = it.type === 'ad' || /^ad/.test(it.provider || '') || m.is_advertisement === 'true' || /^spotify:ad:/.test(it.uri || '');
-    const artists = (it.artists || []).map((a) => a.name).filter(Boolean);
+    const ad = isAd(it);
     return {
       hasTrack: !ad, ad, playing: !d.isPaused, buffering: !!d.isBuffering,
       title: it.name || m.title || '',
-      artist: artists.join(', ') || m.artist_name || '',
+      artist: artistsOf(it),
       album: (it.album && it.album.name) || m.album_title || '',
       durationMs: +(d.duration || (it.duration && it.duration.milliseconds) || m.duration || 0),
       positionMs: position(d),
@@ -71,27 +85,38 @@
       },
       liked: !!(Spicetify.Player.getHeart && Spicetify.Player.getHeart()),
       cover: coverUrl(it),
+      next: ad ? null : upNext(d),
     };
   }
 
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
-  async function sendCover(key, url) {
-    if (!url) return;
+  async function sendCover(key, url, mine) {
+    // a newer request, or another track since: this answer is stale. When it is only the track that moved on, forget the request,
+    // so that coming back to this track asks again
+    const current = () => { if (mine !== coverSeq) return false; if (key === curUri) return true; coverPair = ''; return false; };
     try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(r.status);
-      const blob = await r.blob();
-      const data = await new Promise((ok, fail) => {
-        const fr = new FileReader();
-        fr.onload = () => ok(String(fr.result).split(',')[1]);
-        fr.onerror = fail;
-        fr.readAsDataURL(blob);
-      });
-      if (key === coverKey) send({ type: 'cover', key, mime: blob.type || 'image/jpeg', data });
+      const picture = await read(url);
+      if (current()) send({ type: 'cover', key, ...picture });
     } catch {
-      if (key === coverKey) send({ type: 'cover', key, url }); // let the server download it
+      if (current()) send({ type: 'cover', key, url }); // let the server download it
     }
+  }
+  async function read(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    const data = await new Promise((ok, fail) => {
+      const fr = new FileReader();
+      fr.onload = () => ok(String(fr.result).split(',')[1]);
+      fr.onerror = fail;
+      fr.readAsDataURL(blob);
+    });
+    return { mime: blob.type || 'image/jpeg', data };
+  }
+  // the dock cannot count on reaching Spotify's picture servers itself. No picture: the dock shows the words alone
+  async function sendNext(url) {
+    try { const picture = await read(url); if (url === nextUrl) send({ type: 'nextcover', url, ...picture }); } catch { /* none, then */ }
   }
 
   // also each second: the position, and a sign of life for the server
@@ -99,8 +124,14 @@
   function push() {
     try {
       const { cover, ...out } = state();
+      curUri = out.uri || '';
       send({ type: 'state', ...out });
-      if (out.uri && out.uri !== coverKey) { coverKey = out.uri; sendCover(out.uri, cover); }
+      // the picture is asked for once per track and address, and only while the server is there to take it: a picture that turns up later
+      // for the same track is a new address, a new connection starts over
+      const pair = out.uri + '\n' + cover;
+      if (out.uri && cover && pair !== coverPair && ws && ws.readyState === 1) { coverPair = pair; sendCover(out.uri, cover, ++coverSeq); }
+      const next = (out.next && out.next.cover) || '';
+      if (next && next !== nextUrl && ws && ws.readyState === 1) { nextUrl = next; sendNext(next); }
       failed = false;
     } catch (e) {
       // say nothing: the server notices the silence and reads Windows instead
@@ -119,7 +150,7 @@
   function connect() {
     try { ws = new WebSocket(`ws://127.0.0.1:${PORT}/spicetify`); } catch { setTimeout(connect, wait); return; }
     ws.onopen = () => {
-      wait = 1000; coverKey = '';
+      wait = 1000; coverPair = ''; coverSeq++; nextUrl = '';
       send({ type: 'hello', v: VERSION, ext: String(VERSION), spotify: (Spicetify.Platform && Spicetify.Platform.version) || '' });
       push();
     };

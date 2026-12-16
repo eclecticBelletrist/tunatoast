@@ -5,6 +5,7 @@ $skip = 'Await', 'Start-Read', 'Find-Session', 'Read-Cover'
 foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
   if ($f.Name -notin $skip) { . ([scriptblock]::Create(($f.Extent.Text -replace "\(\[Windows\.[A-Za-z.]+\]\)", '($null)'))) }
 }
+$SpicePicture = [regex]::Match($src, "(?m)^\`$SpicePicture = '(.*)'").Groups[1].Value
 function Await($op, $type) { return $op }
 function Start-Read($op, $type) { if ($global:Broken) { $t = New-Object 'System.Threading.Tasks.TaskCompletionSource[object]'; $t.SetException((New-Object Exception 'broker')); return $t.Task }; if ($global:Hang) { return (New-Object 'System.Threading.Tasks.TaskCompletionSource[object]').Task }; return [System.Threading.Tasks.Task]::FromResult([object]$op) }
 function Read-Cover($p) { return $false }
@@ -14,6 +15,7 @@ function Find-Session {
   $s | Add-Member ScriptMethod TryGetMediaPropertiesAsync { [pscustomobject]@{ Title = $global:Track.title; Artist = $global:Track.artist; AlbumTitle = $global:Track.album; Thumbnail = $null } }
   $s | Add-Member ScriptMethod GetTimelineProperties { [pscustomobject]@{ Position = [TimeSpan]::FromMilliseconds($global:Track.pos); StartTime = [TimeSpan]::Zero; EndTime = [TimeSpan]::FromMilliseconds($(if ($global:Track.len) { $global:Track.len } else { 180000 })); LastUpdatedTime = $global:Track.upd } }
   $s | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackStatus = 'Playing'; Controls = [pscustomobject]@{ IsNextEnabled = $global:Track.next; IsPreviousEnabled = $global:Track.next } } }
+  $s | Add-Member ScriptMethod TryTogglePlayPauseAsync { -not $global:Refuse }
   return $s
 }
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -106,6 +108,23 @@ Spice $true $false; Spice $false $true
 Check 'spicetify: a buffering track right after an ad is still the ad' (-not $State.hasTrack -and $State.ad.title -eq 'Ad')
 Spice $false $false
 Check 'spicetify: and is shown once it plays' ($State.hasTrack -and -not $State.ad)
+$q = [pscustomobject]@{ title = 'After'; artist = 'N'; cover = 'https://i.scdn.co/image/abc' }
+function SpiceNext($n, $ad = $false) { $script:SpiceState = [pscustomobject]@{ ad = $ad; hasTrack = (-not $ad); playing = $true; title = 'Song H'; artist = 'Artist'; durationMs = 180000; positionMs = 500; uri = 'spotify:track:h'; next = $n }; $script:SpiceAt = [DateTime]::UtcNow; Update-FromSpice }
+function NextPic($url, $data = 'iVBORw0KGgo=', $mime = 'image/png') { $script:Spice = @{ seen = [DateTime]::UtcNow }; On-Spice (@{ type = 'nextcover'; url = $url; mime = $mime; data = $data } | ConvertTo-Json -Compress); $script:Spice = $null }
+SpiceNext $q
+Check 'next: title and artist at once, no picture before it has come' ($State.next.title -ceq 'After' -and $State.next.artist -ceq 'N' -and $State.next.cover -eq '')
+NextPic 'https://i.scdn.co/image/abc'; SpiceNext $q
+Check 'next: its picture is served by the server itself' ($State.next.cover -match '^/api/art\?next=\d+$' -and $NextArt.bytes.Length -eq 8 -and $NextArt.type -eq 'image/png')
+SpiceNext ([pscustomobject]@{ title = 'X'; artist = ''; cover = 'https://i.scdn.co/image/other' })
+Check 'next: the picture of another track is not shown' ($State.next.title -eq 'X' -and $State.next.cover -eq '')
+$was = $NextArt.url; NextPic 'http://evil.example/p.png'; NextPic 'https://i.scdn.co/image/huge' ('A' * 1500000); NextPic 'https://i.scdn.co/image/bad' '!!!'
+Check 'next: a foreign, huge or broken picture is not taken' ($NextArt.url -eq $was)
+SpiceNext $null
+Check 'next: an old extension or an empty queue leaves nothing' ($null -eq $State.next)
+SpiceNext $q; SpiceNext $q $true
+Check 'next: nothing during an ad' ($null -eq $State.next)
+SpiceNext $q; $global:Track.title = 'Song W'; Update-State
+Check 'next: gone when Windows is read instead' ($null -eq $State.next)
 Spice $false $true
 Check 'spicetify: buffering without an ad before hides nothing' $State.hasTrack
 Spice $true $false; Spice $false $true; $TailAt = [DateTime]::UtcNow.AddSeconds(-3); Spice $false $true
@@ -180,7 +199,17 @@ $j = Font 404 'font/woff2' $false; $out = [System.Text.Encoding]::ASCII.GetStrin
 Check 'fonts: an error answer is a 502' ($out -match '^HTTP/1.1 502' -and -not (Test-Path $j.file) -and $j.client.closed)
 Remove-Item -Recurse -Force $FontCache -ErrorAction SilentlyContinue
 # ---- Spicetify: who may connect, and what the frame reader does with odd input
-Add-Type -TypeDefinition 'public static class WsMask { public static void Apply(byte[] d, byte[] m) { for (int i = 0; i < d.Length; i++) d[i] ^= m[i & 3]; } }' -ErrorAction SilentlyContinue
+# the helper is taken from server.ps1 itself, so the test checks the shipped definition
+$wsDef = [regex]::Match($src, "(?m)^Add-Type -TypeDefinition '(public static class WsMask .*)'\s*$").Groups[1].Value
+Check 'the C# helper is found in server.ps1' ($wsDef -like '*Same(byte*')
+Add-Type -TypeDefinition $wsDef -ErrorAction SilentlyContinue
+$cx = [byte[]](1..200); $cy = [byte[]]$cx.Clone(); $cz = [byte[]]$cx.Clone(); $cz[199] = 0
+Check 'cover compare: the same bytes are the same' ([WsMask]::Same($cx, $cy))
+Check 'cover compare: one byte apart at the same length differs' (-not [WsMask]::Same($cx, $cz))
+Check 'cover compare: another length differs' (-not [WsMask]::Same($cx, [byte[]]$cx[0..198]))
+Check 'cover compare: no earlier picture differs' (-not [WsMask]::Same($cx, $null))
+Check 'cover compare: no new picture differs' (-not [WsMask]::Same($null, $cx))
+Check 'cover compare: two empty pictures are the same' ([WsMask]::Same([byte[]]@(), [byte[]]@()))
 Check 'spicetify origin: the Spotify app is let in' ((Test-SpiceOrigin 'https://xpui.app.spotify.com') -and (Test-SpiceOrigin 'sp://xpui'))
 Check 'spicetify origin: a foreign page, a lookalike and no origin are not' (-not ((Test-SpiceOrigin 'https://evil.example') -or (Test-SpiceOrigin 'https://xpui.app.spotify.com.evil.example') -or (Test-SpiceOrigin 'http://xpui.app.spotify.com') -or (Test-SpiceOrigin '') -or (Test-SpiceOrigin 'sp://xpui/x')))
 function Frame([string]$text, [int]$op = 1, [bool]$fin = $true, [bool]$mask = $true, [byte[]]$raw = $null) {
@@ -226,5 +255,26 @@ Check 'spicetify frames: a negative length closes it too' ($null -eq $script:Spi
 WsOpen; WsFeed (Frame '' 8 $true $true ([byte[]](3, 232))); Check 'spicetify frames: a close frame closes' ($null -eq $script:Spice)
 WsOpen; $script:Spice.seen = [DateTime]::UtcNow.AddSeconds(-11); Read-Spice; Check 'spicetify frames: ten silent seconds close it' ($null -eq $script:Spice)
 $Spice = $null; Read-Spice; Check 'spicetify frames: no connection is no work' $true
+# what a command to Spicetify can honestly say: not sent, sent (no word from Spotify), or Windows's own answer
+WsOpen; $script:SpiceState = @{ uri = 'x' }
+Check 'control: a written frame is reported as sent' ((Send-Ws ([byte[]](1, 2, 3))) -eq $true)
+Check 'control: no connection is reported as not sent' ($(Close-Spice 'test'; Send-Ws ([byte[]](1, 2, 3))) -eq $false)
+WsOpen; $script:SpiceState = @{ uri = 'x' }; $script:Spice.stream | Add-Member -Force ScriptMethod Write { param($b, $o, $n) throw 'broken pipe' }
+Check 'control: a write that fails is reported as not sent, and the connection is dropped' ((Send-Ws ([byte[]](1, 2, 3))) -eq $false -and $null -eq $script:Spice)
+WsOpen; $script:SpiceState = @{ uri = 'x' }; $global:WsOut = 0
+$r = Invoke-Control 'toggle'
+Check 'control: a command sent through Spicetify is answered as sent, with its way named' ($r.ok -eq $true -and $r.how -eq 'spicetify' -and $r.confirmed -eq $false -and $global:WsOut -gt 0)
+WsOpen; $script:SpiceState = @{ uri = 'x' }; $script:Spice.stream | Add-Member -Force ScriptMethod Write { param($b, $o, $n) throw 'broken pipe' }
+$r = Invoke-Control 'like'
+Check 'control: a like whose write failed is not reported as done' ($r.ok -eq $false)
+$Spice = $null; $SpiceState = $null
+# Windows that does not answer in time is neither a refusal nor a success
+$r = Invoke-Control 'toggle'
+Check 'control: done by Windows is reported as confirmed' ($r.ok -eq $true -and $r.how -eq 'windows' -and $r.confirmed -eq $true -and -not $r.unknown)
+$global:Refuse = $true; $r = Invoke-Control 'toggle'; $global:Refuse = $false
+Check 'control: a refusal by Windows is a refusal' ($r.ok -eq $false -and -not $r.unknown)
+$global:Hang = $true; $r = Invoke-Control 'toggle'; $global:Hang = $false
+Check 'control: no answer in time is unknown, not refused' ($r.ok -eq $false -and $r.unknown -eq $true -and $r.how -eq 'windows' -and $r.confirmed -eq $false)
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }
+exit ([int]($fails -gt 0))

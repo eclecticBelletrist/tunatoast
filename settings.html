@@ -286,6 +286,8 @@
   .num .k { display: grid; place-items: center; width: 28px; height: 100%; color: var(--muted); cursor: ew-resize; touch-action: none; user-select: none; flex-shrink: 0; }
   .num .k.t { width: auto; padding-inline: 8px 6px; font-size: 11px; }
   .num input { font-variant-numeric: tabular-nums; }
+  .curvenum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .curvenum[hidden] { display: none; }
   .num .w { padding-inline-end: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; pointer-events: none; }
   .num input:focus { cursor: text; }
   .num .u { padding-inline-end: 8px; color: var(--faint); }
@@ -520,6 +522,13 @@
     .top .tail { flex-wrap: wrap; justify-content: flex-end; }
     #src-open, #journal-open { font-size: 0; padding: 0 9px; } #src-open svg.i, #journal-open svg.i { margin: 0; }
   }
+dialog.conflict { width: min(520px, calc(100vw - 48px)); padding: 16px 18px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 24px 64px rgb(0 0 0 / .55); }
+dialog.conflict::backdrop { background: rgb(0 0 0 / .5); }
+dialog.conflict h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+dialog.conflict p { margin: 0 0 12px; }
+dialog.conflict .chint { color: var(--dim, #9a9aa3); font-size: 12px; margin: 12px 0 0; }
+dialog.conflict .cact { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog.conflict .cact button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--field); }
 #nap { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgb(20 21 26 / .8); color: #fff; font-size: 18px; text-align: center; }
 #nap[hidden] { display: none; }
 #nap p { margin: 0; }
@@ -610,9 +619,17 @@
 <script src="icons.js"></script>
 <script src="look.js"></script>
 <script src="presets.js"></script>
+<script src="qr.js"></script>
 <script>
 const STORE_KEY = 'tunaToastSettings';
 const SERVED = location.protocol.startsWith('http');
+// The browser's own settings of this page (fold state, zoom, recent colours...) are minor: when the storage is denied, full or holds junk the editor
+// goes on and keeps them in memory for this visit. The settings and templates themselves never go through here.
+const memory = {};
+const store = {
+  get(k) { if (k in memory) return memory[k]; try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { memory[k] = String(v); try { localStorage.setItem(k, v); } catch { /* denied or full: memory has it */ } },
+};
 
 // ---- 16px line icons
 const I = {
@@ -822,6 +839,18 @@ const MODE_HELP = {
   always: 'Висит, пока играет музыка. На каждом новом треке заново проигрывает появление.',
   hotkey: 'Сам не появляется: только по хоткею «Тост: показать» и по напоминаниям ниже, если они включены.',
 };
+// what the server says is playing now: the links Spicetify gives (known: the first answer has come)
+const LIVE = { known: false, links: null };
+// side of the QR in the frame and how many pixels a module gets, quiet zone of two modules a side included; null: there is nothing to draw.
+// The example link of the preview stands in for a Spotify source. Measured (tests/qr, ZXing-C++ on 90 frames at 1080p and brought down to 720p): from 3.5 px a module 36 of 36 are read in both;
+// 2.5 to 3.5: all at 1080p, 10 of 12 at 720p; under 2.5 px even 1080p loses frames. Dots lose earlier than squares.
+const SAMPLE_LINK = 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC';
+function qrDensity(s) {
+  const link = s.cardSource === 'custom' ? s.cardLink : SAMPLE_LINK, info = toastQRInfo(link);
+  if (info.empty || info.tooLong) return null;
+  const side = toastQRSide(s), per = side / (info.modules + 4);
+  return { side, modules: info.modules, bytes: info.bytes, per: per.toFixed(1).replace('.', ','), low: per < 3.5, sample: s.cardSource !== 'custom' };
+}
 const QR_CONTRAST = (s) => { // QR needs dark modules on a light paper; warn when they are too close
   const l = (h) => { const n = parseInt(h.slice(1), 16), f = (v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
     return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
@@ -1134,7 +1163,7 @@ const SECTIONS = [
     { t: 'check', key: 'hideAds', label: 'Рекламу Spotify' },
     { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
     { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую. Имя целиком; «Игра*» — все, что так начинаются' },
-    { t: 'note', kind: 'tip', text: 'Хоткеи задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Хоткей и закрепление показывают тост даже на тихих сценах. Лайк работает только со **Spicetify**.' },
+    { t: 'note', kind: 'tip', text: 'Хоткеи задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Хоткей и закрепление показывают тост даже на тихих сценах, а «Спрятать» сильнее закрепления: тост не вернётся до следующего трека или явного показа. Лайк работает только со **Spicetify**.' },
   ] },
   { title: 'Карточка с QR', icon: 'link', rows: [
     { t: 'cards', key: 'cardSource', cols: 4, tight: true, cap: 'Куда ведёт QR', groups: [[null, {
@@ -1142,8 +1171,9 @@ const SECTIONS = [
     }]] },
     { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него карточка выйдет без QR. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
     { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
-    { t: 'note', kind: 'warn', text: 'Ссылка пустая: карточка выйдет **без QR**.', when: (s) => s.cardSource === 'custom' && !s.cardLink.trim() },
-    { t: 'note', kind: 'warn', text: 'Ссылка длиннее **600 символов** в QR не поместится.', when: (s) => s.cardSource === 'custom' && new TextEncoder().encode(s.cardLink).length > 600 },
+    { t: 'note', kind: 'warn', text: 'Ссылка пустая: карточка выйдет **без QR**.', when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).empty },
+    { t: 'note', kind: 'warn', text: (s) => { const i = toastQRInfo(s.cardLink); return `Ссылка не поместится в QR: **${i.bytes} байт**, предел **${i.max}**. Кириллица занимает два байта на букву. Карточка выйдет без QR: сократите ссылку.`; }, when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).tooLong },
+    { t: 'note', kind: 'warn', text: (s) => `Сейчас Spotify не отдал ссылку на ${{ track: 'трек', album: 'альбом', artist: 'исполнителя' }[s.cardSource]}: в эфире карточка выйдет **без QR**, пока ссылки нет. В превью показан пример.`, when: (s) => s.cardSource !== 'custom' && LIVE.known && !(LIVE.links && LIVE.links[s.cardSource]) },
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
     { t: 'text', key: 'cardText', label: 'Подпись', eye: 'cardTextOn' },
     { t: 'cards', key: 'cardStyle', cols: 3, cap: 'Вид карточки: берёт шрифты и цвета тоста, меняет форму', groups: [[null, {
@@ -1166,7 +1196,8 @@ const SECTIONS = [
     [{ t: 'cards', key: 'cardLayout', cols: 2, cap: 'Расположение', when: (s) => s.cardStyle === 'toast', groups: [[null, { stack: { label: 'Столбиком', html: QRM(true, true, true) }, side: { label: 'В строку', html: QRM(false, true, true) } }]] },
      { t: 'cards', key: 'cardQRStyle', cols: 2, cap: 'Узор QR', groups: [[null, { square: { label: 'Квадраты', html: QRS(false) }, dots: { label: 'Точки', html: QRS(true) } }]] }],
     num('cardQR', 'Размер QR', 'size', 96, 320, 4, 'px'),
-    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
+    { t: 'note', text: (s) => { const d = qrDensity(s); return d ? `В кадре QR **${d.side} px**, это ${d.per} px на модуль (${d.modules} модулей и поле)${d.sample ? ' по примеру ссылки' : ''}. Источник в OBS масштабирует и это.` : ''; }, when: (s) => !!qrDensity(s) },
+    { t: 'note', kind: 'warn', text: (s) => { const d = qrDensity(s); return d ? `Мелковато: ${d.per} px на модуль, а надёжно читается от 3,5 (замер: чем ниже, тем чаще не читается, особенно с точками и при уменьшении сцены). Увеличьте размер QR или сократите ссылку (${d.bytes} байт). Размер сцен в OBS я сам не меняю.` : ''; }, when: (s) => { const d = qrDensity(s); return !!d && d.low; } },    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
     { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
     [num('cardShowSec', 'Сколько висит, 0 — до хоткея. Отдельный источник при «Каждые: нет» висит всегда', 'Висит', 0, 120, 1, 'с', { zero: '∞' }),
      num('cardEvery', 'Показывать саму каждые, 0 — только по хоткею', 'Каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
@@ -1205,17 +1236,19 @@ function cycle() { clearTimeout(cycleTimer); cycleTimer = setTimeout(() => send(
 // undo: a copy of the settings before each change; quick changes of one control make a single step
 let lastSide = '';
 const UNDO = [], REDO = []; let lastSet = { keys: '', at: 0 };
+const HISTORY_MAX = 100; // snapshots (pictures inside make them heavy): one limit for field edits, template switches, undo and redo
+const pushHistory = (list) => { list.push(structuredClone(S)); if (list.length > HISTORY_MAX) list.shift(); };
 function updateUndoBtns() { document.getElementById('undo').disabled = !UNDO.length; document.getElementById('redo').disabled = !REDO.length; }
 function historyStep(keys) {
   const k = keys.sort().join(), now = Date.now();
-  if (k !== lastSet.keys || now - lastSet.at > 900) { UNDO.push(structuredClone(S)); if (UNDO.length > 100) UNDO.shift(); REDO.length = 0; }
+  if (k !== lastSet.keys || now - lastSet.at > 900) { pushHistory(UNDO); REDO.length = 0; }
   lastSet = { keys: k, at: now };
   updateUndoBtns();
 }
 function stepHistory(from, to) {
   if (!from.length) return;
-  to.push(structuredClone(S)); S = from.pop(); lastSet = { keys: '', at: 0 };
-  refresh(); push(); dirty = true; status('Есть несохранённые изменения'); updateUndoBtns();
+  pushHistory(to); S = from.pop(); lastSet = { keys: '', at: 0 };
+  refresh(); push(); dirty = true; status(dirtyStatus()); updateUndoBtns();
 }
 function set(values) {
   historyStep(Object.keys(values));
@@ -1226,7 +1259,7 @@ function set(values) {
   refresh();
   push();
   dirty = true;
-  status('Есть несохранённые изменения');
+  status(dirtyStatus() + (stopped ? '. Отправка остановлена: нажмите «Применить в OBS», я сначала проверю сервер' : ''));
   if (Object.keys(values).some((k) => MOTION_KEYS.includes(k))) cycle();
   if (Object.keys(values).some((k) => k.startsWith('card'))) send({ type: 'cmd', cmd: 'card.peek' });
 }
@@ -1317,11 +1350,11 @@ function rgbToHsv(r, g, b) {
   return [h * 60, mx ? d / mx : 0, mx];
 }
 let RECENT = [];
-try { RECENT = JSON.parse(localStorage.getItem('tunatoast:recent') || '[]').filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 14); } catch { /* none yet */ }
+try { RECENT = JSON.parse(store.get('tunatoast:recent') || '[]').filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 14); } catch { /* none yet */ }
 function remember(x) {
   x = x.toLowerCase();
   RECENT = [x, ...RECENT.filter((y) => y !== x)].slice(0, 14);
-  try { localStorage.setItem('tunatoast:recent', JSON.stringify(RECENT)); } catch { /* storage is full or off */ }
+  store.set('tunatoast:recent', JSON.stringify(RECENT));
 }
 
 const CONTROL = {
@@ -1618,17 +1651,21 @@ const CONTROL = {
     return [box, () => { input.checked = S[c.key]; }];
   },
   // kinds: (none) caption · head — group heading · tip / warn — callout with an icon. **bold** marks the key words
+  // text may be a function of the settings: the note is then filled again on every refresh
   note(c) {
     const p = make('p', 'note' + (c.kind ? ' ' + c.kind : ''));
-    const span = make(c.kind === 'tip' || c.kind === 'warn' ? 'span' : 'b');
-    if (c.kind === 'tip' || c.kind === 'warn') {
-      p.innerHTML = svg(c.kind === 'tip' ? 'info' : 'alert');
-      const parts = c.text.split('**');
-      parts.forEach((t, i) => span.append(i % 2 ? Object.assign(make('b'), { textContent: t }) : document.createTextNode(t)));
-      p.append(span);
-    } else if (c.kind === 'head') p.textContent = c.text;
-    else c.text.split('**').forEach((t, i) => p.append(i % 2 ? Object.assign(make('b'), { textContent: t }) : document.createTextNode(t)));
-    return [p, () => {}];
+    const fill = () => {
+      const text = typeof c.text === 'function' ? c.text(S) : c.text;
+      const bold = (to, t) => t.split('**').forEach((x, i) => to.append(i % 2 ? Object.assign(make('b'), { textContent: x }) : document.createTextNode(x)));
+      p.textContent = '';
+      if (c.kind === 'tip' || c.kind === 'warn') {
+        p.innerHTML = svg(c.kind === 'tip' ? 'info' : 'alert');
+        const span = make('span'); bold(span, text); p.append(span);
+      } else if (c.kind === 'head') p.textContent = text;
+      else bold(p, text);
+    };
+    fill();
+    return [p, typeof c.text === 'function' ? fill : () => {}];
   },
   // the variants of the chosen entrance family; the list is rebuilt when the family changes
   variant() {
@@ -1815,8 +1852,31 @@ const CONTROL = {
         h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; };
       };
     }
-    box.append(row, graph);
+    // the same four numbers as the handles, typed: for the keyboard and for exact values (WCAG 2.1.1, 2.5.7). Only in «Всё»
+    const nums = make('div', 'curvenum');
+    nums.setAttribute('role', 'group'); nums.setAttribute('aria-label', c.label + ': числа');
+    const fields = [['x₁', 'x первой точки', 0, 1], ['y₁', 'y первой точки', LO, HI], ['x₂', 'x второй точки', 0, 1], ['y₂', 'y второй точки', LO, HI]].map(([cap, what, lo, hi], i) => {
+      const w = make('div', 'num'), k = make('span', 'k t', cap), inp = Object.assign(make('input'), { type: 'number', min: lo, max: hi, step: 0.01 });
+      inp.setAttribute('aria-label', `${c.label}: ${what}, от ${lo} до ${hi}`);
+      inp.onchange = () => {
+        const v = parseFloat(inp.value);
+        if (!isFinite(v)) { const cv = toastCurve(S[c.key], S[c.bez]); inp.value = Array.isArray(cv) ? cv[i] : ''; return; } // not a number: back to what it was
+        const cur = toastCurve(S[c.key], S[c.bez]), b = Array.isArray(cur) ? [...cur] : [0.2, 0, 0, 1];
+        b[i] = +Math.min(hi, Math.max(lo, v)).toFixed(2);
+        inp.value = b[i]; // the held value, also while the field keeps focus
+        set({ [c.key]: 'custom', [c.bez]: b });
+      };
+      w.append(k, inp); nums.append(w);
+      return inp;
+    });
+    box.append(row, graph, nums);
+    const sync = () => {
+      const curve = toastCurve(S[c.key], S[c.bez]);
+      nums.hidden = !EXPERT || !Array.isArray(curve);
+      if (Array.isArray(curve)) fields.forEach((f, i) => { if (document.activeElement !== f) f.value = curve[i]; });
+    };
     return [box, () => {
+      sync();
       setTimeout(lap, 0);
       const id = S[c.key], curve = toastCurve(id, S[c.bez]);
       const found = TOAST_EASINGS.flatMap(([, l]) => l).find((e) => e[0] === id);
@@ -2040,7 +2100,7 @@ function closeMenu() { openMenu?.remove(); openMenu = null; }
 document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target) && !e.target.closest('.add')) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
-const FOLDED = new Set(JSON.parse(localStorage.getItem('tunatoast:folded') || '[]'));
+const FOLDED = new Set((() => { try { const a = JSON.parse(store.get('tunatoast:folded') || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; } })());
 function section(sec) {
   const el = make('section', 'sec');
   const head = make('div', 'sec-head', sec.icon ? svg(sec.icon) : '');
@@ -2051,7 +2111,7 @@ function section(sec) {
     const fold = () => {
       const on = el.toggleAttribute('data-folded');
       FOLDED[on ? 'add' : 'delete'](sec.title); head.setAttribute('aria-expanded', String(!on));
-      localStorage.setItem('tunatoast:folded', JSON.stringify([...FOLDED]));
+      store.set('tunatoast:folded', JSON.stringify([...FOLDED]));
     };
     head.onclick = (e) => { if (!e.target.closest('button')) fold(); };
     head.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === head) { e.preventDefault(); fold(); } };
@@ -2208,6 +2268,7 @@ function settingRules() {
 }
 // imported files are untrusted: keep only the keys the toast knows, with the type and the values the editor itself offers
 function cleanSettings(raw) {
+  raw = TOAST_NORMALIZE(raw) || {}; // the types are the toast's too: one check for both
   const { nums, lists } = settingRules();
   const o = {};
   for (const k in TOAST_DEFAULTS) {
@@ -2233,16 +2294,27 @@ const OWN_KEYS = ['position', 'margin', 'cardPos', 'showMode', 'showSec', 'dimOp
   'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'hideAds', 'calm',
   'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardShowSec', 'cardEvery'];
 const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
-let USER = [], LASTBASE = localStorage.getItem('tunatoast:base') || '';
-const setBase = (id) => { LASTBASE = id; localStorage.setItem('tunatoast:base', id); };
+let USER = [], LASTBASE = store.get('tunatoast:base') || '';
+const setBase = (id) => { LASTBASE = id; store.set('tunatoast:base', id); };
 const ALL = () => TOAST_PRESETS.concat(USER);
 const uid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-function uniqName(n, skip) {
-  n = (n || '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'Мой стиль';
-  const taken = (x) => ALL().some((p) => p.id !== skip && p.name.toLowerCase() === x.toLowerCase());
-  if (!taken(n)) return n;
-  for (let i = 2; ; i++) if (!taken(`${n} ${i}`)) return `${n} ${i}`;
+const NAME_MAX = 40;
+const cleanName = (n) => (n || '').trim().replace(/\s+/g, ' ').slice(0, NAME_MAX) || 'Мой стиль';
+// Hands out names that differ from the taken ones (case aside) and from each other. The next suffix of a name is remembered, so a thousand
+// namesakes cost a thousand steps, not a thousand times a thousand. The suffix fits inside the limit: a longer name would be cut again on the
+// next load, and two different templates would be namesakes again.
+function namer(names) {
+  const taken = new Set(names.map((n) => n.toLowerCase())), next = new Map();
+  return (raw) => {
+    const n = cleanName(raw), key = n.toLowerCase();
+    if (!taken.has(key)) { taken.add(key); return n; }
+    for (let i = next.get(key) || 2; ; i++) {
+      const tail = ` ${i}`, x = n.slice(0, NAME_MAX - tail.length).trimEnd() + tail;
+      if (!taken.has(x.toLowerCase())) { taken.add(x.toLowerCase()); next.set(key, i + 1); return x; }
+    }
+  };
 }
+const uniqName = (n, skip) => namer(ALL().filter((p) => p.id !== skip).map((p) => p.name))(n);
 // the browser words a dead server in English
 const why = (e) => e.message === 'Failed to fetch' ? 'сервер не отвечает' : /^\d+$/.test(e.message) ? 'сервер ответил ' + e.message : e.message;
 let userRev = null;   // the revision of the saved list we hold; null: not loaded
@@ -2271,7 +2343,8 @@ async function saveChange(change) {
   try {
     for (let i = 0; i < 3; i++) {
       if (userRev === null && !(await loadUser())) throw new Error('список не загрузился');
-      change(); renderDrawer();
+      userNotes = []; if (change() === false) return false; // the change does not fit the list as it is now
+      renderDrawer();
       if (!SERVED) { localStorage.setItem('tunatoast:presets', pack(USER)); return true; }
       const r = await fetch('/api/presets', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rev': userRev }, body: pack(USER) });
       if (r.ok) { userRev = r.headers.get('X-Rev') || ''; return true; }
@@ -2285,8 +2358,36 @@ async function saveChange(change) {
     return false;
   }
 }
-const putUser = (p, at = 0) => () => { p.name = uniqName(p.name, p.id); const i = USER.findIndex((x) => x.id === p.id); if (i >= 0) USER[i] = p; else USER.splice(Math.min(at, USER.length), 0, p); };
-const dropUser = (...ids) => () => { USER = USER.filter((x) => !ids.includes(x.id)); };
+// What a change had to do differently because the saved list is not the one this editor saw: {gone: p} the template was deleted elsewhere,
+// {clash: p} its look was changed elsewhere too. Filled while the change is applied, read by whoever asked for it.
+let userNotes = [];
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// base: the template as this editor saw it before the change (the change is p against base, put on top of what is saved now);
+// undefined: a new template or an import, put as it is; null: bring back what was deleted, unless it is back already
+const putUser = (p, at = 0, base) => () => {
+  const i = USER.findIndex((x) => x.id === p.id), cur = USER[i];
+  if (base) {
+    if (!cur) { userNotes.push({ gone: p }); return; }
+    const nameMine = p.name !== base.name, lookMine = !sameJson(p.settings, base.settings);
+    const nameTheirs = cur.name !== base.name, lookTheirs = !sameJson(cur.settings, base.settings);
+    if ((nameMine && nameTheirs && cur.name !== p.name) || (lookMine && lookTheirs && !sameJson(cur.settings, p.settings))) { userNotes.push({ clash: p }); return; }
+    USER[i] = { ...cur, name: nameMine ? uniqName(p.name, p.id) : cur.name, settings: lookMine ? p.settings : cur.settings };
+    return;
+  }
+  if (base === null && cur) return;
+  p.name = uniqName(p.name, p.id);
+  if (i >= 0) USER[i] = p; else USER.splice(Math.min(at, USER.length), 0, p);
+};
+// only what is still as this editor saw it goes: a template renamed or restyled elsewhere since stays ({kept: it})
+const dropUser = (...seen) => () => {
+  USER = USER.filter((x) => {
+    const p = seen.find((q) => q.id === x.id);
+    if (!p) return true;
+    if (p.name === x.name && sameJson(p.settings, x.settings)) return false;
+    userNotes.push({ kept: x });
+    return true;
+  });
+};
 const snapshot = () => cleanSettings(S);
 
 const drawer = document.createElement('div');
@@ -2301,10 +2402,10 @@ const pmine = drawer.querySelector('#pmine'), pbuilt = drawer.querySelector('#pb
 const presetBtn = document.getElementById('presetBtn');
 
 let snackTimer = 0;
-function note(text, undo, stay) {
+function note(text, undo, stay, label = 'Отменить') {
   clearTimeout(snackTimer);
   snack.hidden = false; snack.firstChild.textContent = text;
-  const b = snack.querySelector('button'); b.hidden = !undo; b.onclick = () => { undo(); snack.hidden = true; };
+  const b = snack.querySelector('button'); b.hidden = !undo; b.textContent = label; b.onclick = () => { undo(); snack.hidden = true; };
   if (!stay) snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
 }
 let hoverTimer = 0, hoverShown = false;
@@ -2360,14 +2461,27 @@ function saveFormOpen() {
   pmine.querySelector('.padd').hidden = true;
   const close = () => { f.remove(); pmine.querySelector('.padd').hidden = false; };
   f.onsubmit = async (e) => { e.preventDefault(); const p = { id: uid(), name: uniqName(inp.value), settings: snapshot() }; close(); await commit(p, `Сохранено: «${p.name}»`); };
-  if (base) f.querySelector('.upd').onclick = async () => { close(); await commit({ ...base, settings: snapshot() }, `Обновлено: «${base.name}»`); };
+  if (base) f.querySelector('.upd').onclick = async () => { close(); await commit({ ...base, settings: snapshot() }, `Обновлено: «${base.name}»`, undefined, base); };
   f.querySelector('.cx').onclick = () => { close(); pmine.querySelector('.padd').focus(); };
   inp.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); f.querySelector('.cx').click(); } };
   f.cancel = close;
   inp.focus(); inp.select();
 }
-async function commit(p, msg, undo) {
-  const ok = await changeUser(putUser(p));
+// the change met a list that moved on: say what was done instead (nothing is overwritten silently)
+async function userNotice(notes) {
+  const n = notes[0];
+  if (n.gone) note(`«${n.gone.name}» удалён в другом окне, ваши правки не записаны.`, () => saveCopy({ ...n.gone, id: uid() }, (c) => `Сохранено копией «${c.name}».`), true, 'Сохранить копией');
+  else await saveCopy({ ...n.clash, id: uid() }, (c) => `«${n.clash.name}» изменён и в другом окне: там оставлено как есть, ваш вариант сохранён копией «${c.name}».`);
+}
+// the work that did not get into the list: it is called saved only when it is, and can be tried again
+async function saveCopy(p, said) {
+  if (await changeUser(putUser(p))) note(said(p), null, true);
+  else note(`Копия «${p.name}» не сохранилась: ваш вариант пока только здесь.`, () => saveCopy(p, said), true, 'Сохранить копией');
+}
+async function commit(p, msg, undo, base) {
+  const ok = await changeUser(putUser(p, 0, base));
+  const notes = userNotes;
+  if (ok && notes.length) { await userNotice(notes); return; }
   if (ok) { S.preset = p.id; setBase(p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Применить в OBS»
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
@@ -2375,17 +2489,30 @@ function renameStart(w, p) {
   const nm = w.querySelector('.nm'), inp = document.createElement('input'); inp.className = 'nm rn'; inp.value = p.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Название');
   nm.replaceWith(inp); inp.focus(); inp.select();
   let done = false;
-  const end = async (ok) => { if (done) return; done = true; if (ok && inp.value.trim() && inp.value.trim() !== p.name) await changeUser(() => { const q = USER.find((x) => x.id === p.id); if (q) q.name = uniqName(inp.value, q.id); }); renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
+  const end = async (ok) => { if (done) return; done = true; const name = inp.value.trim(); if (ok && name && name !== p.name) await renameUser(p, name); renderDrawer(); pmine.querySelector(`.pc[data-id="${p.id}"] .acts button`)?.focus({ preventScroll: true }); };
   inp.onkeydown = (e) => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
   inp.onblur = () => end(true);
 }
+async function renameUser(p, name) {
+  if (!(await changeUser(putUser({ ...p, name }, 0, p)))) return;
+  const n = userNotes[0];
+  if (n?.gone) note(`«${p.name}» удалён в другом окне, переименовывать нечего.`);
+  else if (n?.clash) note(`«${p.name}» уже переименован в другом окне: ваше имя «${name}» не записано.`);
+}
 async function updateUser(p) {
-  const was = p.settings;
-  await commit({ ...p, settings: snapshot() }, `Обновлено: «${p.name}»`, () => changeUser(putUser({ ...p, settings: was })));
+  const mine = { ...p, settings: snapshot() };
+  // the undo is a change against what this write made: a rename or a look changed elsewhere since is not overwritten
+  await commit(mine, `Обновлено: «${p.name}»`, async () => {
+    if (!(await changeUser(putUser({ ...p }, 0, mine)))) return;
+    if (userNotes.length) note(`«${p.name}» уже изменён или удалён в другом окне: отмена не применена.`);
+  }, p);
 }
 async function removeUser(p) {
   const i = USER.indexOf(p); if (i < 0) return;
-  if (await changeUser(dropUser(p.id))) note(`Удалено: «${p.name}»`, () => changeUser(putUser(p, i)), true);
+  if (!(await changeUser(dropUser(p)))) return;
+  const k = userNotes[0]?.kept;
+  if (k) note(`«${k.name}» изменён в другом окне и не удалён. Если всё же нужно, нажмите «Удалить» ещё раз.`);
+  else note(`Удалено: «${p.name}»`, () => changeUser(putUser(p, i, null)), true);
 }
 function download(text, name) {
   const a = document.createElement('a');
@@ -2393,6 +2520,10 @@ function download(text, name) {
   a.download = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_') + '.json'; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+// The library has to fit what the server takes (20 MB) and what the drawer builds without a pause: about a millisecond a card
+// (measured: 800 cards import in 0.6 s, 3000 in 3.2 s), so 500 is far more than anybody keeps and still instant.
+const LIB_MAX_BYTES = 20 * 1024 * 1024 - 256 * 1024, LIB_MAX_COUNT = 500;
+const mb = (n) => (n / 1048576).toFixed(1).replace('.', ',');
 async function importFile(file) {
   if (!file) return;
   if (file.size > 20 * 1024 * 1024) return note('Файл слишком большой для шаблонов');
@@ -2401,10 +2532,31 @@ async function importFile(file) {
     let list = Array.isArray(j) ? j : j && j.presets ? j.presets : j && typeof j === 'object' && ('bg' in j || 'position' in j) ? [{ name: file.name.replace(/\.json$/i, ''), settings: j }] : [];
     list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object');
     if (!list.length) return note('В файле нет шаблонов');
-    const added = [];
-    for (const x of list) added.push({ id: uid(), name: String(x.name || 'Импорт'), settings: cleanSettings(x.settings) });
-    const add = () => { for (const p of added) putUser(p)(); };
-    if (await changeUser(add)) note(`Добавлено шаблонов: ${added.length}`, () => changeUser(dropUser(...added.map((p) => p.id))));
+    // what would be saved is counted before anything is built or changed: the number of cards, then the bytes, one entry at a time
+    const have = USER.length, haveBytes = new Blob([pack(USER)]).size;
+    if (have + list.length > LIB_MAX_COUNT) return note(`Не помещается: в файле ${list.length}, у вас уже ${have}, всего можно ${LIB_MAX_COUNT}. Ничего не изменено.`);
+    const added = []; let bytes = haveBytes;
+    for (const x of list) {
+      const p = { id: uid(), name: String(x.name || 'Импорт'), settings: cleanSettings(x.settings) };
+      bytes += new TextEncoder().encode(JSON.stringify(p, null, 1)).length + 8;
+      if (bytes > LIB_MAX_BYTES) return note(`Не помещается: после ${added.length} из ${list.length} библиотека дошла бы до ${mb(LIB_MAX_BYTES)} МБ (сейчас занято ${mb(haveBytes)}). Ничего не изменено.`);
+      added.push(p);
+    }
+    const given = added.map((p) => p.name);
+    const add = () => { // the list may be newer than the one counted above: names and both limits are taken against it
+      const name = namer(USER.map((p) => p.name));
+      added.forEach((p, i) => { p.name = name(given[i]); });
+      const next = [...[...added].reverse(), ...USER];
+      if (next.length > LIB_MAX_COUNT || new Blob([pack(next)]).size > LIB_MAX_BYTES) {
+        note(`Не помещается: пока читался файл, список пополнился в другом окне (теперь ${USER.length}). Ничего не изменено.`);
+        renderDrawer(); return false;
+      }
+      USER = next;
+    };
+    const undo = async () => {
+      if (await changeUser(dropUser(...added)) && userNotes.length) note(`Отменено не всё: изменённые с тех пор шаблоны оставлены (${userNotes.length}).`);
+    };
+    if (await changeUser(add)) note(`Добавлено шаблонов: ${added.length}`, undo);
   } catch { note('Не удалось прочитать файл: это не JSON'); }
 }
 drawer.querySelector('#pImp').onclick = () => drawer.querySelector('#pFile').click();
@@ -2434,13 +2586,13 @@ renderDrawer();
 function usePreset(id) {
   const p = ALL().find((x) => x.id === id) || TOAST_PRESETS[0];
   const had = 'bg' in S; // a first run has nothing to keep
-  if (had) { UNDO.push(structuredClone(S)); REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns(); }
+  if (had) { pushHistory(UNDO); REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns(); }
   const own = had ? Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) : {};
   S = { ...p.settings, ...own, preset: p.id };
   setBase(p.id);
   refresh();
   if (!had) push(); // the first run: nothing on view yet
-  if (had) { dirty = true; status('Есть несохранённые изменения'); }
+  if (had) { dirty = true; status(dirtyStatus()); }
   swapLook();
 }
 // the preview fades out, takes the new look while unseen and fades in with the toast's own entrance: no snapping of size, shape and colour
@@ -2462,7 +2614,7 @@ async function load() {
     if (SERVED) {
       const r = await fetch('/api/settings', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
-      settingsRev = r.headers.get('X-Rev') || '';
+      settingsRev = r.headers.get('X-Rev') || null;
       saved = await r.json();
     } else saved = JSON.parse(localStorage.getItem(STORE_KEY));
     loaded = true;
@@ -2476,37 +2628,138 @@ async function load() {
     for (const k in TOAST_DEFAULTS) all[k] = k in saved ? saved[k] : TOAST_DEFAULTS[k];
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(TOAST_MIGRATE(all)) };
     refresh(); push();
+    confirmed = snap();
   } else usePreset(TOAST_PRESETS[0].id);
 }
 
-let settingsRev = ''; // what the server held when this page read it: a save over newer settings is refused
-async function saveNow() {
+// What the form is based on and what is saved. settingsRev: the revision of the document the form grew from (null: unknown); a save over a
+// newer one is refused. `confirmed`: the text last known to be on the server; the form is compared with it, not with the last attempt.
+// The chain of saves stops (`stopped`) on a conflict or a lost answer: snapshots queued before are dropped (epoch) and nothing goes out until it is checked.
+let settingsRev = null, confirmed = null, stopped = false, saveEpoch = 0, unknownBody = null; // unknownBody: sent, the answer lost
+const snap = () => JSON.stringify(S, null, 2);
+// What goes on air with the press, against the last text known to be on the server (`confirmed`): the few settings that decide whether something shows at all or where
+// the QR leads. No dialog: a line in the status. A colour or a font says nothing here. When the base is not known (a lost answer, a stopped chain, no server) it says so
+// and compares nothing.
+const QR_WHERE = (s) => {
+  if (s.cardSource !== 'custom') return `Spotify (${{ track: 'трек', album: 'альбом', artist: 'исполнитель' }[s.cardSource] || s.cardSource})`;
+  const i = toastQRInfo(s.cardLink);
+  if (i.empty) return 'ссылки нет';
+  if (i.tooLong) return 'ссылка не поместится';
+  try { return new URL(toastQRText(s.cardLink)).host || 'не ссылка'; } catch { return 'не ссылка'; }
+};
+const quietList = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).join(', ') || 'нет';
+function onAirDiff() {
+  if (!SERVED || confirmed === null || unknownBody !== null || stopped) return null; // the base is not known
+  let B;
+  try { B = JSON.parse(confirmed); } catch { return null; }
+  const out = [];
+  if (!!B.hideAds !== !!S.hideAds) out.push(`реклама Spotify: ${S.hideAds ? 'не показывать' : 'показывать'}`);
+  if (quietList(B.quietScenes) !== quietList(S.quietScenes)) out.push(`тихие сцены: ${quietList(B.quietScenes)} → ${quietList(S.quietScenes)}`);
+  const was = QR_WHERE(B), now = QR_WHERE(S);
+  if (was !== now) out.push(`QR ведёт: ${was} → ${now}`);
+  return out;
+}
+function dirtyStatus() {
+  const base = 'Есть несохранённые изменения';
+  if (!SERVED) return base;
+  const d = onAirDiff();
+  if (d === null) return base + '. Что сейчас в OBS, не знаю, сравнить не с чем';
+  return d.length ? `${base}. В эфире изменится: ${d.join('; ')}` : base;
+}
+const settingsHeaders = () => (settingsRev ? { 'Content-Type': 'application/json', 'X-Rev': settingsRev } : { 'Content-Type': 'application/json' });
+function markSaved(body, rev) { // the server holds `body`
+  confirmed = body; if (rev !== undefined) settingsRev = rev || null;
+  stopped = false;
+  dirty = snap() !== body;
+  status(dirty ? dirtyStatus() : 'Сохранено, тост в OBS обновится сам');
+}
+function halt(lost = null) { stopped = true; saveEpoch++; unknownBody = lost; }
+// the stopped chain: look at what the server holds. Returns true when the pressed snapshot still has to be sent
+async function reconcile(body) {
+  let r, text;
+  try { r = await fetch('/api/settings', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); text = await r.text(); }
+  catch (e) { status('Не знаю, что на сервере: ' + why(e) + '. Нажмите «Применить в OBS» ещё раз'); return false; }
+  const rev = r.headers.get('X-Rev') || null;
+  if (text === body) { unknownBody = null; markSaved(body, rev); return false; } // the write did happen, only its answer was lost
+  if (unknownBody !== null && text === unknownBody) { // the lost write did happen; the pressed snapshot is newer than it
+    confirmed = unknownBody; settingsRev = rev; unknownBody = null; stopped = false; return true;
+  }
+  if (rev && rev === settingsRev) { stopped = false; return true; } // nothing was written
+  showConflict(); return false;
+}
+async function saveNow(body, epoch) {
   if (asleep) return;
   if (!loaded) { status('Не сохраняю: настройки не загрузились, обновите страницу'); return; }
-  const body = JSON.stringify(S, null, 2);
+  if (epoch !== saveEpoch) return; // the chain stopped after this press
   try {
     if (SERVED) {
-      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rev': settingsRev }, body });
-      if (r.status === 409) { status('Настройки изменились в другом окне. Сохранение отменено: обновите страницу, иначе чужие правки затрутся'); return; }
+      if (stopped && !(await reconcile(body))) return;
+      if (body === confirmed) { markSaved(body); return; }
+      let r;
+      try { r = await fetch('/api/settings', { method: 'POST', headers: settingsHeaders(), body }); }
+      catch (e) { halt(body); status('Не сохранилось: ' + why(e) + '. Записалось ли, не знаю: ничего больше не отправляю, пока не проверю. Нажмите «Применить в OBS» ещё раз'); return; }
+      if (r.status === 409) { halt(body); if (await reconcile(body)) showConflict(); return; } // may be the browser's own repeat of a write that landed: look first
       if (!r.ok) throw new Error(r.status);
-      settingsRev = r.headers.get('X-Rev') || '';
-      // edited while the request was on its way: that part is not saved yet
-      dirty = JSON.stringify(S, null, 2) !== body;
-      status(dirty ? 'Есть несохранённые изменения' : 'Сохранено, тост в OBS обновится сам');
+      markSaved(body, r.headers.get('X-Rev')); // edited while the request was on its way: that part is not saved yet
     } else {
       localStorage.setItem(STORE_KEY, body);
+      confirmed = body; dirty = false;
       status('Сохранено только в этом браузере, OBS этого не увидит: откройте настройки по адресу http://127.0.0.1:8787/');
     }
   } catch (e) { status('Не сохранилось: ' + why(e)); }
 }
-// one save at a time: two at once carry the same revision and the second would be refused as stale
+// one save at a time, one press = the snapshot of that moment: two at once carry the same revision and the second would be refused as stale
 let saving = Promise.resolve();
-const save = () => (saving = saving.then(saveNow));
+const save = () => { const body = snap(), epoch = saveEpoch; return (saving = saving.then(() => saveNow(body, epoch))); };
+
+// ---- the settings were changed elsewhere: the draft stays here, a copy can be taken, the fresh version loaded, or the draft put over it
+const draftCopy = () => JSON.stringify({ format: 'tunatoast-draft', v: 1, note: 'Личная копия несохранённых настроек. Это не шаблон: в «Импорт» шаблонов она не подходит', settings: S }, null, 1);
+async function takeFresh() { // the other window's settings replace the form; the draft is gone unless a copy was taken
+  try {
+    const r = await fetch('/api/settings', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const rev = r.headers.get('X-Rev') || null, saved = await r.json();
+    const all = {};
+    for (const k in TOAST_DEFAULTS) all[k] = k in saved ? saved[k] : TOAST_DEFAULTS[k];
+    S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(TOAST_MIGRATE(all)) };
+    UNDO.length = 0; REDO.length = 0; updateUndoBtns();
+    refresh(); push();
+    settingsRev = rev; confirmed = snap(); unknownBody = null; stopped = false; dirty = false;
+    status('Загружена свежая версия настроек');
+    return true;
+  } catch (e) { status('Свежая версия не загрузилась: ' + why(e)); return false; }
+}
+function putOver() { // the draft over the other window's settings, on the owner's word: the form as it was at the click
+  const body = snap(), epoch = saveEpoch;
+  return (saving = saving.then(async () => {
+    try {
+      const r = await fetch('/api/settings', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      confirmed = await r.text(); settingsRev = r.headers.get('X-Rev') || null; unknownBody = null; stopped = false;
+    } catch (e) { status('Не получилось: ' + why(e)); return; }
+    await saveNow(body, epoch);
+  }));
+}
+const conflict = make('dialog', 'conflict');
+conflict.setAttribute('aria-labelledby', 'conflict-title');
+conflict.innerHTML = `<h2 id="conflict-title">Настройки изменились в другом окне</h2>
+  <p>Сохранение отменено: иначе чужие правки затрутся. Ваши правки остались в редакторе.</p>
+  <div class="cact"><button type="button" id="c-copy">Скачать мою копию</button><button type="button" id="c-fresh">Взять свежую версию</button><button type="button" id="c-over">Заменить своими</button><button type="button" id="c-later">Решу позже</button></div>
+  <p class="chint">«Взять свежую» заменит форму тем, что сохранено, ваши правки пропадут. «Заменить своими» затрёт то, что сохранено в другом окне. Копия: личный файл, не шаблон.</p>`;
+document.body.append(conflict);
+function showConflict() {
+  status('Настройки изменились в другом окне. Сохранение отменено: ваши правки остались здесь');
+  if (!conflict.open) conflict.showModal();
+}
+conflict.querySelector('#c-copy').onclick = () => download(draftCopy(), 'tunatoast-draft-' + new Date().toISOString().slice(0, 16).replace(':', '-'));
+conflict.querySelector('#c-fresh').onclick = async () => { if (await takeFresh()) conflict.close(); };
+conflict.querySelector('#c-over').onclick = async () => { conflict.close(); await putOver(); };
+conflict.querySelector('#c-later').onclick = () => conflict.close();
 
 // ---- preview: one 1920 × 1080 canvas (backdrop, toast, card) under a camera. «Кадр» is the whole canvas as it goes on air;
 // «Вплотную» moves the camera to the toast and the card, and the card stands beside the toast so both fit
 const CAP = 1.5;      // the closest the camera comes, in screen pixels per canvas pixel
-let cardUp = false, toastUp = false, upAt = { toast: 0, card: 0 }, FOCUS = localStorage.getItem('tunatoast:focus') || 'toast';
+let cardUp = false, toastUp = false, upAt = { toast: 0, card: 0 }, FOCUS = store.get('tunatoast:focus') === 'card' ? 'card' : 'toast';
 const cam = document.getElementById('cam'), mapEl = document.getElementById('map');
 // layout boxes (not the animated ones) in canvas units; the card's own box is known even while it is away
 function stageBoxes() {
@@ -2586,17 +2839,17 @@ function layoutStage() {
   mapEl.innerHTML = [[t, ''], [boxes.card, 'c']].filter(([b]) => b).map(([b, cls]) => `<i class="${cls}" style="left:${b.x / 19.2}%;top:${b.y / 10.8}%;width:${b.w / 19.2}%;height:${b.h / 10.8}%"></i>`).join('');
 }
 const pick = (sel, attr, val) => { for (const o of document.querySelectorAll(sel)) o.setAttribute('aria-pressed', String(o.dataset[attr] === String(val))); };
-zoom = +(localStorage.getItem('tunatoast:zoom') ?? 2); if (zoom === 1) zoom = 2; pick('[data-zoom]', 'zoom', zoom);
+zoom = +(store.get('tunatoast:zoom') ?? 2); if (zoom === 1 || !isFinite(zoom)) zoom = 2; pick('[data-zoom]', 'zoom', zoom);
 for (const b of document.querySelectorAll('[data-zoom]')) {
-  b.onclick = () => { zoom = +b.dataset.zoom; localStorage.setItem('tunatoast:zoom', zoom); pick('[data-zoom]', 'zoom', zoom); layoutStage(); };
+  b.onclick = () => { zoom = +b.dataset.zoom; store.set('tunatoast:zoom', zoom); pick('[data-zoom]', 'zoom', zoom); layoutStage(); };
 }
 // the stage behind the toast, and the guides
-const setBg = (v) => { stage.dataset.bg = v; localStorage.setItem('tunatoast:stage', v); pick('[data-bg].bgb', 'bg', v); };
-setBg(localStorage.getItem('tunatoast:stage') || 'plan');
+const setBg = (v) => { stage.dataset.bg = v; store.set('tunatoast:stage', v); pick('[data-bg].bgb', 'bg', v); };
+setBg(store.get('tunatoast:stage') || 'plan');
 for (const b of document.querySelectorAll('.bgb')) b.onclick = () => setBg(b.dataset.bg);
 const guidesBtn = document.getElementById('guides-btn');
-const setGuides = (on) => { stage.classList.toggle('guides', on); guidesBtn.setAttribute('aria-pressed', String(on)); localStorage.setItem('tunatoast:guides', on ? '1' : '0'); };
-setGuides(localStorage.getItem('tunatoast:guides') === '1');
+const setGuides = (on) => { stage.classList.toggle('guides', on); guidesBtn.setAttribute('aria-pressed', String(on)); store.set('tunatoast:guides', on ? '1' : '0'); };
+setGuides(store.get('tunatoast:guides') === '1');
 guidesBtn.onclick = () => setGuides(!stage.classList.contains('guides'));
 for (const b of document.querySelectorAll('[data-i]')) {
   b.insertAdjacentHTML('afterbegin', svg(b.dataset.i));
@@ -2776,7 +3029,7 @@ srcBtn.onclick = () => srcToggle();
 document.addEventListener('pointerdown', (e) => { if (!srcPop.hidden && !srcPop.contains(e.target) && !srcBtn.contains(e.target)) srcToggle(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !srcPop.hidden) { srcToggle(false); srcBtn.focus(); } });
 const TOAST_URL = location.origin + '/toast.html';
-let TWO = localStorage.getItem('tunatoast:two') === '1';
+let TWO = store.get('tunatoast:two') === '1';
 const SRC_COPY = async (btn, text) => {
   const label = btn.querySelector('span'), was = label.textContent;
   try { await navigator.clipboard.writeText(text); btn.classList.add('done'); label.textContent = 'Скопировано'; }
@@ -2804,14 +3057,14 @@ function sources() {
     box.append(c);
   }
   const m = make('div', 'seg srcmode', `<button type="button" aria-pressed="${!TWO}" title="Один источник: тост, а карточка появляется в нём же">Одним источником</button><button type="button" aria-pressed="${TWO}" title="Карточка с QR отдельным источником: её можно двигать, масштабировать и включать глазом в OBS">Карточка отдельно</button>`);
-  m.children[0].onclick = () => { TWO = false; localStorage.setItem('tunatoast:two', '0'); sources(); };
-  m.children[1].onclick = () => { TWO = true; localStorage.setItem('tunatoast:two', '1'); sources(); };
+  m.children[0].onclick = () => { TWO = false; store.set('tunatoast:two', '0'); sources(); };
+  m.children[1].onclick = () => { TWO = true; store.set('tunatoast:two', '1'); sources(); };
   const bar = make('div', 'srcbar'); bar.append(m); box.append(bar);
 }
 sources();
 
 // ---- Просто / Всё: the simple mode keeps three sections and the main controls in them
-let EXPERT = localStorage.getItem('tunatoast:expert') === '1';
+let EXPERT = store.get('tunatoast:expert') === '1';
 const SIMPLE_SECTIONS = ['Когда показывать', 'Карточка с QR'];
 const SIMPLE_KEYS = new Set(['cardStyle', 'showMode', 'showSec', 'dimOpacity', 'hideOnPause',
   'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardPos', 'cardShowSec', 'cardEvery']);
@@ -2877,7 +3130,7 @@ function showFocus() {
 }
 for (const b of focusBar.querySelectorAll('button')) b.onclick = () => {
   if (!EXPERT) return;
-  FOCUS = b.dataset.focus; localStorage.setItem('tunatoast:focus', FOCUS);
+  FOCUS = b.dataset.focus; store.set('tunatoast:focus', FOCUS);
   if (FOCUS === 'card') send({ type: 'cmd', cmd: 'card.show' });
   showFocus(); refresh(); fitStage();
 };
@@ -2885,44 +3138,75 @@ const modeButtons = document.querySelectorAll('[data-expert]');
 const showMode = () => { whenTitle.textContent = (EXPERT ? '' : '3. ') + 'Когда показывать'; document.body.classList.toggle('simple', !EXPERT); showFocus(); fitStage(); for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset.expert === '1') === EXPERT)); };
 for (const b of modeButtons) b.onclick = () => {
   EXPERT = b.dataset.expert === '1';
-  if (EXPERT && lastSide) { FOCUS = lastSide; localStorage.setItem('tunatoast:focus', FOCUS); } // the settings just edited stay in view
-  localStorage.setItem('tunatoast:expert', EXPERT ? '1' : '0');
+  if (EXPERT && lastSide) { FOCUS = lastSide; store.set('tunatoast:focus', FOCUS); } // the settings just edited stay in view
+  store.set('tunatoast:expert', EXPERT ? '1' : '0');
   showMode(); refresh();
 };
 showMode();
 
 // ---- health: is Spotify found, is the toast in OBS alive; and a newer version, once a day
 const UPDATE_REPO = ''; // 'owner/tunatoast' once the project is published
+// the lamps are kept between polls: a node is made again only when its kind changes (a button when there is help to open), so the focus on it stays
+const lamps = {};
+let healthBusy = false;
+function lamp(h, key, cls, text, tip, act) {
+  let e = lamps[key];
+  if (!e || e.isConnected === false || !!e.onclick !== !!act) { // new, or button <-> text
+    const n = act ? button(cls) : make('span', cls);
+    if (e && e.isConnected) { const had = document.activeElement === e; e.replaceWith(n); if (had && act) n.focus(); } else h.append(n);
+    e = lamps[key] = n; n.onclick = act || null;
+  }
+  if (e.className !== cls) e.className = cls;
+  if (e.textContent !== text) e.textContent = text;
+  if ((e.title || '') !== (tip || '')) e.title = tip || '';
+  if (act) e.onclick = act;
+}
 async function health() {
   const h = document.getElementById('health');
   if (!SERVED) { h.innerHTML = '<span class="err">Это файл, OBS настроек не увидит. Откройте <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a></span>'; return; }
+  if (healthBusy) return; // a slow answer must not meet the next one
+  healthBusy = true;
   try {
-    const now = await (await fetch('/api/now', { cache: 'no-store' })).json();
+    const r = await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const now = await r.json();
     const spice = now.source === 'spicetify', ago = now.toastAgoMs;
     const toastOk = ago >= 0 && ago < 6000;
-    h.innerHTML = '';
-    const lamp = (cls, text, tip, act) => { const e = act ? button(cls) : make('span', cls); e.textContent = text; if (tip) e.title = tip; if (act) e.onclick = act; h.append(e); };
-    lamp(spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Запустите Spotify',
+    const had = !!(LIVE.links && LIVE.links[S.cardSource]), was = LIVE.known;
+    LIVE.known = true; LIVE.links = now.links || null;
+    if (loaded && (!was || had !== !!(LIVE.links && LIVE.links[S.cardSource]))) refresh(); // the notes about the link follow what plays (before the settings are in, the load does it)
+    if (lamps.down) { lamps.down.remove(); delete lamps.down; }
+    lamp(h, 'player', spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Запустите Spotify',
       spice || now.player ? '' : 'Запустите приложение Spotify и включите любой трек. Веб-плеер в браузере не подходит');
-    lamp(toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Нет тоста в OBS: помощь',
+    lamp(h, 'toast', toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Нет тоста в OBS: помощь',
       toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён. Нажмите, чтобы увидеть, как добавить вручную', toastOk ? null : () => srcToggle(true));
     checkUpdate(now.version);
-  } catch { h.innerHTML = '<span class="err">Сервер не отвечает: перезапустите OBS (или start.cmd)</span>'; }
+  } catch {
+    // the server does not answer: the old lamps would lie, so they go; the one line stays while it is so
+    for (const k of ['player', 'toast']) if (lamps[k]) { lamps[k].remove(); delete lamps[k]; }
+    if (!lamps.down) { lamps.down = make('span', 'err', 'Сервер не отвечает: перезапустите OBS (или start.cmd)'); h.append(lamps.down); }
+  } finally { healthBusy = false; }
 }
+let updateBusy = false;
 async function checkUpdate(version) {
-  if (!UPDATE_REPO || !version) return;
-  const day = 86400000, last = +localStorage.getItem('tunatoast:updateAt') || 0;
-  let latest = localStorage.getItem('tunatoast:latest') || '';
-  if (Date.now() - last > day) {
+  if (!UPDATE_REPO || !version || updateBusy) return; // no repository, no request; one at a time
+  const day = 86400000, hour = 3600000, last = +store.get('tunatoast:updateAt') || 0;
+  const wait = +store.get('tunatoast:updateWait') || day; // a day after a good answer, an hour after a bad one
+  let latest = store.get('tunatoast:latest') || '';
+  if (Date.now() - last > wait) {
+    updateBusy = true;
     try {
-      const r = await (await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`)).json();
-      latest = String(r.tag_name || '').replace(/^v/, '');
-      localStorage.setItem('tunatoast:latest', latest); localStorage.setItem('tunatoast:updateAt', String(Date.now()));
-    } catch { return; }
+      const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const tag = String((await r.json()).tag_name || '').replace(/^v/, '');
+      if (!/^\d+(\.\d+){0,2}$/.test(tag)) throw new Error('bad tag');
+      latest = tag; store.set('tunatoast:latest', latest); store.set('tunatoast:updateWait', String(day));
+    } catch { store.set('tunatoast:updateWait', String(hour)); } // the next try in an hour, not in three seconds
+    finally { store.set('tunatoast:updateAt', String(Date.now())); updateBusy = false; }
   }
   const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   const u = document.getElementById('update');
-  if (latest && newer(latest, version)) {
+  if (latest && /^\d+(\.\d+){0,2}$/.test(latest) && newer(latest, version)) {
     u.hidden = false; u.textContent = `Есть версия ${latest}`; u.href = `https://github.com/${UPDATE_REPO}/releases/latest`;
   }
 }
@@ -2959,7 +3243,7 @@ function setAsleep(on) {
 }
 nap.querySelector('button').onclick = async () => {
   if (!dirty) return location.reload(); // pick up what the other tab saved
-  setAsleep(false); tabs.postMessage('claim'); userRev = null; settingsRev = ''; await loadUser();
+  setAsleep(false); tabs.postMessage('claim'); userRev = null; await loadUser(); // the draft keeps the settings revision it grew from: a newer one is a conflict
 };
 if (tabs) { tabs.onmessage = (e) => { if (e.data === 'claim') setAsleep(true); }; tabs.postMessage('claim'); }
 

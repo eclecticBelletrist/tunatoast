@@ -62,6 +62,30 @@ chk "song says so without track" "$(curl -s $B/api/song)" "Сейчас ниче
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
 chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.show"}' $B/api/cmd) 200
 chk "cmd foreign" $(c -X POST -H "Origin: https://evil.example" -d '{"cmd":"card.show"}' $B/api/cmd) 403
+# one press, one call to the player. Every page of every source posts the press with its id; the stub has no Spotify, so each real
+# call leaves one «некуда отправить» line in the log
+calls() { curl -s $B/api/log | python3 -I -c "import sys,json; print(sum('некуда отправить' in e['msg'] for e in json.load(sys.stdin)['entries']))"; }
+ctl() { c -X POST -H "Origin: http://127.0.0.1:8797" -d "$1" $B/api/control >/dev/null; }
+n0=$(calls)
+for id in p-1 p-2 p-1 p-2; do ctl "{\"cmd\":\"toggle\",\"id\":\"$id\"}"; done
+chk "two presses delivered A1 B1 A2 B2 reach the player twice" $(( $(calls) - n0 )) 2
+n0=$(calls)
+ctl '{"cmd":"toggle","id":"q-1"}'; ctl '{"cmd":"toggle","id":"q-2"}'; ctl '{"cmd":"toggle"}'; ctl '{"cmd":"toggle","id":"q-1"}'; ctl '{"cmd":"toggle","id":"q-2"}'
+chk "a click without an id between deliveries: exactly three" $(( $(calls) - n0 )) 3
+n0=$(calls)
+ctl '{"cmd":"toggle"}'; ctl '{"cmd":"toggle"}'
+chk "clicks without an id are never merged" $(( $(calls) - n0 )) 2
+n0=$(calls)
+ctl '{"cmd":"toggle","id":"r-1"}'; ctl '{"cmd":"next","id":"r-1"}'; ctl '{"cmd":"toggle","id":"r-1"}'
+chk "the same id with another command is another press" $(( $(calls) - n0 )) 2
+# two toast sources in OBS answer in turn; the server says how many, so the dock does not pass one off for the other
+rep() { c -X POST -H "Origin: http://127.0.0.1:8797" -d "{\"entries\":[],\"state\":{\"obs\":true,\"page\":\"$1\"}}" $B/api/log >/dev/null; }
+toasts() { curl -s $B/api/$1 | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('toasts'))"; }
+rep aaa; rep aaa
+chk "one toast page is one" "$(toasts log)" 1
+rep bbb; rep aaa
+chk "two pages are two, in the journal" "$(toasts log)" 2
+chk "and in /api/now" "$(toasts now)" 2
 # the hotkeys script of an old OBS leaves a file, /api/now passes it on while it is fresh
 printf '{"v":1,"state":{"v":1,"scene":"S","card":true},"cmds":[{"n":7,"cmd":"toast.show","id":"1-7"}]}' >"$D/script.json"
 chk "relay file is passed on" "$(curl -s $B/api/now | python3 -I -c "import sys,json; s=json.load(sys.stdin).get('script') or {}; print(s['state']['scene'], s['cmds'][0]['cmd'])")" "S toast.show"
@@ -73,6 +97,9 @@ rm "$D/script.json"
 chk "fonts for a foreign page refused" $(c -H "Sec-Fetch-Site: cross-site" "$B/fonts/css?family=Onest") 403
 chk "fonts for another local port refused" $(c -H "Sec-Fetch-Site: same-site" "$B/fonts/css?family=Onest") 403
 curl -s $B/api/now | python3 -I -c "import sys,json; d=json.load(sys.stdin); print('ok   cmd in state' if d['cmd']['cmd']=='card.show' and d['cmd']['n']-d['cmds'][0]['n']==1 else 'FAIL cmd '+str(d.get('cmd'))); print('ok   toastAgoMs present' if 'toastAgoMs' in d else 'FAIL toastAgoMs'); print('ok   cmds list' if [c['cmd'] for c in d['cmds']]==['card.hide','card.show'] else 'FAIL cmds '+str(d.get('cmds')))"
+# the count the script watches carries the process number and when the process was made
+chk "alive.txt: pid, count and birth time in ms" "$(tr -d '\r\n' <"$D/alive.txt" | grep -cE '^[0-9]+ [0-9]+ 1[0-9]{12}$')" 1
+chk "alive.txt: the birth time is this process's" "$(python3 -I -c "import sys,time; p,c,b=open('$D/alive.txt').read().split(); print(abs(time.time()*1000-int(b))<3600*1000)")" True
 chk "bundled font css" $(c "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap") 200
 f=$(curl -s "$B/fonts/css?family=Golos+Text:wght@400;500;600&display=swap" | grep -o "/fonts/file/[^)]*" | head -1)
 chk "bundled font file" $(c "$B$f") 200

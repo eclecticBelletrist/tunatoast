@@ -35,10 +35,12 @@
 
   const dataCodewords = (v) => { const e = EC_M[v]; return e[1] * e[2] + (e[3] || 0) * (e[4] || 0); };
 
+  // the smallest version that holds this many bytes, or 0
+  const versionFor = (n) => { for (let v = 1; v <= 20; v++) if (4 + (v < 10 ? 8 : 16) + n * 8 <= dataCodewords(v) * 8) return v; return 0; };
+
   function encode(bytes) {
-    let v = 1;
-    while (v <= 20 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > dataCodewords(v) * 8) v++;
-    if (v > 20) return null;
+    const v = versionFor(bytes.length);
+    if (!v) return null;
     const cap = dataCodewords(v) * 8, bits = [];
     const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); };
     put(4, 4); put(bytes.length, v < 10 ? 8 : 16);
@@ -162,8 +164,23 @@
     return p;
   }
 
+  // One rule for the editor and the toast: the text is trimmed (a link with a space at the end is the link, spaces alone are nothing), and the
+  // same function says whether it fits. A QR is made of bytes: Cyrillic takes two a letter.
+  window.toastQRText = (t) => String(t ?? '').trim();
+  const MAX = (() => { let n = 0; while (versionFor(n + 1)) n++; return n; })();
+  // {empty} · {tooLong, bytes, max} · {bytes, version, modules}
+  window.toastQRInfo = (text) => {
+    const t = window.toastQRText(text);
+    if (!t) return { empty: true, bytes: 0, max: MAX };
+    const bytes = new TextEncoder().encode(t).length, version = versionFor(bytes);
+    return version ? { bytes, version, modules: version * 4 + 17, max: MAX } : { tooLong: true, bytes, max: MAX };
+  };
+  // the side of the QR as the page draws it, before OBS scales the source: the card in the capsule style with text takes 0.6 of the size set
+  window.toastQRSide = (s) => (s.cardStyle === 'capsule' && ((s.cardTitleOn && s.cardTitle) || (s.cardTextOn && s.cardText)) ? Math.round(s.cardQR * 0.6) : s.cardQR);
   window.toastQR = (text) => {
-    const e = encode([...new TextEncoder().encode(text)]);
+    const t = window.toastQRText(text);
+    if (!t) return null;
+    const e = encode([...new TextEncoder().encode(t)]);
     if (!e) return null;
     const base = build(e.v, e.codewords);
     let best = null, bestP = Infinity;

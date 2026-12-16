@@ -43,6 +43,16 @@ local hotkey_ids = {}
 local presses = 0 -- with the start time: one id per press, so that two sources asking Spotify count once
 local started = os.time()
 
+-- milliseconds since 1970: a press carries its time, so that a page can tell it from one made before the page opened
+local function now_ms()
+  if IS_WINDOWS then
+    local ft = ffi.new("uint64_t[1]")
+    ffi.C.GetSystemTimeAsFileTime(ft)
+    return tonumber(ft[0] / 10000ULL) - 11644473600000 -- 100 ns since 1601
+  end
+  return os.time() * 1000
+end
+
 -- ---------------------------------------------------------------- Windows: start programs without a console flash
 if IS_WINDOWS then
   ffi.cdef [[
@@ -54,6 +64,18 @@ if IS_WINDOWS then
     int TerminateProcess(void* h, unsigned int code);
     int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* w, int wn, char* s, int n, const char* d, int* u);
     unsigned long GetEnvironmentVariableW(const wchar_t* name, wchar_t* buf, unsigned long size);
+    void GetSystemTimeAsFileTime(uint64_t* t);
+    int GetProcessTimes(void* h, uint64_t* created, uint64_t* exited, uint64_t* kernel, uint64_t* user);
+    typedef struct { short family; unsigned short port; unsigned char addr[4]; char zero[8]; } tt_sockaddr;
+    int WSAStartup(unsigned short version, void* data);
+    uintptr_t socket(int af, int kind, int proto);
+    int connect(uintptr_t s, const tt_sockaddr* name, int len);
+    int send(uintptr_t s, const char* buf, int len, int flags);
+    int recv(uintptr_t s, char* buf, int len, int flags);
+    int setsockopt(uintptr_t s, int level, int name, const char* value, int len);
+    int closesocket(uintptr_t s);
+    int WSACleanup(void);
+    int ioctlsocket(uintptr_t s, long cmd, unsigned long* arg);
     void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
   ]]
 end
@@ -112,13 +134,87 @@ local function appdata()
   return ffi.string(out)
 end
 
--- A hung server keeps its mutex. It counts in alive.txt every 5 s ("pid count"): a count that was seen to
--- move and then stands still for two looks in a row (60 s) means the process is stuck, so it is ended. One
--- still look is not enough: after the computer sleeps the first one can come before the server's turn.
+-- The Windows calls the watchdog rests on, in one place: a test puts its own in here (TUNATOAST_TEST).
+local sys = {}
+-- One handle for the whole affair: while it is held the number cannot be handed out to another program, so what is
+-- ended is what was looked at.
+function sys.open(pid)
+  local h = ffi.C.OpenProcess(0x1001, 0, pid) -- PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE
+  if h == nil then
+    return nil
+  end
+  return h
+end
+function sys.close(h)
+  ffi.C.CloseHandle(h)
+end
+-- when the process was made, in ms since 1970; nil when it cannot be asked
+function sys.created(h)
+  local c, e, k, u = ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]")
+  if ffi.C.GetProcessTimes(h, c, e, k, u) == 0 then
+    return nil
+  end
+  return tonumber(c[0] / 10000ULL) - 11644473600000
+end
+function sys.terminate(h)
+  return ffi.C.TerminateProcess(h, 1) ~= 0
+end
+-- Does the server answer an ordinary request? Its own socket, only asked when a kill is on the table. Nothing here
+-- waits: the script runs on the thread that draws, so the request goes out and the answer is looked at on later ticks.
+function sys.ask()
+  local ws = ffi.load("ws2_32")
+  local data = ffi.new("char[512]")
+  if ws.WSAStartup(0x0202, data) ~= 0 then
+    return nil
+  end
+  local q = { ws = ws, s = ws.socket(2, 1, 6), sent = false }
+  local on = ffi.new("unsigned long[1]", 1)
+  if q.s == ffi.cast("uintptr_t", -1) or ws.ioctlsocket(q.s, -2147195266, on) ~= 0 then -- FIONBIO
+    sys.drop(q)
+    return nil
+  end
+  local addr = ffi.new("tt_sockaddr")
+  addr.family, addr.port = 2, (PORT % 256) * 256 + math.floor(PORT / 256)
+  addr.addr[0], addr.addr[3] = 127, 1
+  ws.connect(q.s, addr, 16) -- returns at once
+  return q
+end
+-- true: it answered; false: it closed without a word; nil: nothing yet (or not connected)
+function sys.answered(q)
+  if not q.sent then
+    local req = "GET /api/song HTTP/1.0\r\nHost: 127.0.0.1:" .. PORT .. "\r\n\r\n"
+    q.sent = q.ws.send(q.s, req, #req, 0) > 0
+  end
+  if not q.sent then
+    return nil
+  end
+  local buf = ffi.new("char[16]")
+  local n = q.ws.recv(q.s, buf, 15, 0)
+  if n > 0 then
+    return true
+  end
+  if n == 0 then
+    return false
+  end
+  return nil
+end
+function sys.drop(q)
+  if q.s ~= ffi.cast("uintptr_t", -1) then
+    q.ws.closesocket(q.s)
+  end
+  q.ws.WSACleanup()
+end
+if TUNATOAST_TEST then
+  TUNATOAST_TEST.sys = sys
+end
+
+-- A hung server keeps its mutex. It counts in alive.txt every 5 s ("pid count created"): a count that was seen to
+-- move and then stands still for two looks in a row (60 s) makes the process a suspect. One still look is not enough:
+-- after the computer sleeps the first one can come before the server's turn.
 local beat_pid, beat_count, moved, still = nil, nil, false, 0
 local function server_stuck()
   local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
-  local pid, count = text:match("^(%d+) (%d+)")
+  local pid, count, created = text:match("^(%d+) (%d+) ?(%d*)")
   if pid == nil then
     return nil
   end
@@ -129,25 +225,88 @@ local function server_stuck()
   elseif moved then
     still = still + 1
   end
-  return still >= 2 and tonumber(pid) or nil
+  if still >= 2 then
+    return tonumber(pid), tonumber(created)
+  end
+  return nil
+end
+
+-- A suspect is ended only when it is surely ours and surely not answering: the process behind the number was made when the server says it
+-- was (a number that was handed out again belongs to another program), and a request to the server goes unanswered for a few ticks while
+-- its count still stands. Anything else is left alone, with the reason in the log; the suspicion starts over.
+-- The verdicts: "asking" (the request is out), "end", or why not: "unsure", "other", "answers", "failed".
+local suspect -- while asking: { pid, h, q, count, looks }
+
+local function beat_of(pid)
+  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  local p, count = text:match("^(%d+) (%d+)")
+  return tonumber(p) == pid and count or nil
+end
+
+local function settled(verdict, why)
+  obs.script_log((verdict == "end" or verdict == "failed") and obs.LOG_WARNING or obs.LOG_INFO, why)
+  moved, still = false, 0 -- ended: the next look finds no mutex and starts it again; not ended: another full wait before the next verdict
+  return verdict
+end
+
+local function judge_stuck(pid, created)
+  local h = sys.open(pid)
+  local made = h and sys.created(h)
+  local verdict, why, q
+  if not created or not made then
+    verdict, why = "unsure", "не могу сверить процесс " .. pid .. " с записью сервера, не трогаю"
+  elseif math.abs(made - created) > 2000 then
+    verdict, why = "other", "номер процесса " .. pid .. " принадлежит уже не серверу TunaToast (время создания не совпало), не трогаю"
+  else
+    q = sys.ask()
+    if q then
+      suspect = { pid = pid, h = h, q = q, count = beat_of(pid), looks = 0 }
+      return "asking"
+    end
+    verdict, why = "answers", "счётчик сервера стоит, а проверить, отвечает ли он, не вышло: не трогаю"
+  end
+  if h then
+    sys.close(h)
+  end
+  return settled(verdict, why)
+end
+
+local function look_again()
+  local s = suspect
+  s.looks = s.looks + 1
+  local answer = sys.answered(s.q)
+  if answer == nil and s.looks < 3 then
+    return "asking"
+  end
+  local verdict, why = "end", "сервер завис и не отвечает, останавливаю его"
+  if answer == true or beat_of(s.pid) ~= s.count then
+    verdict, why = "answers", "счётчик сервера стоял, но сервер отвечает: не трогаю"
+  elseif not sys.terminate(s.h) then
+    verdict, why = "failed", "сервер завис, но Windows не дала его остановить"
+  end
+  sys.drop(s.q)
+  sys.close(s.h)
+  suspect = nil
+  return settled(verdict, why)
+end
+if TUNATOAST_TEST then
+  TUNATOAST_TEST.judge, TUNATOAST_TEST.look, TUNATOAST_TEST.stuck = judge_stuck, look_again, server_stuck
 end
 
 local function watch_server()
   checks = checks + 1
+  if suspect then
+    look_again()
+    return
+  end
   if not IS_WINDOWS or checks % 15 ~= 0 then -- every 30 s: a start can take 15 s waiting for the port
     return
   end
   if server_alive() then
     restarts = 0
-    local pid = server_stuck()
+    local pid, created = server_stuck()
     if pid then
-      local h = ffi.C.OpenProcess(1, 0, pid) -- PROCESS_TERMINATE
-      if h ~= nil then
-        obs.script_log(obs.LOG_WARNING, "сервер завис, останавливаю его")
-        ffi.C.TerminateProcess(h, 1)
-        ffi.C.CloseHandle(h)
-        moved = false
-      end -- the next look finds no mutex and starts it again
+      judge_stuck(pid, created)
     end
   elseif restarts < 3 then
     restarts = restarts + 1
@@ -157,13 +316,19 @@ local function watch_server()
 end
 
 -- ---------------------------------------------------------------- talking to the toast page
+-- The address a browser source shows: none when it is set to a local file, the address field then holds what was there before.
+local function url_of(source)
+  local settings = obs.obs_source_get_settings(source)
+  local url = obs.obs_data_get_bool(settings, "is_local_file") and "" or obs.obs_data_get_string(settings, "url")
+  obs.obs_data_release(settings)
+  return url
+end
+
 local function is_toast(source)
   if obs.obs_source_get_unversioned_id(source) ~= "browser_source" then
     return false
   end
-  local settings = obs.obs_source_get_settings(source)
-  local url = obs.obs_data_get_string(settings, "url")
-  obs.obs_data_release(settings)
+  local url = url_of(source)
   -- only by address: a toast.html opened as a local file has no server behind it
   -- ours only: another widget with toast.html in its address must not be told the scene names
   return url:find(BASE .. "/toast.html", 1, true) == 1 or url:find("http://localhost:" .. PORT .. "/toast.html", 1, true) == 1
@@ -247,11 +412,26 @@ local function relay()
 end
 
 -- ---------------------------------------------------------------- the card as a source of its own
-local function url_of(source)
-  local settings = obs.obs_source_get_settings(source)
-  local url = obs.obs_data_get_string(settings, "url")
-  obs.obs_data_release(settings)
-  return url
+-- A parameter of an address as the page reads it (URLSearchParams: the first one, percent-decoded); nil when there is none.
+local function param_of(url, name)
+  local query = url:match("^[^?#]*%?([^#]*)")
+  if not query then
+    return nil
+  end
+  local function decode(t)
+    return (t:gsub("+", " "):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+  end
+  for pair in query:gmatch("[^&]+") do
+    local key, value = pair:match("^([^=]*)=?(.*)$")
+    if decode(key) == name then
+      return decode(value)
+    end
+  end
+  return nil
+end
+
+local function only_of(url)
+  return param_of(url, "only")
 end
 
 -- Where a scene shows the card alone (?only=card), the toast keeps its built-in card back, or the viewers
@@ -273,7 +453,7 @@ local function has_card(scene, depth)
       if inner ~= nil then
         found = depth < 8 and has_card(inner, depth + 1)
       else
-        found = is_toast(source) and url_of(source):find("only=card", 1, true) ~= nil
+        found = is_toast(source) and only_of(url_of(source)) == "card"
       end
     end
   end
@@ -304,9 +484,36 @@ local function tick()
 end
 
 -- ---------------------------------------------------------------- buttons
--- Adds the toast to the scene on air (in Studio Mode to the preview), sized to the canvas. An existing TunaToast source is added again
--- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone.
+-- Is this source the page we mean: a browser source on our own server whose "only" is what the button would set? A source of the same
+-- name that is anything else (a picture, a camera, another widget, the other page) is somebody's own and is left alone.
+local function is_ours(source, wants_card)
+  if obs.obs_source_get_unversioned_id(source) ~= "browser_source" then
+    return false
+  end
+  local url = url_of(source)
+  local path = url:match("^[^?#]*")
+  if path ~= BASE .. "/toast.html" and path ~= "http://localhost:" .. PORT .. "/toast.html" then
+    return false
+  end
+  if param_of(url, "demo") or param_of(url, "embed") then -- fake tracks, the editor's preview
+    return false
+  end
+  local only = only_of(url)
+  if wants_card then
+    return only == "card"
+  end
+  return only == nil or only == "" or only == "toast"
+end
+
+local function taken_by_other(name)
+  return "Имя «" .. name .. "» занято другим источником (не страницей TunaToast). Ничего не добавлено: переименуйте тот источник и нажмите ещё раз."
+end
+
+-- Adds the toast to the scene on air (in Studio Mode to the preview), sized to the canvas. A TunaToast source that exists is added again
+-- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone. A source of that name which is not
+-- our page, in this scene or anywhere in the collection, stops the button: nothing is added, scaled or created.
 local function add_source(name, url)
+  local wants_card = url:find("?", 1, true) ~= nil
   local current
   if obs.obs_frontend_preview_program_mode_active() then
     current = obs.obs_frontend_get_current_preview_scene()
@@ -317,10 +524,24 @@ local function add_source(name, url)
     return "Нет сцены: добавлять некуда."
   end
   local scene = obs.obs_scene_from_source(current)
-  if obs.obs_scene_find_source(scene, name) ~= nil then
-    obs.script_log(obs.LOG_INFO, name .. " уже есть в этой сцене, второй раз не добавляю")
+  if scene == nil then
     obs.obs_source_release(current)
-    return "«" .. name .. "» уже есть в этой сцене."
+    return "Текущий источник не сцена: добавлять некуда."
+  end
+  local here = obs.obs_scene_find_source(scene, name) -- an item, borrowed from the scene
+  if here ~= nil then
+    local text = is_ours(obs.obs_sceneitem_get_source(here), wants_card) and "«" .. name .. "» уже есть в этой сцене."
+      or taken_by_other(name)
+    obs.script_log(obs.LOG_INFO, text)
+    obs.obs_source_release(current)
+    return text
+  end
+  local source = obs.obs_get_source_by_name(name)
+  if source ~= nil and not is_ours(source, wants_card) then
+    obs.script_log(obs.LOG_WARNING, taken_by_other(name))
+    obs.obs_source_release(source)
+    obs.obs_source_release(current)
+    return taken_by_other(name)
   end
   -- the page is laid out for a short side of 1080: give the source the canvas's proportions at that
   -- size and scale it back, so a vertical canvas gets a vertical source and the corners stay corners
@@ -330,7 +551,6 @@ local function add_source(name, url)
     k = math.min(ovi.base_width, ovi.base_height) / 1080
     width, height = math.floor(ovi.base_width / k + 0.5), math.floor(ovi.base_height / k + 0.5)
   end
-  local source = obs.obs_get_source_by_name(name)
   if source == nil then
     local s = obs.obs_data_create()
     obs.obs_data_set_string(s, "url", url)
@@ -340,6 +560,10 @@ local function add_source(name, url)
     obs.obs_data_set_bool(s, "restart_when_active", false)
     source = obs.obs_source_create("browser_source", name, s, nil)
     obs.obs_data_release(s)
+    if source == nil then
+      obs.obs_source_release(current)
+      return "Не получилось создать «" .. name .. "»: OBS отказал. Нужен модуль браузера (obs-browser)."
+    end
   end
   local item = obs.obs_scene_add(scene, source)
   local added = item ~= nil
@@ -430,7 +654,7 @@ function script_load(settings)
       if send(COMMAND_EVENT, string.format('{"cmd":"%s","id":"%s"}', cmd, id)) == 0 then
         obs.script_log(obs.LOG_WARNING, "клавиша ничего не сделала: в OBS нет источника с тостом")
       elseif not direct then
-        queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s"}', started * 1000 + presses, cmd, id)
+        queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s","t":%.0f}', started * 1000 + presses, cmd, id, now_ms())
         if #queued > 8 then
           table.remove(queued, 1)
         end
@@ -446,7 +670,12 @@ function script_load(settings)
 end
 
 function script_unload()
-  obs.timer_remove(tick)
+  -- no timer_remove here: OBS 28.0 crashes in it on closing, and OBS drops a script's timers itself
+  if suspect then
+    sys.drop(suspect.q)
+    sys.close(suspect.h)
+    suspect = nil
+  end
   -- OBS drops a script's hotkeys when it unloads; obs_hotkey_unregister in Lua wants the callback, not an id
 end
 

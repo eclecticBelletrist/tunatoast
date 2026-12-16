@@ -61,9 +61,11 @@ $State = [ordered]@{
     durationMs = 0; positionMs = 0
     art = 0            # bumps when the cover changes; toast.html refetches /api/art
     settingsRev = 1    # bumps when settings.json is saved
+    gen = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()   # this server process: the command counter starts again with a new one
     source = 'windows' # or 'spicetify'
     links = $null      # Spicetify only: {track, album, artist} on open.spotify.com
     liked = $false
+    next = $null       # Spicetify only: {title, artist, cover} of the track after this one, for the dock; never on air
     player = ''        # the Windows media session read, for the status line
     version = $Version
     cmd = $null        # {n, cmd}: a command for the toast from the dock or another tool
@@ -86,6 +88,12 @@ $Problems = [ordered]@{}   # warnings and errors since the start, one entry per 
 $Ads = @{ count = 0; last = @() }
 $ToastState = $null
 $ToastSeen = [DateTime]::MinValue
+$ToastPages = @{}      # toast pages in OBS by their id, with the last report: more than one and $ToastState is only one of them
+function Get-ToastCount {
+    $old = [DateTime]::UtcNow.AddSeconds(-6)
+    foreach ($k in @($ToastPages.Keys)) { if ($ToastPages[$k] -lt $old) { $ToastPages.Remove($k) } }
+    return $ToastPages.Count
+}
 $Pollers = @{}   # user agent -> when it last asked for /api/now
 function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер', [long]$t = 0) {
     $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
@@ -100,7 +108,9 @@ function Log([string]$msg, [string]$lvl = 'info', [string]$src = 'сервер',
     if ($src -eq 'сервер') { Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $msg) }
 }
 $KeyAt = [DateTimeOffset]::MinValue   # when the track last changed
-$LastPress = ''; $LastPressOk = $false
+# presses of the hotkeys already carried out, by «command id» -> result: a hotkey reaches every toast page, and on OBS 28 two pages read the same batch
+# from the file. Kept long enough for a redelivery (about a minute), and at most 64; a click with no id is never kept and so never pushes one out
+$Presses = [ordered]@{}
 $HeldKey = ''; $HeldAt = [DateTime]::MinValue   # an item with no album, waiting to be believed
 
 function Find-Session {
@@ -127,7 +137,7 @@ function Read-Cover($props) {
     $bytes = $mem.ToArray()
     if ($stream.ContentType) { $script:ArtType = $stream.ContentType }
     # read twice per track: the toast refetches only when the picture is another one
-    if (-not $script:ArtBytes -or [Convert]::ToBase64String($bytes) -cne [Convert]::ToBase64String($script:ArtBytes)) { $script:State.art++ }
+    if (-not [WsMask]::Same($bytes, $script:ArtBytes)) { $script:State.art++ }
     $script:ArtBytes = $bytes
     return $true
 }
@@ -205,6 +215,7 @@ function Test-AdTail([bool]$ad, [bool]$sign) {
 }
 
 function Update-State {
+    $State.next = $null
     $session = Find-Session
     $app = if ($session) { $session.SourceAppUserModelId } else { '' }
     $State.player = $app
@@ -300,14 +311,16 @@ function Update-State {
 
 # ---------------------------------------------------------------- Spicetify: Spotify itself, over a WebSocket
 # One connection at a time, kept open across the main loop; frames are read when bytes are waiting.
-Add-Type -TypeDefinition 'public static class WsMask { public static void Apply(byte[] d, byte[] m) { for (int i = 0; i < d.Length; i++) d[i] ^= m[i & 3]; } }'
+Add-Type -TypeDefinition 'public static class WsMask { public static void Apply(byte[] d, byte[] m) { for (int i = 0; i < d.Length; i++) d[i] ^= m[i & 3]; } public static bool Same(byte[] a, byte[] b) { if (a == null || b == null || a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; } }'
 $Spice = $null         # @{ client; stream; buf; msg; seen }
 $SpiceState = $null    # the last state message
 $SpiceAt = [DateTime]::MinValue
+$SpicePicture = '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/'
 $KeepClient = $false
 $CoverHttp = $null; $CoverJob = $null    # a cover being downloaded, or waiting for its next try
 $SpiceFresh = $false   # a state message has arrived since the last look
 $SpiceCover = $null    # @{ key; bytes; type }: Spotify sends a cover once, Windows may be read in between
+$NextArt = $null       # @{ url; bytes; type; n }: the picture of the next track
 Add-Type -AssemblyName System.Net.Http
 
 # Spotify's own page; anything else (a web page in a browser) may not drive the player
@@ -317,11 +330,12 @@ function Test-SpiceLive { return $script:Spice -and $script:SpiceState -and ([Da
 
 function Send-Ws([byte[]]$data, [int]$op = 1) {
     $sp = $script:Spice
-    if (-not $sp -or $data.Length -ge 65536) { return }
+    if (-not $sp -or $data.Length -ge 65536) { return $false }
     $first = 0x80 -bor $op   # (a comma binds tighter than -bor)
     $head = if ($data.Length -lt 126) { [byte[]]@($first, $data.Length) }
             else { [byte[]]@($first, 126, ($data.Length -shr 8), ($data.Length -band 255)) }
-    try { $sp.stream.Write($head, 0, $head.Length); $sp.stream.Write($data, 0, $data.Length) } catch { Close-Spice "ошибка отправки: $_" }
+    try { $sp.stream.Write($head, 0, $head.Length); $sp.stream.Write($data, 0, $data.Length); return $true }
+    catch { Close-Spice "ошибка отправки: $_"; return $false }
 }
 
 function Close-Spice([string]$why) {
@@ -329,7 +343,7 @@ function Close-Spice([string]$why) {
     try { $script:Spice.client.Close() } catch { }
     $script:Spice = $null; $script:SpiceState = $null
     $script:ArtKey = ''                       # let Windows read its own cover again
-    $State.source = 'windows'; $State.links = $null; $State.liked = $false
+    $State.source = 'windows'; $State.links = $null; $State.liked = $false; $State.next = $null
     Log "Spicetify отключён ($why), читаю из Windows" 'warn'
 }
 
@@ -384,7 +398,7 @@ function Read-Spice {
             0 { if ($sp.msg) { $sp.msg.Write($payload, 0, $payload.Length); if ($fin) { On-Spice ($Utf8.GetString($sp.msg.ToArray())); $sp.msg = $null } } }
             1 { if ($fin) { On-Spice ($Utf8.GetString($payload)) } else { $sp.msg = New-Object System.IO.MemoryStream; $sp.msg.Write($payload, 0, $payload.Length) } }
             8 { Close-Spice 'Spotify закрыл соединение'; return }
-            9 { Send-Ws $payload 10 }
+            9 { $null = Send-Ws $payload 10 }
         }
     }
 }
@@ -402,12 +416,22 @@ function On-Spice([string]$text) {
                 if ($SpiceCover -and $SpiceCover.key -eq $key) { $script:ArtBytes = $SpiceCover.bytes; $script:ArtType = $SpiceCover.type }
             }
         }
+        'nextcover' {
+            # the small picture of the next track, for the dock only
+            $data = [string]$m.data
+            if ([string]$m.url -notmatch $SpicePicture -or -not $data -or $data.Length -gt 1400000) { return }
+            try {
+                $type = if ([string]$m.mime -match '^image/(jpeg|png|webp|gif)$') { [string]$m.mime } else { 'image/jpeg' }
+                $n = if ($script:NextArt) { $script:NextArt.n + 1 } else { 1 }
+                $script:NextArt = @{ url = [string]$m.url; bytes = [Convert]::FromBase64String($data); type = $type; n = $n }
+            } catch { Log "обложка следующего трека не получена: $_" 'warn' }
+        }
         'cover' {
             if ([string]$m.key -ne $script:ArtKey) { return }
             try {
                 if ($m.data) { Set-SpiceCover ([Convert]::FromBase64String([string]$m.data)) ([string]$m.mime) }
                 else {
-                    if ([string]$m.url -notmatch '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/') { throw "чужой адрес $($m.url)" }
+                    if ([string]$m.url -notmatch $SpicePicture) { throw "чужой адрес $($m.url)" }
                     Start-Cover ([string]$m.key) ([string]$m.url)
                 }
             } catch { Log "обложка из Spotify не получена: $_" 'warn' }
@@ -465,6 +489,7 @@ function Complete-Cover {
 function Update-FromSpice {
     $s = $script:SpiceState
     $State.source = 'spicetify'
+    $State.next = $null
     if (Test-AdTail ([bool]$s.ad) ([bool]$s.buffering)) { $State.hasTrack = $false; return }
     Note-Ad ([bool]$s.ad) ([string]$s.title) ([string]$s.artist)
     if ($s.ad -or -not $s.hasTrack -or -not $s.title) { $State.hasTrack = $false; return }
@@ -479,22 +504,37 @@ function Update-FromSpice {
     $State.positionMs = [long][Math]::Max(0, [Math]::Min($pos, $State.durationMs))
     $State.links = $s.links
     $State.liked = [bool]$s.liked
+    if ($s.next -and $s.next.title) {
+        $mine = $script:NextArt -and $script:NextArt.url -ceq [string]$s.next.cover
+        $State.next = [ordered]@{ title = [string]$s.next.title; artist = [string]$s.next.artist; cover = $(if ($mine) { "/api/art?next=$($script:NextArt.n)" } else { '' }) }
+    }
     Note-Changes ([string]$s.uri)
 }
 
 # play/pause, next, previous, like: through Spotify when Spicetify is connected, else through Windows
+# What came of a command: ok (it was handed over or done), how (spicetify: written into the socket, Spotify says nothing back; windows: the
+# system's own answer), confirmed (only Windows tells whether Spotify did it). Nothing here repeats a command: a toggle or a like twice undoes itself.
 function Invoke-Control([string]$cmd) {
     if (Test-SpiceLive) {
-        Send-Ws ($Utf8.GetBytes((@{ type = 'cmd'; cmd = $cmd } | ConvertTo-Json -Compress)))
-        Log "Spotify: «$cmd» через Spicetify"; return $true
+        if (Send-Ws ($Utf8.GetBytes((@{ type = 'cmd'; cmd = $cmd } | ConvertTo-Json -Compress)))) {
+            Log "Spotify: «$cmd» передана через Spicetify (ответа от Spotify не будет)"
+            return [ordered]@{ ok = $true; how = 'spicetify'; confirmed = $false }
+        }
+        Log "Spotify: «$cmd» не ушла: связь со Spicetify оборвалась" 'warn'   # nothing was sent: Windows may take it
     }
-    if ($cmd -eq 'like') { Log 'лайк из OBS работает только со Spicetify' 'warn'; return $false }
+    if ($cmd -eq 'like') { Log 'лайк из OBS работает только со Spicetify' 'warn'; return [ordered]@{ ok = $false; how = 'none'; confirmed = $false } }
     $session = Find-Session
-    if (-not $session) { Log "Spotify: «$cmd» некуда отправить, Spotify не найден" 'warn'; return $false }
+    if (-not $session) { Log "Spotify: «$cmd» некуда отправить, Spotify не найден" 'warn'; return [ordered]@{ ok = $false; how = 'none'; confirmed = $false } }
     $op = switch ($cmd) { 'toggle' { $session.TryTogglePlayPauseAsync() } 'next' { $session.TrySkipNextAsync() } 'prev' { $session.TrySkipPreviousAsync() } }
-    $ok = Await $op ([bool]) 500   # a hung Spotify must not hold the server for the full 3 s
+    # a hung Spotify must not hold the server for the full 3 s. No answer in time is neither a refusal nor a success: it may still be done
+    $task = Start-Read $op ([bool])
+    if (-not $task.Wait(500)) {
+        Log "Spotify: «$cmd» отправлена через Windows, ответа нет: выполнилась ли, не знаю" 'warn'
+        return [ordered]@{ ok = $false; how = 'windows'; confirmed = $false; unknown = $true }
+    }
+    $ok = $task.Result
     Log "Spotify: «$cmd» через Windows$(if (-not $ok) { ', Spotify отказал' })"
-    return $ok
+    return [ordered]@{ ok = [bool]$ok; how = 'windows'; confirmed = [bool]$ok }
 }
 
 # ---------------------------------------------------------------- settings and templates on disk
@@ -557,7 +597,7 @@ $Static = @{
 }
 
 function Send($stream, [int]$code, [string]$type, [byte[]]$body, [string]$extra = '') {
-    $reason = @{ 200 = 'OK'; 400 = 'Bad Request'; 403 = 'Forbidden'; 404 = 'Not Found'; 409 = 'Conflict'; 413 = 'Payload Too Large'; 500 = 'Internal Server Error'; 502 = 'Bad Gateway' }[$code]
+    $reason = @{ 200 = 'OK'; 202 = 'Accepted'; 400 = 'Bad Request'; 403 = 'Forbidden'; 404 = 'Not Found'; 409 = 'Conflict'; 413 = 'Payload Too Large'; 500 = 'Internal Server Error'; 502 = 'Bad Gateway' }[$code]
     $head = "HTTP/1.1 $code $reason`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`n" +
             "$extra" + "Cache-Control: no-store`r`nX-Frame-Options: SAMEORIGIN`r`nContent-Security-Policy: frame-ancestors 'self'`r`nConnection: close`r`n`r`n"
     $h = [System.Text.Encoding]::ASCII.GetBytes($head)
@@ -736,6 +776,7 @@ function Handle($client, $req) {
             # for the status line of the settings and the dock: when the toast in OBS last reported
             $State.pinned = [bool]($ToastState -and $ToastState.obs -and $ToastState.pinned)
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
+            $State.toasts = Get-ToastCount
             # the script rewrites it every 2 s while OBS runs: an old file says nothing
             $State.script = $null
             if (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($RelayFile)).TotalSeconds -lt 6) {
@@ -744,7 +785,8 @@ function Handle($client, $req) {
             Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes(($State | ConvertTo-Json -Compress -Depth 4))
         }
         '/api/art' {
-            if ($ArtBytes) { Send $stream 200 $ArtType $ArtBytes } else { Send $stream 404 'text/plain' @() }
+            if ($req.target -like '*[?]next=*') { if ($NextArt) { Send $stream 200 $NextArt.type $NextArt.bytes } else { Send $stream 404 'text/plain' @() } }
+            elseif ($ArtBytes) { Send $stream 200 $ArtType $ArtBytes } else { Send $stream 404 'text/plain' @() }
         }
         '/spicetify' { Open-Spice $client $stream $req }
         '/api/song' { $song = Get-Song; if (-not $song) { $song = 'Сейчас ничего не играет' }; Send $stream 200 'text/plain; charset=utf-8' $Utf8.GetBytes($song) }
@@ -766,13 +808,18 @@ function Handle($client, $req) {
             try { $in = $Utf8.GetString($req.body) | ConvertFrom-Json; $cmd = [string]$in.cmd; if ($in.id) { $id = "$cmd $($in.id)" } } catch { }
             if ($cmd -notin @('toggle', 'next', 'prev', 'like')) { Send $stream 400 'text/plain' @(); return }
             # one hotkey reaches every toast source in OBS with the same id: run it once, answer all alike
-            if ($id -and $id -eq $LastPress) { $ok = $LastPressOk }
+            $now = [DateTime]::UtcNow
+            foreach ($k in @($Presses.Keys)) { if (($now - $Presses[$k].at).TotalSeconds -gt 60) { $Presses.Remove($k) } }
+            if ($id -and $Presses.Contains($id)) { $res = $Presses[$id].res }
             else {
-                $ok = $false
-                try { $ok = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
-                $script:LastPress = $id; $script:LastPressOk = $ok
+                $res = [ordered]@{ ok = $false; how = 'none'; confirmed = $false }
+                try { $res = Invoke-Control $cmd } catch { Log "Spotify: «$cmd» не удалось: $_" 'err' }
+                if ($id) {
+                    $Presses[$id] = @{ res = $res; at = $now }
+                    while ($Presses.Count -gt 64) { $Presses.Remove(@($Presses.Keys)[0]) }
+                }
             }
-            Send $stream $(if ($ok) { 200 } else { 409 }) 'application/json' $Utf8.GetBytes("{`"ok`":$("$ok".ToLower())}")
+            Send $stream $(if ($res.ok) { 200 } elseif ($res.unknown) { 202 } else { 409 }) 'application/json' $Utf8.GetBytes((ConvertTo-Json -InputObject $res -Compress))
         }
         '/api/log' {
             if ($req.method -eq 'POST') {
@@ -781,6 +828,7 @@ function Handle($client, $req) {
                     foreach ($e in @($in.entries)) { if ($e) { $src = [string]$e.src; if ($src -eq 'сервер') { $src = 'тост' }; Log ([string]$e.msg) ([string]$e.lvl) $src ([long]$e.t) } }
                     # a card-only page sends no state; a browser tab must not hide the report of the toast in OBS
                     $fresh = $ToastState -and $ToastState.obs -and ([DateTime]::UtcNow - $ToastSeen).TotalSeconds -lt 6
+                    if ($in.state -and $in.state.obs -and $in.state.page) { $ToastPages[[string]$in.state.page] = [DateTime]::UtcNow }
                     if ($in.state -and ($in.state.obs -or -not $fresh)) { $script:ToastState = $in.state; $script:ToastSeen = [DateTime]::UtcNow }
                 } catch { }
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
@@ -792,6 +840,7 @@ function Handle($client, $req) {
                     ads = $Ads
                     toastAgoMs = if ($ToastState) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
                     toast = $ToastState
+                    toasts = Get-ToastCount
                     source = $State.source
                     player = $State.player
                     version = $Version
@@ -864,6 +913,9 @@ $Alive = New-Object System.Threading.Mutex($false, "TunaToast-$Port")   # held u
 # The mutex says the process exists, not that it still answers: the hotkeys script watches this count move.
 $BeatFile = Join-Path $DataDir 'alive.txt'
 $beats = 0; $beatAt = [DateTime]::MinValue
+# when this process was made, in ms since 1970: the script checks it before it ends a server that seems stuck, so that a process number
+# handed out again to another program is never taken for ours
+$Born = try { [DateTimeOffset]::new((Get-Process -Id $PID).StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() } catch { 0 }
 Write-Host "TunaToast $Version"
 Write-Host "Настройки:        http://127.0.0.1:$Port/   (откройте в браузере)"
 Write-Host "Адрес для OBS:    http://127.0.0.1:$Port/toast.html   (источник «Браузер», 1920 x 1080)"
@@ -882,7 +934,7 @@ while ($true) {
     $pass.Restart()
     if (([DateTime]::UtcNow - $beatAt).TotalSeconds -ge 5) {
         $beatAt = [DateTime]::UtcNow
-        try { [System.IO.File]::WriteAllText($BeatFile, "$PID $((++$beats))") } catch { }
+        try { [System.IO.File]::WriteAllText($BeatFile, "$PID $((++$beats)) $Born") } catch { }
     }
     if ($ParentPid -and ([DateTime]::UtcNow - $lastParentCheck).TotalSeconds -ge 5) {
         $lastParentCheck = [DateTime]::UtcNow

@@ -1,0 +1,16 @@
+// what the two test servers (srv.mjs, mock.mjs) may hand out: the pages and their scripts by name, nothing else, and only on loopback
+import { ROOT } from '../out.mjs';
+import { existsSync } from 'node:fs';
+export const HOST = '127.0.0.1';
+const FILES = new Set(['settings.html', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-covers.js', 'logo.svg']);
+// the path of a request -> the file to read, or null
+export function publicFile(p) {
+  let name;
+  try { name = decodeURIComponent(p.split('?')[0]); } catch { return null; }
+  if (name === '/') name = '/settings.html';
+  if (!name.startsWith('/')) return null;
+  name = name.slice(1);
+  if (!FILES.has(name)) return null; // by whole name: no folders, no dots between, nothing the list does not know
+  const file = ROOT + '/' + name;
+  return existsSync(file) ? file : null;
+}

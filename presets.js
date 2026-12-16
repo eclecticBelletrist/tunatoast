@@ -207,3 +207,20 @@ window.TOAST_MIGRATE = (s) => {
 };
 for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
 window.TOAST_DEFAULTS = window.TOAST_PRESETS[0].settings;
+// A settings document from outside (the file on disk, a stored copy, an import): only the keys the toast knows, each with the type of its
+// default (a number that is finite, a flag, text, a curve of numbers); anything else takes the default. The ranges and lists of values are
+// the editor's business. null when the document is not an object at all: the caller keeps what it has.
+window.TOAST_NORMALIZE = (raw) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const k in window.TOAST_DEFAULTS) {
+    const d = window.TOAST_DEFAULTS[k], v = raw[k];
+    if (typeof d === 'number') out[k] = typeof v === 'number' && isFinite(v) ? v : d;
+    else if (typeof d === 'boolean') out[k] = typeof v === 'boolean' ? v : d;
+    else if (Array.isArray(d)) out[k] = Array.isArray(v) && v.length === d.length && v.every((n) => typeof n === 'number' && isFinite(n)) ? [...v] : [...d];
+    else if (typeof v !== 'string') out[k] = d;
+    else if (/Data$/.test(k)) out[k] = v === '' || (v.length <= 700000 && /^data:image\//i.test(v)) ? v : d; // pictures are inside the file, none from the net
+    else out[k] = v.length > 2000 ? d : v;
+  }
+  return window.TOAST_MIGRATE(out);
+};

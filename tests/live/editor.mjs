@@ -53,8 +53,8 @@ try {
   // a template changes the look only
   const d = await tab();
   await d.ev(`set({ cardLink: 'https://my.link/', position: 'tc', quietScenes: 'Пауза', showMode: 'always' }); usePreset('neon')`);
-  const got = await d.ev(`JSON.stringify([S.cardLink, S.position, S.quietScenes, S.showMode, S.bg, S.preset, document.getElementById('status').textContent])`);
-  check('a template keeps link, place, quiet scenes and mode', got === JSON.stringify(['https://my.link/', 'tc', 'Пауза', 'always', 'gradient', 'neon', 'Есть несохранённые изменения']), got);
+  const got = await d.ev(`JSON.stringify([S.cardLink, S.position, S.quietScenes, S.showMode, S.bg, S.preset, document.getElementById('status').textContent.startsWith('Есть несохранённые изменения')])`);
+  check('a template keeps link, place, quiet scenes and mode', got === JSON.stringify(['https://my.link/', 'tc', 'Пауза', 'always', 'gradient', 'neon', true]), got);
   check('the drawer still names the template', (await d.ev(`document.getElementById('presetName').textContent`)) === 'Неон', await d.ev(`document.getElementById('presetName').textContent`));
 
   // saving a template must not put unsaved edits on air
@@ -127,8 +127,8 @@ try {
 
   // a save that cannot reach the server says so in Russian, settings and templates alike
   const down = await g.ev(`(async () => { const real = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    await save(); const one = document.getElementById('status').textContent; await changeUser(() => {}); const two = document.getElementById('status').textContent; window.fetch = real; return [one, two]; })()`);
-  check('a server that is gone is named in Russian', down[0] === 'Не сохранилось: сервер не отвечает' && !/fetch/i.test(down[1]), down);
+    set({ margin: 41 }); await save(); const one = document.getElementById('status').textContent; await changeUser(() => {}); const two = document.getElementById('status').textContent; window.fetch = real; return [one, two]; })()`);
+  check('a server that is gone is named in Russian', down[0].startsWith('Не сохранилось: сервер не отвечает') && !/fetch/i.test(down[1]), down);
 
   // nothing sticks out of the window at any width
   const f = await tab();

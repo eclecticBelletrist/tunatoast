@@ -14,8 +14,15 @@
   body { margin: 0; padding: 4px; background: var(--base); color: #fff; font: 13px/1.35 'Open Sans', 'Segoe UI', system-ui, sans-serif; overflow-wrap: anywhere; }
   h2 { margin: 8px 0 3px; padding: 2px 6px; background: var(--title); border: 1px solid var(--edge); border-radius: 4px; font-size: 12px; font-weight: 700; }
   .now { padding: 2px 4px 4px; }
-  .now b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .now span { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track { display: flex; gap: 6px; align-items: center; } .txt { flex: 1; min-width: 0; }
+  .now b, .now .txt span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now .txt span { color: var(--muted); }
+  .art { flex: none; width: 48px; height: 48px; background: var(--title); border-radius: 4px; overflow: hidden; } .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .next { margin-top: 4px; font-size: 12px; } .next .art { width: 32px; height: 32px; margin: 0 8px; } .next .k { color: var(--muted); font-size: 11px; }
+  [hidden] { display: none !important; }
+  /* a narrow dock: the words come first, the pictures shrink and then leave */
+  @media (max-width: 179px) { .art { width: 32px; height: 32px; } .next .art { width: 24px; height: 24px; margin: 0 4px; } }
+  @media (max-width: 130px) { .now .art { display: none; } }
   .lamps { display: grid; gap: 1px; padding: 0 4px; font-size: 12px; }
   .lamp { display: flex; gap: 6px; align-items: baseline; color: var(--muted); }
   .lamp::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
@@ -30,16 +37,28 @@
   button:disabled { background: transparent; border-color: var(--edge); color: var(--muted); cursor: default; }
   @media (min-width: 260px) { .row.sp { grid-template-columns: repeat(4, minmax(0, 1fr)); } .row.sp button { padding: 3px 2px; } }
   /* OBS opens a new dock about 80 CSS px wide on a 150 % screen: smaller type, or words break in two */
-  @media (max-width: 110px) { body { padding: 1px; font-size: 11px; } button { padding: 3px 0; } h2 { padding: 2px; font-size: 11px; } .lamps { padding: 0 1px; font-size: 10px; } }
-  .lamp .short { display: none; }
-  @media (max-width: 110px) { .lamp .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lamp .short { display: inline; } }
-  #said { margin: 4px 4px 0; color: var(--err); }
+  @media (max-width: 110px) { #said { margin: 2px 0 0; font-size: 10px; } body { padding: 1px; font-size: 11px; } button { padding: 3px 0; } h2 { padding: 2px; font-size: 11px; } .lamps { padding: 0 1px; font-size: 10px; } }
+  .lamp .short, #whyBtn .short { display: none; }
+  @media (max-width: 110px) { .lamp .long, #whyBtn .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lamp .short, #whyBtn .short { display: inline; } #why { font-size: 11px; padding: 3px; } }
+  /* the room is kept, so that a word about a button moves nothing */
+  #said { margin: 4px 4px 0; min-height: 2.7em; color: var(--muted); } #said.warn { color: var(--warn); } #said.err { color: var(--err); }
+  /* the connection is gone: what is shown is the last known, and the buttons cannot reach anything */
+  body.lost .now { opacity: .55; }
+  #why { margin: 3px 0 0; padding: 4px 6px; background: var(--title); border: 1px solid var(--edge); border-radius: 4px; font-size: 12px; }
+  #why p { margin: 0 0 4px; } #why p:last-child { margin: 0; }
+  #why .k { color: var(--muted); } #why .age { color: var(--muted); } #why .stale { color: var(--warn); }
+  #why .note { color: var(--muted); font-size: 11px; }
   .foot { margin: 10px 4px 2px; color: var(--muted); font-size: 12px; }
   .foot a { color: inherit; }
 </style>
 </head>
 <body>
-<div class="now"><b id="title">—</b><span id="artist">Трека нет</span></div>
+<div class="now">
+  <div class="track"><div class="art" id="art" hidden></div><div class="txt"><b id="title">—</b><span id="artist">Трека нет</span></div></div>
+  <div class="next" id="next" hidden><div class="k">Далее</div>
+    <div class="track"><div class="art" id="nextArt" hidden></div><div class="txt"><b id="nextTitle"></b><span id="nextArtist"></span></div></div>
+  </div>
+</div>
 <div class="lamps">
   <div class="lamp" id="l-server">Сервер</div>
   <div class="lamp" id="l-spotify">Spotify</div>
@@ -64,7 +83,10 @@
   <button data-sp="next">Дальше</button>
   <button data-sp="like" id="like">Лайк</button>
 </div>
-<p id="said" role="status" hidden></p>
+<h2>Если не видно</h2>
+<div class="row"><button id="whyBtn" aria-expanded="false" aria-controls="why"><span class="long">Почему сейчас не видно?</span><span class="short" aria-hidden="true">Почему?</span></button></div>
+<div id="why" hidden aria-live="polite"></div>
+<p id="said" role="status"></p>
 <div class="foot">Вид и режимы: <a href="/" target="_blank" id="editor">редактор</a> <span id="ver"></span></div>
 
 <script>
@@ -76,32 +98,116 @@ const lamp = (id, cls, text, short = text) => {
   e.firstChild.textContent = text; e.lastChild.textContent = short;
 };
 
-// a command that did not get through says so: a dock button that does nothing looks broken
-let saidTimer = 0;
-function said(text) {
-  $('said').textContent = text; $('said').hidden = !text;
+// What came of a press, in the status line. Sent, done, refused and unknown are told apart: Windows answers for itself, through Spicetify the
+// command is only handed over, and a change of the player proves nothing about whose it was, so only the change is told. Only the latest press speaks.
+let saidTimer = 0, presses = 0, watch = null, now = null;
+function said(text, cls = '') {
+  $('said').textContent = text; $('said').className = cls;
   clearTimeout(saidTimer);
-  if (text) saidTimer = setTimeout(() => said(''), 5000);
+  if (text && !watch) saidTimer = setTimeout(() => said(''), cls ? 8000 : 5000);
+}
+const unsure = 'неизвестно, выполнилась ли команда, не нажимайте повторно';
+// what to say once the player shows the change the command would make; nothing while it does not
+const track = (was, is) => (was.title !== is.title || was.artist !== is.artist ? 'Трек сменился' : '');
+const seen = {
+  toggle: (was, is) => (was.playing === is.playing ? '' : is.playing ? 'Плеер играет' : 'Плеер на паузе'),
+  next: track,
+  prev: (was, is) => track(was, is) || (is.positionMs < was.positionMs - 1500 ? 'Трек пошёл сначала' : ''),
+  like: (was, is) => (was.liked === is.liked ? '' : is.liked ? 'Лайк поставлен' : 'Лайк снят'),
+  'toast.pin': (was, is) => (was.pinned === is.pinned ? '' : is.pinned ? 'Тост закреплён' : 'Тост откреплён'),
+};
+function settle(text, cls) { watch = null; said(text, cls); }
+function look() { // every answer of /api/now is held against what was there at the press
+  if (!watch || !watch.sent) return;
+  const changed = now && now.hasTrack !== undefined ? seen[watch.cmd](watch.was, now) : '';
+  if (changed) settle(changed);
+  else if (Date.now() - watch.sent > 4000) settle('Отправлено, подтверждения нет', 'warn');
 }
 async function post(url, cmd, refused) {
-  said('');
+  const n = ++presses, latest = () => n === presses;
+  // a second press of the same button before the first has shown itself: the change could be either one's
+  const mixed = watch && watch.cmd === cmd;
+  watch = seen[cmd] && now ? { cmd, was: now, sent: 0 } : null;
+  said('Отправляю…');
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }), signal: AbortSignal.timeout(5000) });
-    if (!r.ok) said(refused);
-  } catch { said('Сервер не отвечает, команда не ушла'); }
+    const res = await r.json().catch(() => ({}));
+    if (!latest()) return; // a late answer of an earlier press, good or bad, leaves the newer one its line and its watch
+    if (r.status === 202) return settle('Spotify не ответил: ' + unsure, 'warn');
+    if (!r.ok) return settle(refused, 'err');
+    const toast = url === '/api/cmd', heard = now && now.toastAgoMs >= 0 && now.toastAgoMs < 6000;
+    if (toast && !heard) return settle('Отправлено, но тост в OBS не на связи', 'warn');
+    if (res.confirmed) return settle('Выполнено');
+    if (mixed) return settle('Отправлено: по быстрым нажатиям результат не различить', 'warn');
+    if (!watch) return said(toast ? 'Отправлено тосту' : 'Отправлено в Spotify');
+    watch.sent = Date.now();
+    said(toast ? 'Отправлено тосту, жду…' : 'Отправлено в Spotify, жду…');
+    for (const ms of [300, 900]) setTimeout(tick, ms);
+  } catch {
+    if (!latest()) return;
+    // a timeout or a cut connection is not a refusal: the command may well have been done, and a second press of a toggle or a like would undo it
+    settle('Ответа нет: ' + unsure, 'warn');
+  }
 }
 document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => post('/api/cmd', b.dataset.cmd, 'Команда не принята'); });
 document.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = () => post('/api/control', b.dataset.sp, 'Spotify не выполнил команду, см. «Журнал» в редакторе'); });
 
+// A picture is asked for once per address, and shown once it has come. For another track the old one goes at once; for the same track it stays
+// until the new one is there. A picture that does not come takes no room.
+function picture(box, url, track) {
+  if (box.dataset.url === url && box.dataset.track === track) return;
+  const same = box.dataset.track === track, fresh = box.dataset.url !== url;
+  box.dataset.url = url; box.dataset.track = track;
+  if (!url) { box.textContent = ''; box.hidden = true; return; }
+  if (!same) box.textContent = '';
+  if (!fresh && box.firstChild) return;
+  box.hidden = false;
+  const img = new Image(); img.alt = '';
+  img.onload = () => { if (box.dataset.url === url) { box.textContent = ''; box.append(img); box.hidden = false; } };
+  img.onerror = () => { if (box.dataset.url === url) { box.textContent = ''; box.hidden = true; } };
+  img.src = url;
+}
+function music(n) {
+  const id = n.hasTrack ? `${n.title}\n${n.artist}` : '';
+  picture($('art'), n.hasTrack ? `/api/art?g=${n.gen || 0}&a=${n.art}` : '', id);
+  const next = n.hasTrack ? n.next : null;
+  $('next').hidden = !next;
+  if (!next) return picture($('nextArt'), '', '');
+  $('nextTitle').textContent = next.title; $('nextArtist').textContent = next.artist;
+  picture($('nextArt'), next.cover || '', `${next.title}\n${next.artist}`);
+}
+
+// One poll at a time, and the answer that comes is always the newest: a slow one is not let to overlap the next.
+// After a failed poll the lamp says so at once; after two in a row (about three seconds) what is shown is marked as the last known and the buttons,
+// which can reach nothing, are put away. The first good answer brings everything back without a reload.
+let busy = false, misses = 0;
+function lost(on) {
+  document.body.classList.toggle('lost', on);
+  document.querySelectorAll('[data-cmd], [data-sp]').forEach((b) => { b.disabled = on; });
+  if (on) {
+    $('next').hidden = true; // what comes after is not known any more
+    $('artist').textContent = 'Нет связи · данные устарели';
+    $('toggle').textContent = 'Пауза / Играть'; $('pin').textContent = 'Закрепить'; $('pin').removeAttribute('aria-pressed');
+    $('like').textContent = 'Лайк'; $('like').title = 'Нет связи с сервером';
+    for (const b of document.querySelectorAll('[data-cmd], [data-sp]')) b.title = b.id === 'like' ? 'Нет связи с сервером' : 'Нет связи с сервером: команда не дойдёт';
+  } else document.querySelectorAll('[data-cmd], [data-sp]').forEach((b) => { if (b.id !== 'like') b.title = b.dataset.cmd === 'toast.hide' ? 'Спрятать до следующего трека' : ''; });
+}
 async function tick() {
+  if (busy) return;
+  busy = true;
   try {
-    const now = await (await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
+    const r = await fetch('/api/now', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    now = await r.json();
+    misses = 0;
+    if (document.body.classList.contains('lost')) lost(false);
     const spice = now.source === 'spicetify';
     lamp('l-server', 'ok', 'Сервер работает', 'Сервер');
     lamp('l-spotify', spice || now.player ? 'ok' : 'err',
       spice ? 'Spotify через Spicetify' : now.player ? 'Spotify найден' : 'Spotify не найден: он запущен?',
       spice || now.player ? 'Spotify' : 'Нет Spotify');
     $('title').textContent = now.hasTrack ? now.title : '—';
+    music(now);
     const paused = now.hasTrack && !now.playing;
     $('artist').textContent = now.hasTrack ? (paused ? 'Пауза · ' : '') + now.artist : 'Трека нет';
     $('toggle').textContent = paused ? 'Играть' : 'Пауза';
@@ -112,13 +218,58 @@ async function tick() {
     $('like').title = spice ? '' : 'Лайк работает только со Spicetify';
     $('ver').textContent = 'v' + now.version;
     const ago = now.toastAgoMs, ok = ago >= 0 && ago < 6000;
-    lamp('l-toast', ok ? 'ok' : 'warn', ok ? 'Тост в OBS на связи' : 'Тост в OBS не отвечает: источник добавлен и включён?', ok ? 'Тост' : 'Нет тоста');
+    lamp('l-toast', ok ? 'ok' : 'warn', ok ? (now.toasts > 1 ? `Тостов в OBS на связи: ${now.toasts}` : 'Тост в OBS на связи') : 'Тост в OBS не отвечает: источник добавлен и включён?', ok ? (now.toasts > 1 ? `Тост: ${now.toasts}` : 'Тост') : 'Нет тоста');
+    look();
   } catch {
+    look();
     lamp('l-server', 'err', 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?', 'Нет связи');
     lamp('l-spotify', '', 'Spotify');
     lamp('l-toast', '', 'Тост в OBS');
-  }
+    if (++misses >= 2) lost(true);
+  } finally { busy = false; }
 }
+
+// «Почему сейчас не видно?»: the page's own reason for the last decision (it reports it with the journal every two seconds) and how fresh it is.
+// Only what the page knows: the toast and the card are told apart, a card in a source of its own is not guessed at, and nothing is promised about
+// layers of OBS above or below the source.
+let whyOpen = false, whyBusy = false;
+const secs = (ms) => (ms < 1500 ? 'только что' : Math.round(ms / 1000) + ' с назад');
+function whyDraw(d, failed) {
+  const box = $('why'), add = (cls, text, head) => { const p = document.createElement('p'); if (cls) p.className = cls; if (head) { const k = document.createElement('span'); k.className = 'k'; k.textContent = head + ' '; p.append(k); } p.append(text); box.append(p); };
+  box.textContent = '';
+  if (failed) { add('stale', 'Нет связи с сервером: причина неизвестна.'); return; }
+  const t = d.toast, ago = d.toastAgoMs;
+  if (!t || ago < 0) { add('stale', 'Тост в OBS ещё не выходил на связь: причина неизвестна. Добавьте источник и включите его.'); return; }
+  const fresh = ago < 6000, tail = fresh ? '' : ' (последнее известное)';
+  if (!fresh) add('stale', `Тост не отвечает ${Math.round(ago / 1000)} с: источник выключен или скрыт, или OBS закрыт. Текущая причина неизвестна.`);
+  else add('age', `Сведения от тоста: ${secs(ago)}`);
+  if (!t.obs) add('', 'Это вкладка браузера, а не OBS.');
+  if (d.toasts > 1) add('stale', `В OBS отвечают несколько тостов (${d.toasts}). Ниже сведения только от ответившего последним.`);
+  const why = Array.isArray(t.why) ? t.why : null, cw = Array.isArray(t.cardWhy) ? t.cardWhy : null;
+  const sceneStale = fresh && t.sceneKnown === false; // the scene and the broadcast come from the OBS script, which has gone quiet
+  add('', (why ? why[1] : 'не сообщил') + tail + (sceneStale && ['quiet', 'offair'].includes(why && why[0]) ? ' (сцена и эфир со слов скрипта, который давно молчит)' : ''), 'Тост:');
+  add('', (cw ? cw[1] : 'не сообщил') + tail + (sceneStale && cw && cw[0] === 'quiet' ? ' (сцена со слов скрипта, который давно молчит)' : ''), 'QR:');
+  if (sceneStale) add('stale', 'Скрипт OBS не отвечает: сцена и эфир неизвестны, решения по ним могли устареть.');
+  else if (fresh && t.scene) add('', `«${t.scene}»${t.live === true ? ', идёт эфир или запись' : t.live === false ? ', эфира нет' : ''}`, 'Сцена:');
+  add('note', 'Это решение страницы тоста. Лежит ли источник под другими слоями OBS, пульт не видит.');
+}
+async function whyTick() {
+  if (!whyOpen || whyBusy) return;
+  whyBusy = true;
+  try {
+    const r = await fetch('/api/log', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    if (whyOpen) whyDraw(d, false);
+  } catch { if (whyOpen) whyDraw(null, true); } finally { whyBusy = false; }
+}
+$('whyBtn').onclick = () => {
+  whyOpen = !whyOpen;
+  $('whyBtn').setAttribute('aria-expanded', String(whyOpen));
+  $('why').hidden = !whyOpen;
+  if (whyOpen) { $('why').textContent = 'Смотрю…'; whyTick(); }
+};
+setInterval(whyTick, 2000);
 tick();
 setInterval(tick, 1500);
 </script>

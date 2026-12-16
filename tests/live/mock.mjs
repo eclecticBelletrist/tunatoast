@@ -3,6 +3,7 @@ import { ROOT, OUT } from '../out.mjs';
 import http from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { HOST, publicFile } from './pub.mjs';
 const settings = process.env.SETTINGS ? readFileSync(process.env.SETTINGS) : '{}';
 const svg = (c1, c2) => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="${c1}"/><circle cx="150" cy="150" r="90" fill="${c2}"/></svg>`;
 let st = { hasTrack: false, playing: false, title: '', artist: '', album: '', durationMs: 0, positionMs: 0, art: 0, settingsRev: 1 };
@@ -14,8 +15,10 @@ http.createServer((q, s) => {
   if (p === '/api/now') { s.setHeader('content-type', 'application/json'); return s.end(JSON.stringify(st)); }
   if (p === '/api/settings') return s.end(settings);
   if (p === '/api/art') { if (!art) { s.statusCode = 404; return s.end(); } s.setHeader('content-type', 'image/svg+xml'); return s.end(art); }
-  try { s.setHeader('content-type', types[p.split('.').pop()] || 'text/plain'); s.end(readFileSync(ROOT + p)); } catch { s.statusCode = 404; s.end(); }
-}).listen(8799);
+  const file = publicFile(p);
+  if (!file) { s.statusCode = 404; return s.end(); }
+  s.setHeader('content-type', types[file.split('.').pop()] || 'text/plain'); s.end(readFileSync(file));
+}).listen(8799, HOST);
 const port = 9334;
 const ch = spawn('chromium', ['--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`, '--window-size=1920,1080', `--user-data-dir=${OUT}prof-mock`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

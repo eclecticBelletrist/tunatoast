@@ -697,8 +697,16 @@ function barsFor(key, anchor = 'c') {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+// A candidate is made apart from the look on view: a document that is not usable, or a failure while it is drawn, leaves the last good look.
 function applySettings(next) {
-  S = TOAST_MIGRATE({ ...TOAST_DEFAULTS, ...next });
+  const candidate = TOAST_NORMALIZE(next);
+  if (!candidate) { log('настройки не подошли (это не набор параметров): оставлен прежний вид', 'warn'); return; }
+  const before = S;
+  S = candidate;
+  try { paintSettings(); }
+  catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; paintSettings(); }
+}
+function paintSettings() {
   for (const f of [S.tFont, S.aFont, S.hSame ? '' : S.hFont]) if (f) loadToastFont(f);
 
   const mw = S.mediaStroke;
@@ -1027,9 +1035,37 @@ function log(msg, lvl = 'info') {
 }
 addEventListener('error', (e) => log(`ошибка JS: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`, 'err'));
 addEventListener('unhandledrejection', (e) => log(`ошибка JS: ${e.reason}`, 'err'));
+// why the toast and the card are as they are now, for the dock's «Почему сейчас не видно?»: a code and a sentence. Each says only what this page decides:
+// whether the source lies under other layers of OBS, it cannot see
+function toastWhy() {
+  if (view !== 'hidden') {
+    if (pinned) return ['shown', 'Показан, закреплён'];
+    return ['shown', view === 'full' ? (settleTimer ? 'Показан, скоро вернётся в покой' : 'Показан') : `В покое: ${VIEW_RU[view]}`];
+  }
+  if (!cur) return ['no-track', 'Трека нет: Spotify ничего не играет или не найден'];
+  if (!cur.playing && S.hideOnPause) return ['paused', 'Пауза: включено «прятать на паузе»'];
+  if (cur.key === hiddenKey) return ['hand', 'Спрятан вручную до следующего трека'];
+  const q = quiet();
+  if (q) return ['quiet', 'Тихая сцена: ' + q];
+  if (S.onlyLive && live === false) return ['offair', 'Нет эфира и записи, а включено «только в эфире»'];
+  if (S.showMode === 'hotkey') return ['wait', 'Режим «по хоткею»: ждёт клавишу или пульт'];
+  return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
+}
+function cardWhy() {
+  if (ONLY === 'toast') return ['off', 'В этом источнике карточки нет'];
+  if (cardElsewhere) return ['elsewhere', 'В этой сцене карточку показывает отдельный источник, его состояние пульту не видно'];
+  if (cardOn) return ['shown', 'Показана'];
+  const q = quiet();
+  if (q) return ['quiet', 'Тихая сцена: ' + q];
+  if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR: карточка выйдет без кода'];
+  if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
+  return ['wait', 'Появляется по хоткею или из пульта'];
+}
+const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several toast sources
 if (!EMBED && !DEMO) setInterval(() => {
-  const state = { view, pinned, mode: S.showMode, scene, live, card: cardOn, obs: !!window.obsstudio,
-    script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '' };
+  const state = { page: PAGE, view, pinned, mode: S.showMode, scene, live, card: cardOn, obs: !!window.obsstudio,
+    script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
+    why: toastWhy(), cardWhy: cardWhy(), sceneKnown: Date.now() - scriptSeen < 6000 };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), state: ONLY === 'card' ? null : state }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }, 2000);
 
@@ -1060,8 +1096,9 @@ function blocked() {
 }
 function restView() {
   if (!cur || (!cur.playing && S.hideOnPause)) return 'hidden';
+  if (cur.key === hiddenKey && !preview()) return 'hidden'; // «Спрятать» is stronger than a pin, until the next track or an explicit show
   if (pinned || preview()) return 'full';
-  if (blocked() || cur.key === hiddenKey) return 'hidden';
+  if (blocked()) return 'hidden';
   return REST[S.showMode] || 'hidden';
 }
 
@@ -1247,19 +1284,31 @@ addEventListener('obsSourceActiveChanged', (e) => {
 function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт хоткеев OBS на связи');
   scriptSeen = Date.now();
-  if (ONLY !== 'card') $('#card').hidden = !!d.card; // this scene has a card source of its own
+  cardElsewhere = !!d.card;
+  if (ONLY !== 'card') $('#card').hidden = cardElsewhere; // this scene has a card source of its own
   setScene(d.scene, 'скрипт');
   streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
 }
 addEventListener('tunaToast:script', (e) => scriptState(e.detail || {}));
-// OBS 28 to 29.0 cannot be told directly: the script's words come with /api/now
+// OBS 28 to 29.0 cannot be told directly: the script's words come with /api/now.
+// A press the script stamped with its time (t) belongs to this page only when it was made after the page began: the file keeps the last few
+// for six seconds, and a page that opens meanwhile must not run them. Each press id runs once, whatever the counter does (a reloaded script
+// starts it again). A press without a stamp (an older script) goes by the counter, the first look only learning it.
+const pageStart = Date.now(), seenPress = new Set();
 let scriptN = -1;
 function relayed(r) {
   if (!window.obsstudio) return;
   const cmds = r && r.cmds ? [].concat(r.cmds) : [];
   if (r && r.state) scriptState(r.state);
-  if (scriptN >= 0) for (const c of cmds) if (c.n > scriptN) command(c.cmd, 'хоткей', c.id);
-  scriptN = Math.max(scriptN, 0, ...cmds.map((c) => c.n)); // what was pressed before this page opened stays
+  for (const c of cmds) {
+    if (typeof c.t === 'number') {
+      const key = c.id || 'n' + c.n;
+      if (seenPress.has(key)) continue;
+      seenPress.add(key); if (seenPress.size > 64) seenPress.delete(seenPress.values().next().value);
+      if (c.t >= pageStart) command(c.cmd, 'хоткей', c.id);
+    } else if (scriptN >= 0 && c.n > scriptN) command(c.cmd, 'хоткей', c.id);
+  }
+  scriptN = Math.max(scriptN, 0, ...cmds.filter((c) => typeof c.t !== 'number').map((c) => c.n)); // what was pressed before this page opened stays
 }
 addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'хоткей', e.detail && e.detail.id));
 if (window.obsstudio) {
@@ -1274,6 +1323,7 @@ function command(cmd, from, id) {
     case 'toast.hide': if (cur && !preview()) hiddenKey = cur.key; clearTimeout(settleTimer); settleTimer = 0; present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
+      if (cur && cur.key === hiddenKey && !preview()) { pinned = false; hiddenKey = ''; } // hidden by hand, then «pin»: show it and pin it
       pinned = !pinned;
       keepPin();
       clearTimeout(settleTimer); settleTimer = 0;
@@ -1287,7 +1337,7 @@ function command(cmd, from, id) {
     case 'sp.toggle': case 'sp.next': case 'sp.prev': case 'sp.like':
       if (DEMO) break;
       fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: cmd.slice(3), id }), signal: AbortSignal.timeout(5000) })
-        .then((r) => { if (!r.ok) log(`Spotify не выполнил «${cmd}»: см. строки сервера`, 'warn'); }).catch(() => log('сервер не ответил на команду Spotify', 'warn'));
+        .then((r) => { if (r.status === 202) log(`ответа на «${cmd}» от Spotify нет, исход неизвестен: повторно не отправляю`, 'warn'); else if (!r.ok) log(`Spotify не выполнил «${cmd}»: см. строки сервера`, 'warn'); }).catch((e) => log(e.name === 'TimeoutError' ? `ответа на «${cmd}» нет, исход неизвестен: повторно не отправляю` : 'сервер не ответил на команду Spotify', 'warn'));
       break;
     default: log(`неизвестная команда «${cmd}»`, 'warn');
   }
@@ -1335,8 +1385,17 @@ function toastInk() { const plate = plateColors(); return inkOver(plate, !plate)
 // ---- the card: a QR code and two lines, in the toast's look
 const card = $('#card');
 let cardOn = false, cardTimer = 0, cardLast = Date.now(), cardKey = '';
+let cardElsewhere = false; // the script says this scene has a card source of its own
 let cardMuted = false; // a card that stays up was put away by a quiet scene: bring it back after
 const cardStays = () => ONLY === 'card' && !S.cardEvery;
+// A source of its own for the card begins only once the first usable settings are in: before them the built-in plan (a card that stays) would be
+// taken for the user's, and a schedule that arrives later could no longer take it away. With a schedule the card waits for its first interval.
+let cardStarted = false;
+function startCard() {
+  if (ONLY !== 'card' || cardStarted) return;
+  cardStarted = true;
+  if (cardStays()) { if (quiet()) cardMuted = true; else cardShow('источник карточки'); }
+}
 const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
   '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--margin', '--fx', '--enter', '--exit',
   '--ease-enter', '--ease-exit', '--c1', '--c2', '--c3', '--t-box', '--a-box', '--tw', '--th', '--pat-opacity', '--pat-inset', '--pat-x', '--pat-y', '--pat-angle', '--pat-blend',
@@ -1388,7 +1447,7 @@ function renderCard() {
     '--card-pad': (S.cardPadding > 0 ? S.cardPadding : st === 'capsule' ? Math.round(S.padding * .7) : st === 'brackets' ? S.padding + 12 : S.padding) + 'px', '--card-rot': crot + 'deg',
     '--card-line': cline, '--card-inset': cinset,
     '--card-origin': `${{ l: 'left', c: 'center', r: 'right' }[h]} ${v === 't' ? 'top' : 'bottom'}`,
-    '--qr': (st === 'capsule' && !noText ? Math.round(S.cardQR * .6) : S.cardQR) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
+    '--qr': toastQRSide(S) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
   }).forEach(([k, x]) => card.style.setProperty(k, x));
   card.className = `card pos-${S.cardPos} ${layout} cs-${st}` + (cardOn ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' && ccut === 'none' ? ' rev' : '');
   cardIdle();
@@ -1398,8 +1457,8 @@ function renderCard() {
   const key = link + '|' + S.cardQRStyle;
   if (key !== cardKey) {
     cardKey = key;
-    const g = link ? toastQR(link) : null;
-    if (link && !g) log('ссылка слишком длинная для QR', 'warn');
+    const info = toastQRInfo(link), g = info.empty || info.tooLong ? null : toastQR(link);
+    if (info.tooLong) log(`ссылка не поместится в QR: ${info.bytes} байт при пределе ${info.max}`, 'warn');
     // two modules of quiet zone, on the paper colour, so phones read it
     card.querySelector('.qr').innerHTML = g ? `<svg viewBox="-2 -2 ${g.length + 4} ${g.length + 4}" aria-hidden="true"><path d="${toastQRPath(g, S.cardQRStyle)}"/></svg>` : '';
     card.querySelector('.qr').hidden = !g;
@@ -1531,7 +1590,7 @@ addEventListener('resize', fitStage);
 fitStage();
 
 // ---- live data from server.ps1
-let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, settingsFailed = false;
+let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, cmdGen = null, settingsFailed = false;
 async function poll() {
   try {
     const now = await (await fetch('/api/now?from=toast', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
@@ -1544,6 +1603,7 @@ async function poll() {
         const first = settingsRev < 0, hidden = view === 'hidden';
         applySettings(await r.json());
         settingsRev = now.settingsRev; settingsFailed = false;
+        startCard();
         if (!first && hidden && S.showMode === 'change' && view === 'hidden' && cur && cur.playing) announce('настройки сохранены');
       } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
     }
@@ -1555,11 +1615,16 @@ async function poll() {
       key: 'ad\u0000' + now.ad.title, title: now.ad.title, artist: now.ad.artist, cover: '',
       durationMs: 0, positionMs: 0, playing: true,
     } : null);
-    // a command from the dock: run new ones only, not the last one again after a reload
-    const n = now.cmd ? now.cmd.n : 0;
-    // every command since the last poll; a smaller number means the server restarted
-    if (cmdN >= 0 && n !== cmdN && now.cmd) for (const c of n > cmdN && now.cmds ? [].concat(now.cmds).filter((c) => c.n > cmdN) : [now.cmd]) command(c.cmd, 'пульт');
-    cmdN = n;
+    // a command from the dock: run new ones only, not the last one again after a reload. The counter is the server's: with a new server
+    // process (gen) or a counter that went back it begins again, and everything in its batch was pressed after it started
+    const n = now.cmd ? now.cmd.n : 0, gen = now.gen ?? null;
+    if (cmdN >= 0) {
+      const batch = now.cmds ? [].concat(now.cmds) : now.cmd ? [now.cmd] : [];
+      const restarted = gen !== cmdGen || n < cmdN;
+      if (restarted) for (const c of batch) command(c.cmd, 'пульт');
+      else if (n > cmdN) for (const c of batch.filter((c) => c.n > cmdN)) command(c.cmd, 'пульт');
+    }
+    cmdN = n; cmdGen = gen;
     relayed(now.script);
   } catch (e) { if (e.message !== pollErr) { pollErr = e.message; log(`опрос не удался: ${pollErr}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   setTimeout(poll, 500);
@@ -1616,7 +1681,6 @@ if (DEMO) {
   }
   applySettings({});
   poll();
-  if (ONLY === 'card') setTimeout(() => { if (!cardStays()) return; if (quiet()) cardMuted = true; else cardShow('источник карточки'); }, 800);
 }
 </script>
 </body>

@@ -23,14 +23,15 @@ obs.obs_data_set_int = obs.obs_data_set_string; obs.obs_data_set_bool = obs.obs_
 obs.obs_data_get_string = function(d, k) return d[k] or "" end
 obs.obs_data_get_bool = function(d, k) return d[k] == true end
 obs.obs_data_release = function() end
-obs.obs_source_create = function(_, name, s) local src = { name = name, settings = s, updates = 0 }; table.insert(sources, src); return src end
+local failCreate = false
+obs.obs_source_create = function(_, name, s) if failCreate then return nil end local src = { name = name, settings = s, updates = 0 }; table.insert(sources, src); return src end
 obs.obs_source_release = function() end
 obs.obs_source_update = function(src) src.updates = src.updates + 1 end
 obs.obs_source_get_settings = function(src) return src.settings end
-obs.obs_source_get_unversioned_id = function() return "browser_source" end
+obs.obs_source_get_unversioned_id = function(src) return src.id or "browser_source" end
 obs.obs_enum_sources = function() return sources end
 obs.source_list_release = function() end
-obs.obs_scene_add = function(_, src) local i = { source = src }; table.insert(items, i); return i end
+obs.obs_scene_add = function(_, src) assert(src ~= nil, "obs_scene_add got nil"); local i = { source = src }; table.insert(items, i); return i end
 obs.obs_video_info = function() return {} end
 obs.obs_get_video_info = function(o) o.base_width, o.base_height = canvas[1], canvas[2]; return true end
 obs.vec2 = function() return {} end
@@ -56,6 +57,7 @@ local press = {}
 obs.obs_hotkey_register_frontend = function(id, _, fn) press[id] = fn return 1 end
 obs.obs_data_get_array = function() return {} end
 obs.obs_hotkey_load = function() end; obs.obs_data_array_release = function() end
+TUNATOAST_TEST = {}
 obslua = obs
 script_path = function() return "./" end
 os.execute = function() end
@@ -113,8 +115,58 @@ check("without javascript_event the state is written for the server", written an
 press.tunatoast_play_next(true); press.tunatoast_play_next(false); press.tunatoast_show(true)
 local n1, n2 = written.text:match('"cmds":%[{"n":(%d+),"cmd":"sp.next".-{"n":(%d+),"cmd":"toast.show"')
 check("and so are the presses, numbered", n1 and tonumber(n2) == tonumber(n1) + 1)
+local stamp = written.text:match('"toast.show"[^}]-"t":(%d+)')
+check("every press carries the time it was made", stamp and math.abs(tonumber(stamp) - os.time() * 1000) < 5000)
 for _ = 1, 20 do press.tunatoast_show(true) end
 check("only the last 8 are kept", select(2, written.text:gsub('"cmd":', "")) == 8)
+
+-- a source of the same name is reused only when it is our page; otherwise nothing is added, scaled or created
+local function fresh() items, sources, studio, previewed, failCreate, canvas = {}, {}, false, 0, false, { 1080, 1920 }; said.text = nil end
+local function refused(name, what)
+  check(what .. ": nothing added", #items == 0)
+  check(what .. ": the reason names the source", said.text and said.text:find(name, 1, true) and said.text:find("занят", 1, true) ~= nil)
+end
+fresh(); sources = { { name = "TunaToast", id = "image_source", settings = {} } }
+buttons.add(); refused("TunaToast", "a picture of the same name in another scene"); check("and no source was created", #sources == 1)
+fresh(); sources = { { name = "TunaToast", settings = { url = "https://example.invalid/" } } }
+buttons.add(); refused("TunaToast", "a foreign browser of the same name"); check("it was not scaled", items[1] == nil)
+fresh(); sources = { { name = "TunaToast", settings = { url = B .. "?only=card" } } }
+buttons.add(); refused("TunaToast", "the toast name with the card page")
+fresh(); sources = { { name = "TunaToast QR", settings = { url = B .. "?only=toast" } } }
+buttons.addcard(); refused("TunaToast QR", "the card name with the toast page")
+fresh(); sources = { { name = "TunaToast QR", settings = { url = B .. "?x=only=card" } } }
+buttons.addcard(); refused("TunaToast QR", "the card name with a look-alike query")
+fresh(); sources = { { name = "TunaToast", id = "image_source", settings = {} } }; items = { { source = sources[1] } }
+buttons.add(); check("a foreign source of that name already in this scene is not called ours", said.text:find("занят", 1, true) ~= nil and not said.text:find("уже есть", 1, true) and items[1].scale == nil and #items == 1)
+fresh(); studio = true; sources = { { name = "TunaToast", id = "image_source", settings = {} } }
+buttons.add(); refused("TunaToast", "Studio Mode"); check("Studio Mode: the preview scene was the one looked at", previewed == 1)
+fresh(); sources = { { name = "TunaToast", settings = { url = B }, updates = 0 } }
+buttons.add(); check("our shared source from another scene is added", #items == 1 and #sources == 1 and items[1].source == sources[1] and items[1].scale == 1)
+buttons.add(); check("pressed again: it is there already", #items == 1 and said.text:find("уже есть", 1, true) ~= nil)
+fresh(); sources = { { name = "TunaToast", settings = { url = "http://localhost:8787/toast.html?only=toast" }, updates = 0 } }
+buttons.add(); check("an address set by hand (own page, only=toast) is ours", #items == 1)
+fresh(); sources = { { name = "TunaToast QR", settings = { url = B .. "?only=card" }, updates = 0 } }
+buttons.addcard(); check("the card source is ours with only=card", #items == 1 and #sources == 1)
+-- a page that plays fake tracks, or a local file that only remembers our address, is not our source
+for _, q in ipairs({ "?demo", "?only=toast&demo=1", "?embed", "?%64emo" }) do
+  fresh(); sources = { { name = "TunaToast", settings = { url = B .. q } } }
+  buttons.add(); refused("TunaToast", "the toast page with " .. q)
+  fresh(); sources = { { name = "TunaToast", settings = { url = B .. q } } }; items = { { source = sources[1] } }
+  buttons.add(); check("already in the scene with " .. q .. ": called taken, the scene untouched", said.text:find("занят", 1, true) ~= nil and #items == 1 and items[1].scale == nil)
+end
+fresh(); sources = { { name = "TunaToast QR", settings = { url = B .. "?only=card&demo" } } }
+buttons.addcard(); refused("TunaToast QR", "the card page with demo")
+fresh(); sources = { { name = "TunaToast", settings = { url = B, is_local_file = true, local_file = "C:/x.html" } } }
+buttons.add(); refused("TunaToast", "a local file that kept the toast address")
+fresh(); sources = { { name = "TunaToast", settings = { url = B, is_local_file = false }, updates = 0 } }
+buttons.add(); check("the plain toast page is still ours", #items == 1 and #sources == 1)
+obs.proc_handler_call = function() return true end
+local localCard = { name = "l", settings = { url = B .. "?only=card", is_local_file = true }, updates = 0 }
+sources, items = { localCard }, { { source = localCard } }; sent = nil; timer()
+check("a local file is not told the scene and is no card source", sent == nil)
+fresh(); failCreate = true; buttons.add()
+check("a refused creation adds nothing and says so", #items == 0 and said.text:find("Не получилось", 1, true) ~= nil)
+failCreate = false
 -- the server comes up after the page tried to open: the toast pages are reloaded once, only for a new server
 local clicked = 0
 obs.obs_source_properties = function() return {} end
@@ -127,4 +179,70 @@ timer()
 check("a server that was already up does not reload the page", clicked == 0)
 alive = "22 1"; timer(); timer()
 check("a new server reloads it once", clicked == 1)
+-- a suspect server is ended only when it is surely ours and surely not answering. One handle from the first look to the kill,
+-- and a request that is never waited for: the answer is looked at on the next ticks
+local T = TUNATOAST_TEST
+local ended, opened, closed, asked, dropped, born, answer, kills = {}, 0, 0, 0, 0, nil, false, true
+T.sys.open = function(pid) if born == nil then return nil end opened = opened + 1 return { pid = pid } end
+T.sys.close = function() closed = closed + 1 end
+T.sys.created = function() return born or nil end
+T.sys.ask = function() asked = asked + 1 return {} end
+T.sys.answered = function() return answer end -- true, false, nil: nothing yet
+T.sys.drop = function() dropped = dropped + 1 end
+T.sys.terminate = function(h) ended[#ended + 1] = h.pid return kills end
+local looks
+local function verdict(created_in_file, made, answers)
+  born, answer, looks = made, answers, 0
+  local v = T.judge(11, created_in_file)
+  while v == "asking" and looks < 20 do v, looks = T.look(), looks + 1 end
+  return v
+end
+alive = "11 3 1700000000000"
+check("a hung server of ours that does not answer is ended", verdict(1700000000000, 1700000000500, false) == "end" and ended[#ended] == 11)
+check("silence is given a few ticks before it counts", verdict(1700000000000, 1700000000000, nil) == "end" and looks == 3)
+born, answer = 1700000000000, nil
+check("asking does not wait: the first call returns at once", T.judge(11, 1700000000000) == "asking" and T.look() == "asking")
+alive = "11 4 1700000000000"; answer = false
+check("a count that moved while asking means it lives", T.look() == "answers")
+alive = "11 3 1700000000000"
+check("a number handed out again (another process, another birth) is left alone", verdict(1700000000000, 1700003600000, false) == "other")
+local before = asked
+check("another program's process is not even asked", verdict(1700000000000, 1700003600000, true) == "other" and asked == before)
+check("two seconds between the birth times are still the same process", verdict(1700000000000, 1700000002000, false) == "end")
+check("more is another one", verdict(1700000000000, 1700000002001, false) == "other")
+check("a live server that only failed to write its count is left alone", verdict(1700000000000, 1700000000000, true) == "answers")
+check("an older server with no birth time in its file is left alone", verdict(nil, 1700000000000, false) == "unsure")
+check("a process that cannot be opened is left alone", verdict(1700000000000, nil, false) == "unsure")
+check("a process whose birth cannot be read is left alone", verdict(1700000000000, false, false) == "unsure")
+local asking = T.sys.ask
+T.sys.ask = function() return nil end
+check("a request that could not be made is not taken for silence", verdict(1700000000000, 1700000000000, false) == "answers")
+T.sys.ask = asking
+kills = false
+check("a kill that Windows refused is not reported as done", verdict(1700000000000, 1700000000000, false) == "failed")
+kills = true
+check("every handle and every request is given back", opened == closed and asked == dropped)
+-- the file: pid, count, birth. A count that moved and then stood still twice makes a suspect
+alive = "11 3 1700000000000"
+local p0 = T.stuck(); alive = "11 4 1700000000000"; local p1 = T.stuck(); local p2 = T.stuck(); local p3, c3 = T.stuck()
+check("the count must move first, then stand still twice", p0 == nil and p1 == nil and p2 == nil and p3 == 11 and c3 == 1700000000000)
+alive = "22 7"; T.stuck(); local q = T.stuck()
+check("an old file without a birth time is read too", q == nil)
+alive = "11 3"
+-- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.mjs)
+obs.proc_handler_call = function() return true end
+for line in io.lines("tests/stage0/only-urls.txt") do
+  local want, url = line:match("^([^\t#][^\t]*)\t(.+)$")
+  if want then
+    local src = { name = "w", settings = { url = url }, updates = 0 }
+    sources, items = { src }, { { source = src } }
+    timer()
+    check("only= in " .. url:gsub("^http://127.0.0.1:8787/toast.html", "…"), (sent:find('"card":true', 1, true) ~= nil) == (want == "card"))
+  end
+end
+-- OBS 28.0 crashes inside timer_remove called from script_unload; OBS drops a script's timers itself
+local removed = 0
+obs.timer_remove = function() removed = removed + 1 end
+script_unload()
+check("unloading does not call timer_remove", removed == 0)
 os.exit(fails == 0 and 0 or 1)
