@@ -34,11 +34,12 @@ try {
   check('hostile strings are shown as text and load nothing', !got.pwned && !got.imgs && !got.far && got.title, got);
 
   await setS({ showSec: 2, enterMs: 100, exitMs: 100 }); await mock({ title: 'A', artist: 'B' }); await sleep(3500);
-  await mock({ cmd: { n: 1, cmd: 'card.hide' }, cmds: [{ n: 1, cmd: 'card.hide' }] }); await sleep(900);
-  await mock({ cmd: { n: 3, cmd: 'card.show' }, cmds: [{ n: 1, cmd: 'card.hide' }, { n: 2, cmd: 'toast.show' }, { n: 3, cmd: 'card.show' }] }); await sleep(900);
-  let s = await t.st(); check('two commands between polls: both run', s.view === 'full' && s.card === true, s);
-  await mock({ cmd: { n: 1, cmd: 'card.hide' }, cmds: [{ n: 1, cmd: 'card.hide' }] }); await sleep(900);
-  s = await t.st(); check('a restarted server: its first command runs', s.card === false, s);
+  await mock({ cmd: { n: 1, cmd: 'toast.hide' }, cmds: [{ n: 1, cmd: 'toast.hide' }] }); await sleep(900);
+  await mock({ cmd: { n: 3, cmd: 'toast.pin' }, cmds: [{ n: 1, cmd: 'toast.hide' }, { n: 2, cmd: 'toast.show' }, { n: 3, cmd: 'toast.pin' }] }); await sleep(900);
+  let s = await t.st(); check('two commands between polls: both run', s.view === 'full' && (await t.ev('pinned')) === true, s);
+  await mock({ cmd: { n: 1, cmd: 'toast.hide' }, cmds: [{ n: 1, cmd: 'toast.hide' }] }); await sleep(900);
+  s = await t.st(); check('a restarted server: its first command runs', s.view === 'hidden', s);
+  await t.ev(`command('toast.unpin', 'тест'); 1`);
 
   // a hand-edited settings.json with names the toast does not know must not stop it
   await setS({ showSec: 2, enterMs: 100, exitMs: 100, showMode: 'always', discType: 'vinyl', discPrint: 'x', text: 'nope' }); await mock({ title: 'Plain', artist: 'Name' }); await sleep(2500);

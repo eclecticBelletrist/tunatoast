@@ -24,15 +24,15 @@ try {
     const over = await ev(`JSON.stringify([document.documentElement.scrollWidth - document.documentElement.clientWidth, [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)])`);
     check(`nothing cut at ${w} px`, over === '[0,[]]', over);
     const rows = await ev(`new Set([...document.querySelectorAll('.sp button')].map((b) => b.offsetTop)).size`);
-    check(`Spotify buttons at ${w} px: ${w < 260 ? 'a column' : 'a row'}`, rows === (w < 260 ? 4 : 1), rows);
+    check(`Spotify buttons at ${w} px: one row`, rows === 1, rows);
     const s = await call('Page.captureScreenshot', { format: 'png' }); writeFileSync(OUT + 'dock-' + w + '.png', Buffer.from(s.result.data, 'base64'));
   }
   // OBS's default floating dock on a 150 % screen: no button word may break in two
   await call('Emulation.setDeviceMetricsOverride', { width: 80, height: 640, deviceScaleFactor: 1.5, mobile: false }); await sleep(300);
   const tall = await ev(`JSON.stringify([...document.querySelectorAll('button')].filter((b) => b.offsetHeight > 30).map((b) => b.textContent))`);
   check('whole words on the buttons at 80 px', tall === '[]', tall);
-  const st = await ev(`JSON.stringify([document.getElementById('pin').getAttribute('aria-pressed'), document.getElementById('toggle').textContent, document.getElementById('like').disabled])`);
-  check('pinned, paused and no like are visible', st === '["true","Играть",true]', st);
+  const st = await ev(`JSON.stringify([document.getElementById('pin').checked, document.getElementById('toggle').getAttribute('aria-label'), document.getElementById('like').disabled])`);
+  check('pinned, paused and no like are visible', st === '[true,"Играть",true]', st);
   await mock({ refuse: true }); await ev(`document.querySelector('[data-sp=next]').click()`); await sleep(500);
   const said = await ev(`document.getElementById('said').hidden ? '' : document.getElementById('said').textContent`);
   check('a refused command says so', said.startsWith('Spotify не выполнил'), said);

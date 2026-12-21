@@ -32,6 +32,8 @@ try {
   check('quiet scenes: the lists both', /тихие сцены: Начало, Перерыв → Начало/.test(await a.status()), await a.status());
   await a.ev(`set({ cardLink: 'https://example.com/x?y=1' })`);
   check('the QR domain: before and after', /QR ведёт: t\.me → example\.com/.test(await a.status()), await a.status());
+  await a.ev(`set({ cardLink: 'https://t.me/another?private=123' })`);
+  check('same host, new destination without exposing query', /ссылка QR на t\.me/.test(await a.status()) && !/private/.test(await a.status()), await a.status());
   await a.ev(`set({ cardSource: 'track' })`);
   check('a Spotify source for the QR', /QR ведёт: t\.me → Spotify \(трек\)/.test(await a.status()), await a.status());
   await a.ev(`set({ cardSource: 'custom', cardLink: 'https://t.me/tuna' })`);
@@ -49,7 +51,7 @@ try {
   await a.ev(`set({ hideAds: true })`);
   check('the base is now the saved one: ads back is a change', /реклама Spotify: не показывать/.test(await a.status()), await a.status());
   await a.ev(`set({ hideAds: false })`);
-  check('and back to the saved one: plain', (await a.status()) === plain, await a.status());
+  check('back to the saved one: clean', (await a.status()) === '' && !await a.ev('dirty'), await a.status());
 
   // a delayed answer while editing: what was edited meanwhile is compared with the saved one
   await mock({ settingsDelay: 900 });
@@ -60,11 +62,11 @@ try {
   await a.ev(`save()`); await sleep(700);
 
   // a lost answer: the base is not known
-  await mock({ settingsDrop: true });
+  await mock({ settingsDrop: true, settingsFail: true });
   await a.ev(`set({ hideAds: false }); save()`); await sleep(900);
   await a.ev(`set({ quietScenes: 'Z' })`);
-  check('a lost answer: no false comparison', /Что сейчас в OBS, не знаю/.test(await a.status()) && !/тихие сцены/.test(await a.status()), await a.status());
-  await mock({ settingsDrop: false });
+  check('a lost answer: no false comparison', /Что сейчас в OBS, неизвестно/.test(await a.status()) && !/тихие сцены/.test(await a.status()), await a.status());
+  await mock({ settingsDrop: false, settingsFail: false });
   await a.ev(`save()`); await sleep(900);
   check('after the check the base is known again', !(await a.ev(`stopped`)), await a.status());
   await a.ev(`set({ quietScenes: 'Y' })`);
@@ -74,7 +76,7 @@ try {
   await fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ hideAds: true, quietScenes: 'Other window' }) });
   await a.ev(`set({ margin: 61 }); save()`); await sleep(1000);
   await a.ev(`set({ margin: 62 })`);
-  check('a conflict: the line does not compare with a stale base', /Что сейчас в OBS, не знаю/.test(await a.status()), await a.status());
+  check('a conflict: the line does not compare with a stale base', /Что сейчас в OBS, неизвестно/.test(await a.status()), await a.status());
   check('no script errors', a.errors.length === 0, a.errors.slice(0, 2));
 } catch (err) { console.log('FAIL exception', err); fails++; }
 ch.kill();

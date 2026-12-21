@@ -91,10 +91,6 @@ try {
   s = await st(); check('min play: shown for the track that kept playing', s.view === 'full', s);
 
   await mode({ showMode: 'change', minPlaySec: 0, cardLink: 'https://t.me/example', cardShowSec: 2 });
-  await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(500);
-  s = await st(); check('card shows', s.card, s);
-  await shot('flow-card');
-  await sleep(2200); s = await st(); check('card hides after its time', !s.card, s);
   await sleep(2500);
   const j = await (await fetch(BASE + '/api/log')).json();
   const mine = j.entries.filter((e) => e.src === 'тост');
@@ -131,4 +127,13 @@ try {
   check('progress: the outline around the toast moves', !!d1 && d1 !== d2, [d1, d2]);
   const after = (await (await fetch(BASE + '/api/log')).json()).entries.filter((e) => e.lvl === 'err');
   check('progress: no JS errors', !after.length, after);
+  // the card is a source of its own
+  await mode({ showMode: 'change', minPlaySec: 0, cardLink: 'https://t.me/example', cardShowSec: 2 });
+  await call('Page.navigate', { url: BASE + '/toast.html?only=card' }); await sleep(1500);
+  await fire('tunaToast:command', { cmd: 'card.show' }); await sleep(500);
+  s = await st(); check('card shows', s.card, s);
+  await shot('flow-card');
+  await sleep(2200); s = await st(); check('card hides after its time', !s.card, s);
+  await sleep(2500);
 } finally { ch.kill(); console.log(fails ? `\n${fails} FAILED` : '\nall passed'); }
+process.exit(fails ? 1 : 0);

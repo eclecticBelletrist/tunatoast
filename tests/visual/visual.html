@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TunaToast · Сверка движения</title>
+<style>
+body{margin:0;background:#15171b;color:white;font:18px Arial,sans-serif}
+header{padding:16px 24px;display:flex;justify-content:space-between;color:#a8d8ff;font-variant-numeric:tabular-nums}
+iframe{position:absolute;border:none;transform-origin:0 0;background:#414956}
+#editor{left:16px;top:88px;transform:scale(.625)}
+#source{left:932px;top:88px;transform:scale(.5)}
+#qr{left:997px;top:285px;transform:scale(.5)}
+aside{position:absolute;top:60px;left:932px}
+footer{position:absolute;left:20px;top:670px;color:#ccd1db}
+</style>
+<header><b id="label">Загрузка</b><span id="clock"></span></header>
+<aside>Источники · 900×340 и 640×520</aside>
+<iframe id="editor" width="1440" height="900" src="/settings.html"></iframe>
+<iframe id="source" width="900" height="340" src="/toast.html?only=toast"></iframe>
+<iframe id="qr" width="640" height="520" src="/toast.html?only=card"></iframe>
+<footer>Слева редактор · Справа обычные страницы источников · Тестовый трек</footer>
+<script>
+const $ = id => document.getElementById(id);
+const editor = $('editor').contentWindow, toast = $('source').contentWindow, qr = $('qr').contentWindow;
+const params = new URLSearchParams(location.search), live = params.has('live');
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+const cases = [
+  ...'slide/fade slide/plain slide/stretch rise/fade rise/stretch rise/blur fade/fade fade/scale fade/focus fade/zoom reveal/wipe reveal/center reveal/island reveal/eyelid flip/x flip/y swing/door swing/corner drop/fall drop/sticker drop/toss'.split(' '),
+  'reveal/center/cut','slide/plain/left','slide/plain/top','slide/plain/bottom','rise/fade/stagger',
+  ...'none float paper sway breathe drift flip glint'.split(' ').map(x=>'idle/'+x)
+];
+const quick = ['drop/fall','reveal/center','reveal/center/cut','idle/flip','idle/glint'];
+const plan = params.has('quick') ? quick : cases;
+const entry = 860;
+const durations = plan.map(key=>({'idle/float':8800,'idle/sway':7600,'idle/breathe':6400,
+  'idle/drift':9000,'idle/glint':2400})[key] || 2000);
+let targets, idle, animations, name;
+const all = () => targets.flatMap(el=>el.getAnimations({subtree:true}));
+function freeze(list) { for (const a of list) { a.pause(); a.currentTime=0; } }
+async function prepare(key) {
+  for (const a of animations || []) if (a.playState==='paused') a.play();
+  name = key;
+  $('label').textContent = key+' · подготовка';
+  const [family,variant,extra] = key.split('/');
+  idle = family === 'idle';
+  const s = {...editor.TOAST_DEFAULTS, showMode:'always', progress:'none', cardIdle:'toast',
+    enterMs:520, exitMs:360, idleEvery:1, idleSpeed:1, idle:idle?variant:'none',
+    animation:idle?'fade':family, animVariant:idle?'fade':variant, stagger:extra==='stagger',
+    corner:extra==='cut'?'cut':'round', side:({left:'l',top:'t',bottom:'b'})[extra]||'r'};
+  editor.stopEntries();
+  editor.set(s);
+  editor.eval('clearTimeout(cycleTimer)');
+  toast.applySettings(s); qr.applySettings(s);
+  toast.present('full','test'); qr.cardShow('test');
+  await wait(750);
+  const preview = id=>editor.document.getElementById(id).contentWindow;
+  const windows = [preview('preview'),preview('qrPreview'),toast,qr];
+  await Promise.all(windows.map(w=>w.document.fonts.ready));
+  targets = windows.map((w,i)=>w.document.getElementById(i%2?'card':'toast'));
+  for (const w of windows) {
+    const got = w.eval('S');
+    for (const k of ['animation','animVariant','idle','corner','side','stagger','enterMs','exitMs'])
+      if (got[k]!==s[k]) throw Error(key+' rejected '+k+'='+got[k]);
+  }
+  if (!targets.every(t=>t.offsetWidth && t.classList.contains('show'))) throw Error(key+' missing object');
+  const familyName = editor.TOAST_ANIMS[s.animation];
+  const title = idle ? 'Покой' : familyName.label+' · '+familyName.variants[s.animVariant];
+  $('label').textContent = title+' / '+key + (live?' · реальное время':' · контрольные кадры');
+}
+function begin() {
+  if (idle) {
+    animations = all().filter(a=>a.animationName?.startsWith('i-'));
+    if (name!=='idle/none' && !animations.length) throw Error('No idle animation '+name);
+    for (const a of animations) a.currentTime=0;
+  } else {
+    editor.document.getElementById('repeatPreview').click();
+    toast.present('hidden','test'); qr.cardHide('test');
+    animations = all();
+    if (!targets[0].getAnimations().length) throw Error('Replay failed '+name);
+  }
+  if (!live) freeze(animations);
+}
+function enter() {
+  toast.present('full','test'); qr.cardShow('test');
+  if (!live) {
+    animations = all();
+    freeze(animations.filter(a=>a.effect.target.ownerDocument===toast.document || a.effect.target.ownerDocument===qr.document));
+  }
+}
+function stamp(ms) {
+  $('clock').textContent = (idle?'Покой':ms<360?'Выход':ms<entry?'Пауза':ms<1380?'Вход':'После входа')+' · '+ms+' мс';
+}
+function sample(ms) {
+  if (!ms) begin();
+  if (!idle && ms===entry) enter();
+  for (const a of animations) {
+    const d = a.effect.target.ownerDocument;
+    a.currentTime = ms - (!idle && ms>=entry && (d===toast.document || d===qr.document) ? entry : 0);
+  }
+  stamp(ms);
+  return targets.map(t=>{
+    const r=t.getBoundingClientRect(), c=getComputedStyle(t);
+    const box=t.querySelector('.cbg'), code=t.querySelector('.qr');
+    return [r.x,r.y,r.width,r.height,+c.opacity,c.visibility,c.clipPath,
+      getComputedStyle(t.querySelector('.cin,.idlebox')||t).transform,box?.offsetWidth,code?.getBoundingClientRect().top]
+      .map(x=>typeof x==='number'?Math.round(x*100)/100:x);
+  });
+}
+async function play() {
+  for (const key of plan) {
+    await prepare(key);
+    const start=performance.now();
+    begin();
+    let entered=false;
+    for (;;) {
+      const ms=Math.round(performance.now()-start);
+      if (!idle && ms>=entry && !entered) { enter(); entered=true; }
+      stamp(ms);
+      if (ms>=durations[plan.indexOf(key)]) break;
+      await new Promise(requestAnimationFrame);
+    }
+  }
+  $('label').textContent='Конец прогона';
+}
+window.onload=async()=>{
+  try {
+    await wait(1800);
+    const missing = Object.entries(editor.TOAST_ANIMS).flatMap(([k,f])=>Object.keys(f.variants).map(v=>k+'/'+v)).filter(k=>!cases.includes(k));
+    if(missing.length) throw Error('Добавить в тест '+missing.join(', '));
+    if(live) await play();
+    else window.ready=true;
+  } catch(e) { window.failure=String(e); $('label').textContent=String(e); throw e; }
+};
+</script>

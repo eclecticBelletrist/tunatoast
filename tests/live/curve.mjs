@@ -27,6 +27,8 @@ try {
   const names = await ev(`JSON.stringify([...document.querySelectorAll('.curvenum input')].slice(0, 4).map((i) => i.getAttribute('aria-label')))`);
   check('every field has a name that says which and its limits', /Кривая появления: x первой точки, от 0 до 1/.test(names) && /y второй точки, от -0.5 до 1.5/.test(names), names);
 
+  check('graphs start collapsed', await ev(`[...document.querySelectorAll('.graphbox')].every((n) => !n.open)`));
+  await ev(`document.querySelector('.graphbox summary').click()`); await sleep(150);
   // keyboard only
   const before = await ev(`JSON.stringify(S.enterBezier)`);
   await typeInto(0, '0.5');

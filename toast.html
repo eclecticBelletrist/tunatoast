@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>TunaToast</title>
+<!-- the preview's covers: asked for before everything else, so the first track does not wait for them -->
+<script>if (/[?&]demo\b/.test(location.search) || (location.protocol === 'file:' && !window.obsstudio)) { const sc = document.createElement('script'); sc.src = 'demo-covers.js'; window.coversReady = new Promise((done) => { sc.onload = sc.onerror = done; }); document.head.append(sc); }</script>
 <style>
   html.only-card #toast, html.only-toast #card { display: none !important; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  :root { --pad: 40px; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; }
 
   /* cover palette: three colours taken from the cover, eased when the track changes */
@@ -46,7 +49,7 @@
   /* no translate, rotate or scale properties: OBS 28 (Chromium 103) ignores them */
   .card { --base: rotate(var(--card-rot, 0deg)); }
   .card .cin { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--padding) * .9); padding: var(--card-pad); transform-origin: 50% 50%; }
-  .card.rev { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
+  .card.rev:not(.show) { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
   .card.rev.show { clip-path: var(--clip); }
   /* the plate, its pattern and the second layer: separate children, so the layer can sit behind the plate as on the toast */
   .card .cbg { position: absolute; inset: 0; z-index: 0; background: var(--card-bg); border-radius: var(--card-r); box-shadow: var(--card-line); clip-path: var(--card-cut); overflow: hidden; }
@@ -64,7 +67,7 @@
   .card .qr { flex: none; width: var(--qr); height: var(--qr); background: var(--paper); border-radius: calc(var(--card-r) * .55); }
   .card .qr svg { display: block; width: 100%; height: 100%; }
   .card .qr path { fill: var(--ink); fill-rule: evenodd; }
-  .card .ctext { display: grid; gap: 3px; min-width: 0; max-width: calc(var(--qr) * 1.6); }
+  .card .ctext { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px;min-width: 0; max-width: calc(var(--qr) * 1.6); }
   .card.stack .ctext { max-width: var(--qr); }
   .card .ct { mix-blend-mode: var(--t-blend, normal); --box: var(--t-box); -webkit-text-stroke: var(--t-stroke) var(--t-stroke-color); paint-order: stroke fill; text-shadow: var(--t-shadow); font-family: var(--t-font); font-size: var(--title-size); font-weight: var(--t-weight); font-style: var(--t-style);
     text-transform: var(--t-case); letter-spacing: var(--t-spacing); line-height: 1.2; overflow-wrap: anywhere; }
@@ -94,12 +97,14 @@
     transition: opacity calc(var(--enter) * .7) ease-out calc(var(--enter) * .3), transform var(--enter) var(--ease-enter) calc(var(--enter) * .3); }
   .stagger.show .meta { transition-delay: calc(var(--enter) * .42); }
 
-  .pos-tl { top: var(--margin); left: var(--margin); }
-  .pos-tr { top: var(--margin); right: var(--margin); }
-  .pos-bl { bottom: var(--margin); left: var(--margin); }
-  .pos-br { bottom: var(--margin); right: var(--margin); }
-  .pos-tc { top: var(--margin); left: 0; right: 0; margin-inline: auto; }
-  .pos-bc { bottom: var(--margin); left: 0; right: 0; margin-inline: auto; }
+  /* the source is a box the streamer places in OBS; the block stands at the wall it comes from, with room for its shadow and glow */
+  .side-c { inset: 0; margin: auto; height: max-content; }
+  .side-l, .side-r { top: 0; bottom: 0; height: max-content; margin-block: auto; }
+  .side-l { left: var(--pad); }
+  .side-r { right: var(--pad); }
+  .side-t, .side-b { left: 0; right: 0; margin-inline: auto; }
+  .side-t { top: var(--pad); }
+  .side-b { bottom: var(--pad); }
 
   .under { position: absolute; inset: 0; z-index: -1; background: var(--under); transform: var(--under-move); opacity: var(--u-o); filter: blur(var(--u-blur)); }
   .sdw { position: absolute; inset: calc(var(--sd-spread) * -1); z-index: -3; opacity: var(--sd-o); filter: blur(calc(var(--sd-blur) / 2)); transform: translate(var(--sd-x), var(--sd-y)); }
@@ -184,6 +189,9 @@
   .m-cover .art { display: block; position: relative; z-index: 1; width: 100%; height: 100%; overflow: hidden; background: rgba(255, 255, 255, .08); }
   .art img, .art canvas { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(var(--m-zoom)) translate(var(--m-x), var(--m-y)); filter: var(--m-filter); }
   .art canvas { display: none; image-rendering: pixelated; }
+  /* a cover on its way: the neutral box, never the previous picture; the new one fades in */
+  .art img, .art canvas { transition: opacity .25s ease-out; }
+  .art.loading img, .art.loading canvas { opacity: 0; transition: none; }
   /* no cover (ads, podcasts, a cover still on its way): a note on the palette instead of a broken image */
   .art.empty img, .art.empty canvas { visibility: hidden; }
   .art.empty::after { content: ''; position: absolute; inset: 28%; background: var(--text); opacity: .55;
@@ -254,7 +262,7 @@
   .label.dot::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: currentColor; animation: blink 1.4s ease-in-out infinite; }
   .line { white-space: nowrap; overflow: hidden; line-height: var(--lh); }
   .tf-ellipsis .line .run { display: block; overflow: hidden; text-overflow: ellipsis; }
-  .tf-wrap .line { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+  .tf-wrap .line { color: var(--text); overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
   .tf-wrap .line .run { display: inline; }
   .run { display: inline-block; }
   #l1 { mix-blend-mode: var(--t-blend, normal); } #l2 { mix-blend-mode: var(--a-blend, normal); }
@@ -279,7 +287,7 @@
     background-image: linear-gradient(105deg, transparent 45%, rgb(255 255 255 / calc(var(--gl-a) * 1.8)) 50%, transparent 55%);
     animation: i-glint var(--gl-dur) ease-in-out .18s infinite; }
   .idle-glint .vinyl::after, .idle-glint .icon::after { border-radius: 50%; }
-  .card.idle-glint .cbg, .card.idle-glint .qr { position: relative; }
+
   .card.idle-glint .cbg::after, .card.idle-glint .qr::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; background-repeat: no-repeat; background-size: 260% 100%; background-position: -130% 0; }
   .card.idle-glint .cbg::after { background-image: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / var(--gl-a)) 50%, transparent 62%); animation: i-glint-c var(--gl-dur) ease-in-out infinite; }
   .card.idle-glint .qr::after { background-image: linear-gradient(105deg, transparent 45%, rgb(255 255 255 / calc(var(--gl-a) * 1.8)) 50%, transparent 55%); animation: i-glint-c var(--gl-dur) ease-in-out .18s infinite; border-radius: inherit; }
@@ -318,6 +326,7 @@
   .s-wave .phead { display: none !important; }
   .h-dot .phead { display: block; width: var(--hd); height: var(--hd); border-radius: 50%; }
   .h-tick .phead { display: block; width: max(2px, calc(var(--pt) / 2)); height: calc(var(--ph) + var(--pt) + 6px); border-radius: 2px; }
+  .cased .ptrack, .cased .phead { box-shadow: 0 0 0 2px var(--case); }
   /* a wave that runs while the track plays and lies flat on pause */
   /* Material 3 wavy indicator, drawn each frame in JS: a wave, a gap, the track and a stop dot */
   .pwave { display: none; position: absolute; left: 0; top: 0; overflow: visible; }
@@ -399,7 +408,8 @@
 const params = new URLSearchParams(location.search);
 // a file opened inside OBS is a setup mistake, not a preview: never put fake tracks on stream
 const DEMO = params.has('demo') || (location.protocol === 'file:' && !window.obsstudio);
-const ONLY = ['card', 'toast'].includes(params.get('only')) ? params.get('only') : ''; // a source of its own for the QR card, or for the toast alone
+// In OBS the toast and the QR card are two sources. Only the previews (?demo) show both on one page.
+const ONLY = params.get('only') === 'card' ? 'card' : params.get('only') === 'toast' || !DEMO ? 'toast' : '';
 document.documentElement.classList.add(...(ONLY ? ['only-' + ONLY] : []));
 const EMBED = params.has('embed'); // the settings preview: the card stays until a button hides it
 const STORE_KEY = 'tunaToastSettings';
@@ -471,24 +481,27 @@ function disc() {
 
 // Entrance and exit. Both ends use the same list of transform functions, so they interpolate
 // one by one instead of through a matrix. A family (S.animation) and its variant (S.animVariant) pick the start pose.
-function motion(fx, pos = S.position, skew = S.skew, rot = S.rotate) {
-  const [v, h] = pos;
-  const away = v === 't' ? -1 : 1;                  // toward the nearest screen edge, vertically
-  const side = h === 'l' ? -1 : h === 'r' ? 1 : 0;   // and horizontally
+function motion(fx, wall = S.side, skew = S.skew, rot = S.rotate, anchor = S.anchor) {
+  const away = wall === 't' ? -1 : 1;                        // up to a top wall, down otherwise
+  const side = wall === 'l' ? -1 : wall === 'r' ? 1 : 0;    // toward a side wall; 0 for a top or bottom one
   const T = ({ x = '0px', y = '0px', sx = 1, sy = 1, rx = 0, ry = 0, rz = 0 } = {}) =>
     `translate(${x}, ${y}) scale(${sx}, ${sy}) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rz}deg) skewX(${skew}deg) rotate(${rot}deg)`;
-  const k = S.animScale, E = '-300px', gap = S.margin + 24;
+  const k = S.animScale, E = '-300px', gap = 64;
   const A = S.animation, V = S.animVariant;
   const open = `inset(${E} ${E} ${E} ${E} round 0px)`;
-  const edge = v === 't' ? 'top' : 'bottom';
-  // fully off the screen, toward the nearest edge
-  const off = side ? { x: `calc(${side * 100}% + ${side * gap}px)` } : { y: `calc(${away * 100}% + ${away * gap}px)` };
+  const edge = wall === 't' ? 'top' : 'bottom';
+  // The QR card stays against its wall. The toast can travel across the whole source.
+  const span = side ? document.body.clientWidth : document.body.clientHeight;
+  const opposite = { l: 'r', r: 'l', t: 'b', b: 't' }[wall];
+  const distance = anchor === wall ? gap : anchor === opposite ? span + gap : span / 2 + gap;
+  const percent = anchor === wall ? 100 : anchor === opposite ? 0 : 50;
+  const off = { [side ? 'x' : 'y']: `calc(${(side || away) * percent}% + ${(side || away) * distance}px)` };
   // cartoon squash and stretch: long and thin along the way
   const thin = side ? { sx: 1.7, sy: 0.55 } : { sx: 0.55, sy: 1.7 };
-  let from = {}, o = 0, clip = open, blur = 0, origin = `${['left', 'center', 'right'][side + 1]} ${edge}`;
+  let from = {}, o = 0, clip = open, blur = 0, origin = side ? `${side < 0 ? 'left' : 'right'} center` : `center ${edge}`;
   if (A === 'slide') { from = V === 'stretch' ? { ...off, ...thin } : off; o = V === 'fade' ? 0 : 1; }
   else if (A === 'rise') {
-    from = { y: away * S.animDistance + 'px' };
+    from = side ? { x: side * S.animDistance + 'px' } : { y: away * S.animDistance + 'px' };
     if (V === 'stretch') from = { ...from, sx: 0.82, sy: 1.3 };
     if (V === 'blur') blur = S.animBlur;
   } else if (A === 'fade') {
@@ -607,9 +620,12 @@ function paint() {
   el.style.setProperty('--sd-c', rgba(S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor), 1));
   FX = fx.join(' ');
   const vars = motion(FX);
+  // A rotated or skewed resting pose must not pivot when the entrance wall changes.
+  if (S.rotate || S.skew) vars['--origin'] = 'center';
   PAL.forEach((c, i) => { vars[`--c${i + 1}`] = rgba(c, 1); });
   vars['--pc'] = rgba(S.bg === 'none' ? PAL[0] : legible(PAL, plateRGB()), 1);
   const ink = toastInk();
+  if (EMBED) parent.postMessage({ type: 'ink', t: !S.tInvert && ink.text !== S.textColor, a: !S.aInvert && ink.sub !== S.subColor }, '*');
   vars['--text'] = ink.text; vars['--sub'] = ink.sub; vars['--t-blend'] = ink.tBlend || 'normal'; vars['--a-blend'] = ink.aBlend || 'normal';
   if (ink.shadow) { if (S.tShadow === 'none') vars['--t-shadow'] = ink.shadow; if (S.aShadow === 'none') vars['--a-shadow'] = ink.shadow; }
   for (const k in vars) el.style.setProperty(k, vars[k]);
@@ -648,11 +664,13 @@ function progressLook() {
     '--pfs': solid,
     '--pstroke': S.progressFill === 'palette' ? 'url(#sg)' : solid,
     '--pglow': S.progressGlow > 0 ? `drop-shadow(0 0 ${S.progressGlow}px ${solid})` : 'none',
-    '--track': hexToRgba(S.textColor, S.progressTrack),
+    // with a casing the track is opaque: the same text share, mixed into the casing instead of the unknown plate
+    '--track': S.progressCase ? rgbCss(rgbMix(rgbOf(S.progressCase), rgbOf(S.textColor), S.progressTrack)) : hexToRgba(S.textColor, S.progressTrack),
+    '--case': S.progressCase || 'transparent',
   };
   for (const k in vars) el.style.setProperty(k, vars[k]);
   const bar = ['inline', 'edge', 'top'].includes(S.progress);
-  const cls = ` s-${style} h-${S.progressHead} pmo-${S.progressMotion}`;
+  const cls = ` s-${style} h-${S.progressHead} pmo-${S.progressMotion}${S.progressCase ? ' cased' : ''}`;
   $('.foot .pbar').className = 'pbar' + cls + (S.progress === 'inline' ? '' : ' hidden');
   $('.pbar.edge').className = 'pbar edge' + cls + (S.progress === 'top' ? ' top' : '') + (bar && S.progress !== 'inline' ? '' : ' hidden');
   for (const tr of document.querySelectorAll('.ptrace')) tr.classList.toggle('pmo-breathe', S.progressMotion === 'breathe');
@@ -728,7 +746,7 @@ function paintSettings() {
     '--sep-c': { accent: S.accent, sub: S.subColor, text: S.textColor }[S.sepSource],
     '--sd-spread': S.shadowSpread + 'px', '--sd-blur': S.shadowBlur + 'px', '--sd-x': S.shadowX + 'px', '--sd-y': S.shadowY + 'px', '--sd-o': S.shadowOpacity,
     '--u-o': S.underOpacity, '--u-blur': S.underBlur + 'px', '--pgap': S.progressGap + 'px', '--pop': S.progressOpacity,
-    '--margin': S.margin + 'px', '--width': S.width + 'px', '--padding': S.padding + 'px',
+    '--width': S.width + 'px', '--padding': S.padding + 'px',
     '--media': S.mediaSize + 'px', '--bg': background(), '--blur': S.coverBlur + 'px', '--bg-angle': S.bgAngle + 'deg', '--bg-speed': S.bgSpeed,
     '--text': S.textColor, '--sub': S.subColor, '--accent': S.accent, '--label-ink': S.bgColor,
     '--title-size': S.titleSize + 'px', '--artist-size': S.artistSize + 'px',
@@ -772,7 +790,7 @@ function paintSettings() {
   $('.media').className = `media m-${S.media} cs-${S.coverStyle}`;
   const keep = ['show', 'paused', 'nodur', 'mini', 'dim', 'morph'].filter((c) => el.classList.contains(c));
   idleStyle();
-  el.className = ['toast', `pos-${S.position}`, ...keep, S.fit === 'hug' && S.text !== 'ticker' ? 'hug' : '', S.stagger ? 'stagger' : '', S.calm ? 'calm' : '', S.text !== 'ticker' && S.textFit !== 'marquee' ? 'tf-' + S.textFit : '', S.headerPos === 'below' ? 'hp-below' : '', S.idle !== 'none' ? 'idle-' + S.idle : ''].join(' ').trim();
+  el.className = ['toast', `side-${S.anchor}`, ...keep, S.fit === 'hug' && S.text !== 'ticker' ? 'hug' : '', S.stagger ? 'stagger' : '', S.calm ? 'calm' : '', S.text !== 'ticker' && S.textFit !== 'marquee' ? 'tf-' + S.textFit : '', S.headerPos === 'below' ? 'hp-below' : '', S.idle !== 'none' ? 'idle-' + S.idle : ''].join(' ').trim();
 
   const label = S.header === 'custom' ? S.headerText : HEADERS[S.header];
   $('.label').textContent = label;
@@ -922,18 +940,29 @@ function extractPalette(img) {
     return out;
   } catch { return null; } // a cover from another origin cannot be read
 }
+// the note means «there is no cover», so it waits: between two tracks the cover is often just late
+let coverSrc = null, noteTimer = 0;
+function noteLater() {
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => $('.art').classList.add('empty'), 1500);
+}
 $('.cover').addEventListener('load', () => {
-  $('.art').classList.remove('empty');
+  clearTimeout(noteTimer);
   drawPixels();
+  $('.art').classList.remove('empty', 'loading');
   PAL = extractPalette($('.cover')) || PAL;
   paint(); renderCard();
 });
-$('.cover').addEventListener('error', () => { $('.art').classList.add('empty'); PAL = PAL0; paint(); renderCard(); });
+$('.cover').addEventListener('error', () => { noteLater(); PAL = PAL0; paint(); renderCard(); });
 function setCover(src = '') {
   const cover = $('.cover');
-  if ((cover.getAttribute('src') || '') === src) return;
+  if (coverSrc === src) return;
+  coverSrc = src;
+  clearTimeout(noteTimer);
+  $('.art').classList.remove('empty');
+  $('.art').classList.add('loading');
   if (src) cover.src = src;
-  else { cover.removeAttribute('src'); $('.art').classList.add('empty'); PAL = PAL0; paint(); renderCard(); }
+  else { cover.removeAttribute('src'); noteLater(); PAL = PAL0; paint(); renderCard(); }
   el.style.setProperty('--cover-img', src ? `url("${src}")` : 'none');
 }
 
@@ -1004,6 +1033,7 @@ function render(raw) {
   barsKey = t.key || t.title + t.artist;
   applyBars();
   requestAnimationFrame(() => {
+    fitHeight();
     if (S.text === 'ticker') {
       l1.classList.add('ticker');
       l1.style.setProperty('--ticker-time', l1.firstElementChild.scrollWidth / 2 / 40 + 's');
@@ -1012,8 +1042,62 @@ function render(raw) {
   });
 }
 
+const stagePad = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pad'));
+// the editor shows a warning from this; sent after every fit, so it can also clear it
+function tellOverflow(source, data) { if (EMBED) parent.postMessage({ type: 'overflow', source, ...data }, '*'); }
+
+// wrapped lines give way until the card fits the source's height: the title first, the artist last
+function fitHeight() {
+  if (el.classList.contains('mini') || el.classList.contains('morph')) return; // measured when full again
+  const boxes = [$('#l1'), $('#l2')].filter((b) => !b.classList.contains('hidden'));
+  for (const b of boxes) {
+    b.style.webkitLineClamp = '';
+    b.style.fontSize = el.classList.contains('tf-wrap') ? (b.querySelector('.t') ? 'var(--title-size)' : 'var(--artist-size)') : '';
+    b.style.removeProperty('--artist-size');
+    b.style.removeProperty('--title-size');
+  }
+  const available = document.body.clientHeight - (['t', 'b'].includes(S.anchor) ? stagePad() : 0) - 8;
+  const tilt = Math.abs(Math.sin(S.rotate * Math.PI / 180));
+  const need = () => el.offsetHeight + el.offsetWidth * tilt;
+  let cut = false;
+  if (el.classList.contains('tf-wrap') && need() > available) {
+    boxes.sort((x, y) => !!x.querySelector('.a') - !!y.querySelector('.a'));
+    for (const b of boxes) {
+      // title and artist in one line: the artist goes first, so the ellipsis eats the title
+      const a = b.querySelector('.a'), sep = b.querySelector('.sep');
+      if (a && sep) b.firstElementChild.prepend(a, sep);
+      for (let n = Math.min(4, S.maxLines) - 1; n >= 1 && need() > available; n--) b.style.webkitLineClamp = n;
+      cut = cut || (!!b.style.webkitLineClamp && b.scrollHeight > b.clientHeight + 1);
+    }
+  }
+  // Keep the artist readable when a single name exceeds the whole line.
+  if (el.classList.contains('tf-wrap')) for (const b of boxes) {
+    const artist = b.querySelector('.a:only-child');
+    if (!artist || b.scrollHeight <= b.clientHeight + 1) continue;
+    const width = document.createRange();
+    width.selectNodeContents(artist);
+    const total = [...width.getClientRects()].reduce((sum, r) => sum + r.width, 0);
+    if (total > b.clientWidth) {
+      b.style.setProperty('--artist-size', Math.max(12, Math.floor(S.artistSize * b.clientWidth / total)) + 'px');
+      cut = true;
+    }
+  }
+  // One line per role can still be taller than a compact OBS source.
+  if (el.classList.contains('tf-wrap') && need() > available) {
+    const textHeight = boxes.reduce((sum, b) => sum + b.offsetHeight, 0);
+    const scale = 1 - (need() - available + 2) / Math.max(1, textHeight);
+    for (const b of boxes) for (const key of ['--title-size', '--artist-size']) {
+      const size = parseFloat(getComputedStyle(b).getPropertyValue(key));
+      b.style.setProperty(key, Math.max(9, Math.floor(size * scale)) + 'px');
+    }
+    cut = true;
+  }
+  const fits = need() <= available;
+  tellOverflow('toast', { overflow: cut || !fits, fits, height: Math.ceil(need()), available });
+}
+
 // a web font arriving late changes the text's width: measure the lines again
-document.fonts.addEventListener('loadingdone', () => { if (cur) render(cur); });
+document.fonts.addEventListener('loadingdone', () => { if (cur) render(cur); renderCard(); });
 
 // Long lines scroll back and forth instead of being cut.
 function fitMarquee(box) {
@@ -1052,8 +1136,6 @@ function toastWhy() {
   return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
 }
 function cardWhy() {
-  if (ONLY === 'toast') return ['off', 'В этом источнике карточки нет'];
-  if (cardElsewhere) return ['elsewhere', 'В этой сцене карточку показывает отдельный источник, его состояние пульту не видно'];
   if (cardOn) return ['shown', 'Показана'];
   const q = quiet();
   if (q) return ['quiet', 'Тихая сцена: ' + q];
@@ -1062,12 +1144,16 @@ function cardWhy() {
   return ['wait', 'Появляется по хоткею или из пульта'];
 }
 const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several toast sources
-if (!EMBED && !DEMO) setInterval(() => {
-  const state = { page: PAGE, view, pinned, mode: S.showMode, scene, live, card: cardOn, obs: !!window.obsstudio,
+// each source reports its own half: the toast its state, the card source the card's
+function report() {
+  if (EMBED || DEMO) return;
+  const mine = ONLY === 'card' ? { card: { on: cardOn, why: cardWhy(), obs: !!window.obsstudio } } : { state: {
+    page: PAGE, view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
-    why: toastWhy(), cardWhy: cardWhy(), sceneKnown: Date.now() - scriptSeen < 6000 };
-  fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), state: ONLY === 'card' ? null : state }), signal: AbortSignal.timeout(2000) }).catch(() => {});
-}, 2000);
+    why: toastWhy(), sceneKnown: Date.now() - scriptSeen < 6000 } };
+  fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
+}
+setInterval(report, 2000);
 
 // ---- when the card is on screen. One director for the modes, the triggers and the conditions.
 // view: 'hidden' | 'full' | 'mini' | 'dim'. The mode says where the card rests while music plays;
@@ -1284,8 +1370,6 @@ addEventListener('obsSourceActiveChanged', (e) => {
 function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт хоткеев OBS на связи');
   scriptSeen = Date.now();
-  cardElsewhere = !!d.card;
-  if (ONLY !== 'card') $('#card').hidden = cardElsewhere; // this scene has a card source of its own
   setScene(d.scene, 'скрипт');
   streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
 }
@@ -1317,6 +1401,8 @@ if (window.obsstudio) {
 }
 
 function command(cmd, from, id) {
+  // each source answers its own commands: both toggling the shared pin would undo each other
+  if (ONLY && cmd.startsWith(ONLY === 'card' ? 'toast.' : 'card.')) return;
   if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.show': announce(from, true); break;
@@ -1328,6 +1414,11 @@ function command(cmd, from, id) {
       keepPin();
       clearTimeout(settleTimer); settleTimer = 0;
       if (pinned) announce('закреплён', true); else present(restView(), 'откреплён');
+      report(); // the dock shows the pin: do not make it wait for the next round
+      break;
+    case 'toast.unpin': // the dock's box: it only ever unpins, so a toast hidden by hand stays hidden
+      if (!pinned) break;
+      pinned = false; keepPin(); clearTimeout(settleTimer); settleTimer = 0; present(restView(), 'откреплён'); report();
       break;
     case 'card.show': cardShow(from); break;
     case 'card.peek': if (!cardOn) cardShow(from); break; // the editor: show it, without replaying it on every key
@@ -1385,9 +1476,8 @@ function toastInk() { const plate = plateColors(); return inkOver(plate, !plate)
 // ---- the card: a QR code and two lines, in the toast's look
 const card = $('#card');
 let cardOn = false, cardTimer = 0, cardLast = Date.now(), cardKey = '';
-let cardElsewhere = false; // the script says this scene has a card source of its own
 let cardMuted = false; // a card that stays up was put away by a quiet scene: bring it back after
-const cardStays = () => ONLY === 'card' && !S.cardEvery;
+const cardStays = () => ONLY === 'card' && !S.cardEvery && !S.cardShowSec; // «висит: ∞» and no schedule
 // A source of its own for the card begins only once the first usable settings are in: before them the built-in plan (a card that stays) would be
 // taken for the user's, and a schedule that arrives later could no longer take it away. With a schedule the card waits for its first interval.
 let cardStarted = false;
@@ -1397,7 +1487,7 @@ function startCard() {
   if (cardStays()) { if (quiet()) cardMuted = true; else cardShow('источник карточки'); }
 }
 const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
-  '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--margin', '--fx', '--enter', '--exit',
+  '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--fx', '--enter', '--exit',
   '--ease-enter', '--ease-exit', '--c1', '--c2', '--c3', '--t-box', '--a-box', '--tw', '--th', '--pat-opacity', '--pat-inset', '--pat-x', '--pat-y', '--pat-angle', '--pat-blend',
   '--under', '--under-move', '--u-o', '--u-blur'];
 function renderCard() {
@@ -1409,7 +1499,7 @@ function renderCard() {
   const line = { custom: S.borderColor, accent: S.accent, cover: 'var(--c1)', palette: 'var(--c2)' }[S.borderSource];
   const cut = S.corner === 'cut' && r > 0
     ? `polygon(${r}px 0, calc(100% - ${r}px) 0, 100% ${r}px, 100% calc(100% - ${r}px), calc(100% - ${r}px) 100%, ${r}px 100%, 0 calc(100% - ${r}px), 0 ${r}px)` : 'none';
-  const [v, h] = S.cardPos, st = S.cardStyle;
+  const st = S.cardStyle;
   const own = S.cardFill === 'custom' ? S.cardFillColor : null;
   const cr = S.corner === 'cut' ? 0 : (S.cardRadius > 0 ? S.cardRadius : r);
   // each design decides its fill, edge and radius; the toast look stays the base
@@ -1425,7 +1515,7 @@ function renderCard() {
   if (st === 'ticket') ccut = 'none';
   const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
   // the entrance of the toast, toward the card's own corner
-  const inh = S.cardInherit, mv = motion(FX, S.cardPos, inh ? S.skew : 0, 0);
+  const inh = S.cardInherit, mv = motion(FX, S.cardSide, inh ? S.skew : 0, 0, S.cardSide);
   for (const k of ['--from', '--pose', '--origin', '--clip', '--clip-from', '--o-from', '--fx', '--fx-from']) card.style.setProperty(k, mv[k]);
   card.style.setProperty('--pat-bg', $('.pattern').style.getPropertyValue('--pat-bg'));
   const ci = cardInk(unders);
@@ -1446,10 +1536,10 @@ function renderCard() {
     '--card-bg': cbg, '--card-r': crad + 'px', '--card-cut': ccut,
     '--card-pad': (S.cardPadding > 0 ? S.cardPadding : st === 'capsule' ? Math.round(S.padding * .7) : st === 'brackets' ? S.padding + 12 : S.padding) + 'px', '--card-rot': crot + 'deg',
     '--card-line': cline, '--card-inset': cinset,
-    '--card-origin': `${{ l: 'left', c: 'center', r: 'right' }[h]} ${v === 't' ? 'top' : 'bottom'}`,
+    '--card-origin': { l: 'left center', r: 'right center', t: 'center top', b: 'center bottom' }[S.cardSide],
     '--qr': toastQRSide(S) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
   }).forEach(([k, x]) => card.style.setProperty(k, x));
-  card.className = `card pos-${S.cardPos} ${layout} cs-${st}` + (cardOn ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' && ccut === 'none' ? ' rev' : '');
+  card.className = `card side-${S.cardSide} ${layout} cs-${st}` + (cardOn ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
   cardIdle();
   card.querySelector('.cpat').className = 'cpat' + (S.pattern === 'halftone' ? ' fade' : '');
   card.querySelector('.ct').classList.toggle('boxed', S.tBox === 'box'); card.querySelector('.cs').classList.toggle('boxed', S.aBox === 'box');
@@ -1465,6 +1555,35 @@ function renderCard() {
   }
   card.querySelector('.ct').textContent = S.cardTitleOn ? S.cardTitle : '';
   card.querySelector('.cs').textContent = S.cardTextOn ? S.cardText : '';
+  fitCard();
+}
+// words are not broken to make room: both sizes shrink together until the longest word fits beside (or under) the code
+function fitCard() {
+  card.style.maxWidth = `min(560px, ${document.body.clientWidth - 2 * stagePad()}px)`;
+  const box = card.querySelector('.ctext'), lines = [...box.children].filter((n) => n.textContent);
+  box.style.maxHeight = box.style.overflow = '';
+  if (!box.clientWidth || !lines.length) { tellOverflow('card', { overflow: false, scale: 1, suggest: null }); return; }
+  for (const n of lines) n.style.overflowWrap = 'normal';
+  const cs = getComputedStyle(box), room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const k = Math.min(1, ...lines.map((n) => room / Math.max(n.scrollWidth, n.offsetWidth)));
+  if (k < 1) {
+    for (const [name, size] of [['--title-size', S.titleSize], ['--artist-size', S.artistSize]]) {
+      const was = size * S.cardTextScale;
+      card.style.setProperty(name, Math.max(Math.min(12, was), was * k * .98) + 'px');
+    }
+  }
+  for (const n of lines) n.style.overflowWrap = ''; // a word too long even at 12px still breaks rather than being cut
+  const available = document.body.clientHeight - 2 * stagePad();
+  const clipped = card.offsetHeight > available;
+  if (clipped) {
+    const inner = getComputedStyle(box.parentElement);
+    const reserved = card.classList.contains('stack') ? card.offsetHeight - box.offsetHeight
+      : parseFloat(inner.paddingTop) + parseFloat(inner.paddingBottom);
+    box.style.maxHeight = Math.max(0, available - reserved) + 'px';
+    box.style.overflow = 'hidden';
+  }
+  const suggest = clipped ? 'height' : S.cardStyle === 'toast' && card.classList.contains('side') ? 'stack' : null;
+  tellOverflow('card', { overflow: clipped || k < 1, scale: +k.toFixed(2), suggest: k < 1 || clipped ? suggest : null });
 }
 // your own link, or the playing track's, album's or artist's from Spicetify (an example one in the preview)
 function cardLink() {
@@ -1474,6 +1593,7 @@ function cardLink() {
 }
 function followLink() { if (S.cardSource !== 'custom' && cardLink() + '|' + S.cardQRStyle !== cardKey) renderCard(); }
 function cardShow(why) {
+  if (ONLY === 'toast') return; // the card lives in its own source
   cardOn = true; cardLast = Date.now();
   card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
   clearTimeout(cardTimer);
@@ -1489,7 +1609,7 @@ function cardHide(why) {
 }
 
 // the M3 wavy indicator: amplitude 3/4 of the stroke, wavelength 10 strokes, moving one wavelength
-// a second; flat below 10% and above 95% (and, here, on pause), easing in and out over 500 ms
+// a second; flat below 10% and above 95% (and, here, on pause and in the still mode), easing in and out over 500 ms
 function cubic(x1, y1, x2, y2) {
   const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
   return (x) => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (at(x1, x2, m) < x) lo = m; else hi = m; } return at(y1, y2, (lo + hi) / 2); };
@@ -1504,11 +1624,11 @@ function drawWave(bar, p, now) {
     svg.querySelector('linearGradient').setAttribute('x2', W);
   }
   const st = bar.amp || (bar.amp = { a: 0, from: 0, to: 0, t0: 0 });
-  const target = cur.playing && p < 0.95 ? 1 : 0;
+  const target = !S.calm && (cur.playing || S.waveOnPause) && p < 0.95 ? 1 : 0;
   if (target !== st.to) Object.assign(st, { from: st.a, to: target, t0: now });
   const k = Math.min(1, (now - st.t0) / 500);
   st.a = st.from + (st.to - st.from) * (st.to > st.from ? AMP_UP(k) : AMP_DOWN(k));
-  const L = 10 * t, phase = S.calm ? 0 : (now / 1000 * L) % L;
+  const L = 10 * t, phase = (now / 1000 * L) % L;
   const round = S.progressCaps === 'round' ? t / 2 : 0, x0 = round, x1 = p * W - round;
   const A = 0.75 * t * st.a * Math.min(1, (x1 - x0) / (1.5 * L)); // a short stretch ripples less, so the wave grows with the track
   let d = '';
@@ -1582,12 +1702,14 @@ new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilt
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
 // a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
 function fitStage() {
-  const k = Math.min(innerWidth, innerHeight) / 1080, b = document.body.style;
+  const frame = Math.max(innerWidth, innerHeight) >= 1280; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
+  const k = frame ? Math.min(innerWidth, innerHeight) / 1080 : 1, b = document.body.style;
   if (EMBED || !k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = ''; return; }
   Object.assign(b, { transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
 }
 addEventListener('resize', fitStage);
 fitStage();
+addEventListener('resize', () => { paintSettings(); }); // the room for the text follows the source
 
 // ---- live data from server.ps1
 let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, cmdGen = null, settingsFailed = false;
@@ -1639,8 +1761,8 @@ const DEMO_TRACKS = [
   { title: 'Can! Pow! Tuna!', artist: 'Insane Clown Poisson', durationMs: 158000, cv: 'a' },
   { title: 'Рекламная пауза', artist: '', durationMs: 0, cover: '' },
 ];
-// the covers arrive as a script: tracks wait for it, or the first one would start without a picture
-const coversReady = new Promise((done) => { if (!DEMO) return done(); const sc = document.createElement('script'); sc.src = 'demo-covers.js'; sc.onload = sc.onerror = done; document.head.appendChild(sc); });
+// the covers arrive as a script (see the head): tracks wait for it, or the first one would start without a picture
+const coversReady = window.coversReady || Promise.resolve();
 let demoIndex = -1;
 function demoNext(index) {
   demoIndex = Number.isInteger(index) ? index % DEMO_TRACKS.length : (demoIndex + 1) % DEMO_TRACKS.length;
@@ -1658,17 +1780,25 @@ window.addEventListener('message', (e) => {
   // only the settings page around us (a file:// page reports origin "null", and no web page can frame a file)
   if (e.source !== window.parent || (e.origin !== location.origin && location.protocol !== 'file:')) return;
   const m = e.data || {};
+  // The latest explicit preview command wins, even during the exit animation.
+  if (['replay', 'hide', 'rest', 'cycle', 'scenario', 'next', 'track'].includes(m.type)) {
+    clearTimeout(cycleTimer);
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+    scenario = m.type === 'scenario';
+  }
   if (m.type === 'settings') { applySettings(m.settings); requestAnimationFrame(reportState); }
-  if (m.type === 'replay' && cur) { scenario = false; if (!cur.playing) cur.playing = true; announce('кнопка «Показать»', true); }
+  if (m.type === 'replay' && cur) { if (!cur.playing) cur.playing = true; announce('кнопка «Показать»', true); }
   if (m.type === 'next') demoNext();
   if (m.type === 'track') demoNext(m.index);
-  if (m.type === 'playing' && cur) onTrack({ ...cur, playing: !!m.value, positionMs: Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0)) });
+  if (m.type === 'playing' && cur) { onTrack({ ...cur, playing: !!m.value, positionMs: Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0)) }); reportState(); }
   if (m.type === 'ask') reportState();
-  if (m.type === 'rest') { scenario = false; clearTimeout(settleTimer); settleTimer = 0; present(REST[S.showMode] || 'hidden', 'кнопка «В покое»'); }
-  if (m.type === 'hide') { scenario = false; present('hidden', 'кнопка «Спрятать»'); }
-  if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); clearTimeout(cycleTimer); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }
+  if (m.type === 'view') for (const k of ['toast', 'card']) document.documentElement.classList.toggle('only-' + k, m.value === k); // one source at a time, as in OBS
+  if (m.type === 'rest') present(REST[S.showMode] || 'hidden', 'кнопка «В покое»');
+  if (m.type === 'hide') present('hidden', 'кнопка «Спрятать»');
+  if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }
   // play the mode once in the preview: the entrance, showSec, then where the mode rests
-  if (m.type === 'scenario' && cur) { scenario = true; if (!cur.playing) cur.playing = true; present('hidden', 'сценарий'); setTimeout(() => announce('сценарий: новый трек'), S.exitMs + 250); }
+  if (m.type === 'scenario' && cur) { if (!cur.playing) cur.playing = true; present('hidden', 'сценарий'); cycleTimer = setTimeout(() => announce('сценарий: новый трек'), S.exitMs + 250); }
   if (m.type === 'cmd') command(m.cmd, 'настройки');
 });
 

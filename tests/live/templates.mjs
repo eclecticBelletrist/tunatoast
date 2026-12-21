@@ -36,74 +36,74 @@ try {
   // renamed elsewhere, the look changed here: both survive
   await add(a, 'Альфа');
   await elsewhere((l) => l.map((p) => (p.id === 't-Альфа' ? { ...p, name: 'Бета' } : p)));
-  await a.ev(`set({ margin: 91 }); 0`);
+  await a.ev(`set({ bgMid: 91 }); 0`);
   await upd(a, 't-Альфа');
   let l = await list();
-  check('look update keeps the rename made elsewhere', l.length === 1 && l[0].name === 'Бета' && l[0].settings.margin === 91, l.map((p) => [p.name, p.settings.margin]));
+  check('look update keeps the rename made elsewhere', l.length === 1 && l[0].name === 'Бета' && l[0].settings.bgMid === 91, l.map((p) => [p.name, p.settings.bgMid]));
 
   // deleted elsewhere: not brought back, a copy is offered
   await elsewhere((l) => l.filter((p) => p.id !== 't-Альфа'));
-  await a.ev(`set({ margin: 92 }); 0`);
+  await a.ev(`set({ bgMid: 92 }); 0`);
   await upd(a, 't-Альфа');
   check('a template deleted elsewhere is not resurrected', (await list()).length === 0, await list());
   const said = await a.ev(`document.querySelector('.snack').hidden ? '' : document.querySelector('.snack').textContent`);
   check('the editor offers a copy', /удалён в другом окне/.test(said) && /Сохранить копией/.test(said), said);
   await a.ev(`document.querySelector('.snack button').click(); userQueue`); await sleep(500);
   l = await list();
-  check('the copy is saved on request with the look it had', l.length === 1 && l[0].settings.margin === 92, l.map((p) => [p.name, p.settings.margin]));
+  check('the copy is saved on request with the look it had', l.length === 1 && l[0].settings.bgMid === 92, l.map((p) => [p.name, p.settings.bgMid]));
 
   // both changed the look: the other one stays, mine is kept as a copy
   const id1 = l[0].id;
-  await elsewhere((l) => l.map((p) => (p.id === id1 ? { ...p, settings: { ...p.settings, margin: 33 } } : p)));
-  await a.ev(`set({ margin: 77 }); 0`);
+  await elsewhere((l) => l.map((p) => (p.id === id1 ? { ...p, settings: { ...p.settings, bgMid: 33 } } : p)));
+  await a.ev(`set({ bgMid: 77 }); 0`);
   await upd(a, id1);
   l = await list();
-  check('incompatible looks: the other window\'s one is kept', l.find((p) => p.id === id1)?.settings.margin === 33, l.map((p) => [p.name, p.settings.margin]));
-  check('incompatible looks: mine is saved as a copy', l.length === 2 && l.some((p) => p.id !== id1 && p.settings.margin === 77), l.map((p) => [p.name, p.settings.margin]));
+  check('incompatible looks: the other window\'s one is kept', l.find((p) => p.id === id1)?.settings.bgMid === 33, l.map((p) => [p.name, p.settings.bgMid]));
+  check('incompatible looks: mine is saved as a copy', l.length === 2 && l.some((p) => p.id !== id1 && p.settings.bgMid === 77), l.map((p) => [p.name, p.settings.bgMid]));
 
   // independent templates: both sides survive
   await elsewhere((l) => [...l, { id: 'x1', name: 'Чужой', settings: l[0].settings }]);
-  await a.ev(`set({ margin: 55 }); 0`);
+  await a.ev(`set({ bgMid: 55 }); 0`);
   await upd(a, id1);
   l = await list();
-  check('different ids are independent', l.some((p) => p.id === 'x1') && l.find((p) => p.id === id1)?.settings.margin === 55, l.map((p) => [p.id, p.settings.margin]));
+  check('different ids are independent', l.some((p) => p.id === 'x1') && l.find((p) => p.id === id1)?.settings.bgMid === 55, l.map((p) => [p.id, p.settings.bgMid]));
 
   // undo: the update is taken back, a rename made elsewhere since stays
   await elsewhere((l) => l.map((p) => (p.id === id1 ? { ...p, name: 'Переименован' } : p)));
   await a.ev(`document.querySelector('.snack button').click(); userQueue`); await sleep(700);
   l = await list();
-  check('undo keeps a rename made elsewhere', l.find((p) => p.id === id1)?.name === 'Переименован' && l.find((p) => p.id === id1)?.settings.margin !== 55, l.map((p) => [p.name, p.settings.margin]));
+  check('undo keeps a rename made elsewhere', l.find((p) => p.id === id1)?.name === 'Переименован' && l.find((p) => p.id === id1)?.settings.bgMid !== 55, l.map((p) => [p.name, p.settings.bgMid]));
 
   // undo after the look was changed elsewhere: not applied, said so
-  await a.ev(`set({ margin: 66 }); 0`);
+  await a.ev(`set({ bgMid: 66 }); 0`);
   await upd(a, id1);
-  await elsewhere((l) => l.map((p) => (p.id === id1 ? { ...p, settings: { ...p.settings, margin: 11 } } : p)));
+  await elsewhere((l) => l.map((p) => (p.id === id1 ? { ...p, settings: { ...p.settings, bgMid: 11 } } : p)));
   await a.ev(`document.querySelector('.snack button').click(); userQueue`); await sleep(700);
   l = await list();
-  check('undo over a look changed elsewhere does not overwrite it', l.find((p) => p.id === id1)?.settings.margin === 11, l.map((p) => [p.name, p.settings.margin]));
+  check('undo over a look changed elsewhere does not overwrite it', l.find((p) => p.id === id1)?.settings.bgMid === 11, l.map((p) => [p.name, p.settings.bgMid]));
   const said2 = await a.ev(`document.querySelector('.snack').textContent`);
   check('and says so', /отмена не применена/.test(said2), said2);
 
   // the copy that did not save is not called saved, and it can be tried again
   const snackText = () => a.ev(`document.querySelector('.snack').hidden ? '' : document.querySelector('.snack').textContent`);
-  const only = async (name, margin) => { await elsewhere(() => []); await a.ev(`(async () => { userRev = null; await loadUser(); })()`); await a.ev(`set({ margin: ${margin} }); 0`); await add(a, name); return 't-' + name; };
+  const only = async (name, bgMid) => { await elsewhere(() => []); await a.ev(`(async () => { userRev = null; await loadUser(); })()`); await a.ev(`set({ bgMid: ${bgMid} }); 0`); await add(a, name); return 't-' + name; };
   let t = await only('Копия', 10);
-  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, margin: 33 } })));
-  await a.ev(`set({ margin: 71 }); 0`);
+  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, bgMid: 33 } })));
+  await a.ev(`set({ bgMid: 71 }); 0`);
   await fetch(BASE + '/mock?' + encodeURIComponent('{"presetsFailIn":3}')); // the stale write, the re-read one, then the copy
   await upd(a, t); await sleep(500);
   let said3 = await snackText();
   check('a failed copy is not reported as saved', !/сохранён копией/.test(said3) && /не сохранил/i.test(said3) && /Сохранить копией/.test(said3), said3);
-  check('nothing of mine is on the server yet', (await list()).every((p) => p.settings.margin !== 71), await list());
+  check('nothing of mine is on the server yet', (await list()).every((p) => p.settings.bgMid !== 71), await list());
   await a.ev(`document.querySelector('.snack button').click(); userQueue`); await sleep(600);
-  check('the same work can be saved again', (await list()).some((p) => p.settings.margin === 71), (await list()).map((p) => p.settings.margin));
+  check('the same work can be saved again', (await list()).some((p) => p.settings.bgMid === 71), (await list()).map((p) => p.settings.bgMid));
 
   // delete and rename over a change made elsewhere
   t = await only('Удаляемый', 10);
-  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, margin: 34 } })));
+  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, bgMid: 34 } })));
   await a.ev(`(async () => { await removeUser(USER.find((x) => x.id === '${t}')); })()`); await sleep(500);
   l = await list();
-  check('a template changed elsewhere is not deleted on the first press', l.length === 1 && l[0].settings.margin === 34, l);
+  check('a template changed elsewhere is not deleted on the first press', l.length === 1 && l[0].settings.bgMid === 34, l);
   check('and says so', /не удалён/.test(await snackText()), await snackText());
   await a.ev(`(async () => { await removeUser(USER.find((x) => x.id === '${t}')); })()`); await sleep(500);
   check('pressed again with the fresh one in view, it is deleted', (await list()).length === 0, await list());
@@ -114,10 +114,10 @@ try {
   check('a rename made elsewhere is not overwritten', (await list())[0]?.name === 'Их имя', (await list()).map((p) => p.name));
   check('and says so', /не записан/.test(await snackText()), await snackText());
   t = await only('Вид', 10);
-  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, margin: 35 } })));
+  await elsewhere((l) => l.map((p) => ({ ...p, settings: { ...p.settings, bgMid: 35 } })));
   await rename(t, 'Новое'); await sleep(700);
   l = await list();
-  check('an independent change of the look is merged with my rename', l[0]?.name === 'Новое' && l[0]?.settings.margin === 35, l.map((p) => [p.name, p.settings.margin]));
+  check('an independent change of the look is merged with my rename', l[0]?.name === 'Новое' && l[0]?.settings.bgMid === 35, l.map((p) => [p.name, p.settings.bgMid]));
   t = await only('Пропавший', 10);
   await elsewhere(() => []);
   await rename(t, 'Ещё'); await sleep(700);

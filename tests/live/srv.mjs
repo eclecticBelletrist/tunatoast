@@ -9,12 +9,13 @@ let st = { hasTrack: false, playing: false, title: '', artist: '', album: '', du
 let settings = '{}', art = null, setAt = Date.now();
 const log = [], polled = {}, posts = []; // posts: every settings POST that reached the mock, with the revision it carried
 let toast = null, toastSeen = 0;
+let card = null, cardSeen = 0;
 const pages = new Map(); // toast pages in OBS by id, for the count
 const toasts = () => { for (const [k, t] of pages) if (Date.now() - t > 6000) pages.delete(k); return pages.size; };
 const svg = (c1, c2) => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="${c1}"/><circle cx="150" cy="150" r="90" fill="${c2}"/></svg>`;
 const add = (msg, src = 'сервер', lvl = 'info', t = Date.now()) => log.push({ t, src, lvl, msg });
 add('сервер запущен (имитация)');
-const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css' };
+const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', svg: 'image/svg+xml' };
 const body = (q) => new Promise((r) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => r(b)); });
 http.createServer(async (q, s) => {
   const [p, qs] = q.url.split('?');
@@ -45,7 +46,7 @@ http.createServer(async (q, s) => {
     s.statusCode = at.refuse ? 409 : at.controlCode || 200;
     return s.end(JSON.stringify(at.control || (at.refuse ? { ok: false } : { ok: true, how: 'spicetify', confirmed: false })));
   }
-  if (p === '/api/cmd') return s.end('{"ok":true}');
+  if (p === '/api/cmd' || p === '/api/open') return s.end('{"ok":true}');
   if (p === '/api/presets') {
     const F = OUT + 'presets.json';
     const have = () => (existsSync(F) ? readFileSync(F, 'utf8') : '{"presets":[]}');
@@ -82,13 +83,14 @@ http.createServer(async (q, s) => {
     if (q.method === 'POST') {
       const d = JSON.parse(await body(q));
       for (const e of d.entries) log.push(e);
-      toast = d.state; toastSeen = Date.now();
+      if (d.state) { toast = d.state; toastSeen = Date.now(); }
+      if (d.card) { card = d.card; cardSeen = Date.now(); }
       if (d.state?.obs && d.state.page) pages.set(d.state.page, Date.now());
       return s.end('{"ok":true}');
     }
     if (st.logLag) await new Promise((r) => setTimeout(r, st.logLag)); // {"logLag":ms}: the journal comes late
     s.setHeader('content-type', 'application/json; charset=utf-8');
-    return s.end(JSON.stringify({ now: Date.now(), entries: log, toastAgoMs: toast ? Date.now() - toastSeen : -1, toasts: toasts(), toast }));
+    return s.end(JSON.stringify({ now: Date.now(), entries: log, toastAgoMs: toast ? Date.now() - toastSeen : -1, toasts: toasts(), toast, card: Date.now() - cardSeen < 6000 ? card : null }));
   }
   if (p === '/hang.png') return; // a picture that never comes
   if (p === '/api/art') { if (!art) { s.statusCode = 404; return s.end(); } s.setHeader('content-type', 'image/svg+xml'); return s.end(art); }

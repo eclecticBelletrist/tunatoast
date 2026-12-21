@@ -433,44 +433,19 @@ end
 local function only_of(url)
   return param_of(url, "only")
 end
-
--- Where a scene shows the card alone (?only=card), the toast keeps its built-in card back, or the viewers
--- get two. The toast source is shared between scenes, so the page is told rather than its address changed.
-local function has_card(scene, depth)
-  local items, found = obs.obs_scene_enum_items(scene), false
-  if items == nil then
-    return false
-  end
-  for _, item in ipairs(items) do
-    if not found and obs.obs_sceneitem_visible(item) then
-      local source = obs.obs_sceneitem_get_source(item) -- borrowed from the item: not to be released
-      local inner
-      if obs.obs_sceneitem_is_group(item) then
-        inner = obs.obs_sceneitem_group_get_scene(item)
-      else
-        inner = obs.obs_scene_from_source(source)
-      end
-      if inner ~= nil then
-        found = depth < 8 and has_card(inner, depth + 1)
-      else
-        found = is_toast(source) and only_of(url_of(source)) == "card"
-      end
-    end
-  end
-  obs.sceneitem_list_release(items)
-  return found
+if TUNATOAST_TEST then
+  TUNATOAST_TEST.only_of = only_of
 end
 
 local function send_state()
-  local scene, card = "", false
+  local scene = ""
   local current = obs.obs_frontend_get_current_scene()
   if current ~= nil then
     scene = obs.obs_source_get_name(current) or ""
-    card = has_card(obs.obs_scene_from_source(current), 0)
     obs.obs_source_release(current)
   end
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"card":%s}', json_string(scene),
-    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), tostring(card))
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()))
   send(STATE_EVENT, state_json)
   if not direct then
     relay()
@@ -509,11 +484,15 @@ local function taken_by_other(name)
   return "Имя «" .. name .. "» занято другим источником (не страницей TunaToast). Ничего не добавлено: переименуйте тот источник и нажмите ещё раз."
 end
 
--- Adds the toast to the scene on air (in Studio Mode to the preview), sized to the canvas. A TunaToast source that exists is added again
+-- The sources are boxes just big enough for their block (at a short side of 1080): the streamer drags them where they want them
+local TOAST_BOX = { width = 900, height = 340, top = false }
+local CARD_BOX = { width = 640, height = 520, top = true }
+
+-- Adds a source to the scene on air (in Studio Mode to the preview). A TunaToast source that exists is added again
 -- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone. A source of that name which is not
 -- our page, in this scene or anywhere in the collection, stops the button: nothing is added, scaled or created.
-local function add_source(name, url)
-  local wants_card = url:find("?", 1, true) ~= nil
+local function add_source(name, url, box)
+  local wants_card = only_of(url) == "card"
   local current
   if obs.obs_frontend_preview_program_mode_active() then
     current = obs.obs_frontend_get_current_preview_scene()
@@ -543,14 +522,14 @@ local function add_source(name, url)
     obs.obs_source_release(current)
     return taken_by_other(name)
   end
-  -- the page is laid out for a short side of 1080: give the source the canvas's proportions at that
-  -- size and scale it back, so a vertical canvas gets a vertical source and the corners stay corners
-  local k, width, height = 1, 1920, 1080
+  -- the page is laid out for a short side of 1080: scale the source to the canvas, so the toast keeps its size on air
+  local k, canvas_w, canvas_h = 1, 1920, 1080
   local ovi = obs.obs_video_info()
   if obs.obs_get_video_info(ovi) then
     k = math.min(ovi.base_width, ovi.base_height) / 1080
-    width, height = math.floor(ovi.base_width / k + 0.5), math.floor(ovi.base_height / k + 0.5)
+    canvas_w, canvas_h = ovi.base_width, ovi.base_height
   end
+  local width, height = box.width, box.height
   if source == nil then
     local s = obs.obs_data_create()
     obs.obs_data_set_string(s, "url", url)
@@ -572,20 +551,29 @@ local function add_source(name, url)
     scale.x = k
     scale.y = k
     obs.obs_sceneitem_set_scale(item, scale)
+    local pos = obs.vec2() -- a start: at the right wall, the toast at the bottom and the card at the top
+    pos.x = canvas_w - width * k
+    pos.y = box.top and 0 or canvas_h - height * k
+    obs.obs_sceneitem_set_pos(item, pos)
   end
   obs.obs_source_release(source)
   obs.obs_source_release(current)
-  return added and "«" .. name .. "» добавлен в сцену." or "Не получилось добавить «" .. name .. "»."
+  return added and "«" .. name .. "» добавлен в сцену: перетащите его мышью на место." or "Не получилось добавить «" .. name .. "»."
 end
 
 -- the line above the buttons: what the last press did, or why nothing will work
 local NO_SERVER = "Сервер TunaToast не отвечает. Подождите 15 секунд и нажмите ещё раз. Если не помогло, "
   .. "запустите start.cmd из папки TunaToast: в его окне будет причина."
+local STARTING = "Запускаем сервер…"
+-- a start can take 15 s waiting for the port: no word of a failure before that has passed
+local function no_server()
+  return os.time() - started < 20 and STARTING or NO_SERVER
+end
 local function status_text()
   if not IS_WINDOWS then
     return "Сервер есть только для Windows."
   end
-  return server_alive() and "Сервер работает." or NO_SERVER
+  return server_alive() and "Сервер работает." or no_server()
 end
 
 local function say(props, text)
@@ -597,21 +585,21 @@ local function say(props, text)
 end
 
 local function add_to_scene(props)
-  local text = add_source(SOURCE_NAME, BASE .. "/toast.html")
+  local text = add_source(SOURCE_NAME, BASE .. "/toast.html?only=toast", TOAST_BOX)
   send_state()
   return say(props, text)
 end
 
--- the QR card as a source of its own: it stays up while the source is on, and can be moved and scaled apart from the toast
+-- the QR card is a source of its own, moved and scaled apart from the toast
 local function add_card_to_scene(props)
-  local text = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card")
+  local text = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card", CARD_BOX)
   send_state()
   return say(props, text)
 end
 
 local function open_settings(props)
   if IS_WINDOWS and not server_alive() then
-    return say(props, NO_SERVER)
+    return say(props, no_server())
   end
   shell_open(BASE .. "/", nil, 1)
   return false
@@ -623,20 +611,17 @@ function script_description()
     or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
   return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
     .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
-    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>.<br>"
-    .. "Карточку с QR можно вынести отдельным источником: кнопка ниже.<br>"
-    .. "Пульт внутри OBS: <b>Док-панели → Пользовательские док-панели браузера</b>, адрес <code>"
-    .. BASE .. "/dock</code>.<br>"
-    .. "Горячие клавиши: <b>Настройки → Горячие клавиши</b>, поиск «TunaToast». Сами они не назначены. "
-    .. "Работают, пока источник с тостом добавлен в OBS."
+    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>."
 end
 
 function script_properties()
   local props = obs.obs_properties_create()
   obs.obs_properties_add_text(props, "status", status_text(), obs.OBS_TEXT_INFO)
   obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
-  obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR отдельным источником", add_card_to_scene)
-  obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
+  obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR в сцену", add_card_to_scene)
+  local open = obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
+  obs.obs_property_set_long_description(open, "Пульт внутри OBS: Док-панели → Пользовательские док-панели браузера, адрес "
+    .. BASE .. "/dock. Горячие клавиши: Настройки → Горячие клавиши, поиск «TunaToast».")
   return props
 end
 

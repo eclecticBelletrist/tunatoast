@@ -11,10 +11,7 @@ const ev = async (expression) => (await call('Runtime.evaluate', { expression, r
 await call('Page.navigate', { url: URL_ });
 for (let i = 0; i < 30; i++) { await sleep(500); if ((await ev("typeof set === 'function' && !!document.getElementById('preview')")).value) break; }
 await sleep(3000);
-const tree = await call('Page.getFrameTree', {});
-const fid = tree.frameTree.childFrames[0].frame.id;
-const world = await call('Page.createIsolatedWorld', { frameId: fid });
-const w = async () => (await call('Runtime.evaluate', { expression: "Math.round(document.getElementById('toast').getBoundingClientRect().width)", contextId: world.executionContextId, returnByValue: true })).result.value;
+const w = async () => (await ev("Math.round(document.getElementById('preview').contentDocument.getElementById('toast').getBoundingClientRect().width)")).value;
 await ev('set({ width: 300, fit: "fixed" })'); await sleep(1200); const a = await w();
 await ev('set({ width: 640, fit: "fixed" })'); await sleep(1200); const b = await w();
 const ok = b > a + 100;

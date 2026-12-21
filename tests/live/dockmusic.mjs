@@ -30,8 +30,9 @@ try {
   const shown = (i) => ev(`document.getElementById('${i}').offsetHeight > 0`);
 
   check('the cover of the current track', /^\/api\/art\?/.test(await art('art')), await art('art'));
-  check('it is 48 px', (await ev(`document.getElementById('art').offsetWidth`)) === 48);
-  check('«Далее»: title, artist and a 32 px cover', (await shown('next')) && (await txt('nextTitle')) === 'After this one' && /Next Band/.test(await txt('nextArtist')) && (await art('nextArt')) === pic('#3a7') && (await ev(`document.getElementById('nextArt').offsetWidth`)) === 32, [await txt('nextTitle'), await art('nextArt')]);
+  check('it is 44 px', (await ev(`document.getElementById('art').offsetWidth`)) === 44);
+  check('the words of both tracks start at one place', (await ev(`new Set([...document.querySelectorAll('.track .txt')].map((e) => e.getBoundingClientRect().left)).size`)) === 1);
+  check('«Далее»: title, artist and a 28 px cover', (await shown('next')) && (await txt('nextTitle')) === 'After this one' && /Next Band/.test(await txt('nextArtist')) && (await art('nextArt')) === pic('#3a7') && (await ev(`document.getElementById('nextArt').offsetWidth`)) === 28, [await txt('nextTitle'), await art('nextArt')]);
 
   // no new request while nothing changes
   await ev(`window.__img = document.querySelector('#art img'); window.__n = document.querySelector('#nextArt img'); 1`); await sleep(3200);
@@ -68,7 +69,7 @@ try {
   // ---- what a button says
   const click = (sel) => ev(`document.querySelector('${sel}').click(); 1`);
   const said = () => txt('said');
-  const top = () => ev(`Math.round(document.querySelector('.foot').getBoundingClientRect().top)`);
+  const top = () => ev(`Math.round(document.getElementById('editor').getBoundingClientRect().top)`);
   const t0 = await top();
   await mock({ controlLag: 700, playing: true }); await sleep(1600);
   await click('[data-sp=toggle]'); await sleep(200);
@@ -99,9 +100,11 @@ try {
   check('two quick toggles: no claim which of them is seen', /по быстрым нажатиям/.test(await said()), await said());
   await click('[data-sp=like]'); await sleep(300); await mock({ liked: true }); await sleep(1900);
   check('like: the heart is told, not claimed', (await said()) === 'Лайк поставлен', await said());
-  await click('[data-cmd="card.show"]'); await sleep(400);
+  await click('#toast'); await sleep(400);
   check('a command for the toast is only «sent»', (await said()) === 'Отправлено тосту', await said());
-  await mock({ toastAgoMs: 60000 }); await sleep(1700); await click('[data-cmd="toast.show"]'); await sleep(400);
+  await click('#card'); await sleep(400);
+  check('the card button says when no card source listens', /карточка в OBS не на связи/.test(await said()), await said());
+  await mock({ toastAgoMs: 60000 }); await sleep(1700); await click('#toast'); await sleep(400);
   check('and says so when no toast listens', /не на связи/.test(await said()), await said());
   await mock({ toastAgoMs: 100, toggle: 0 }); await sleep(1700);
 

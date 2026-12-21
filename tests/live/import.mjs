@@ -79,7 +79,7 @@ try {
   // the undo of an import keeps what was changed since
   await imp(a, 2, { name: 'Свежий' });
   const g = await fetch(BASE + '/api/presets'), j = await g.json();
-  j.presets[0].settings.margin = 36;
+  j.presets[0].settings.bgMid = 36;
   await fetch(BASE + '/api/presets', { method: 'POST', headers: { 'X-Rev': g.headers.get('x-rev') }, body: JSON.stringify(j) });
   await a.ev(`document.querySelector('.snack button').click(); userQueue`); await sleep(700);
   check('undo of an import leaves the template changed elsewhere', (await count()) === 1, await count());
@@ -98,7 +98,7 @@ try {
 
   // one limit of 100 snapshots for fields and for template switches
   const histRaw = await a.ev(`(() => { UNDO.length = 0; REDO.length = 0; for (let i = 0; i < 101; i++) usePreset(TOAST_PRESETS[i % 2].id); const u = UNDO.length;
-    for (let i = 0; i < 60; i++) set({ margin: 10 + i, ...(i % 2 ? {} : {}) }); const f = UNDO.length; return JSON.stringify({ u, f }); })()`); const hist = JSON.parse(histRaw);
+    for (let i = 0; i < 60; i++) set({ bgMid: 10 + i, ...(i % 2 ? {} : {}) }); const f = UNDO.length; return JSON.stringify({ u, f }); })()`); const hist = JSON.parse(histRaw);
   check('101 template switches keep 100 snapshots', hist.u === 100, hist);
   check('then field edits stay under the same limit', hist.f <= 100, hist);
   const redo = await a.ev(`(() => { while (UNDO.length) stepHistory(UNDO, REDO); const r = REDO.length; while (REDO.length) stepHistory(REDO, UNDO); return JSON.stringify([r, UNDO.length]); })()`);

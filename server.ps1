@@ -88,6 +88,8 @@ $Problems = [ordered]@{}   # warnings and errors since the start, one entry per 
 $Ads = @{ count = 0; last = @() }
 $ToastState = $null
 $ToastSeen = [DateTime]::MinValue
+$CardState = $null     # what the card source says about its card
+$CardSeen = [DateTime]::MinValue
 $ToastPages = @{}      # toast pages in OBS by their id, with the last report: more than one and $ToastState is only one of them
 function Get-ToastCount {
     $old = [DateTime]::UtcNow.AddSeconds(-6)
@@ -790,11 +792,19 @@ function Handle($client, $req) {
         }
         '/spicetify' { Open-Spice $client $stream $req }
         '/api/song' { $song = Get-Song; if (-not $song) { $song = 'Сейчас ничего не играет' }; Send $stream 200 'text/plain; charset=utf-8' $Utf8.GetBytes($song) }
+        '/api/open' {
+            # the dock asks for the editor in a window of its own: a popup of OBS has no icon and takes the whole screen
+            if ($req.method -ne 'POST') { Send $stream 403 'text/plain' @(); return }
+            $url = "http://127.0.0.1:$Port/"
+            try { Start-Process 'msedge' -ArgumentList "--app=$url", '--window-size=1280,860' -ErrorAction Stop }
+            catch { try { Start-Process $url -ErrorAction Stop } catch { Log "редактор не открылся: $_" 'warn'; Send $stream 500 'text/plain' @(); return } }
+            Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
+        }
         '/api/cmd' {
             # the dock (or a bot) asks the toast to show, hide, pin or show the card; the toast picks it up on its next poll
             $cmd = ''
             try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
-            if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
+            if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'toast.unpin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
             $n = if ($State.cmd) { $State.cmd.n + 1 } else { [DateTimeOffset]::Now.ToUnixTimeSeconds() }   # grows across restarts too
             $State.cmd = [ordered]@{ n = $n; cmd = $cmd }
             $State.cmds = @(@($State.cmds) + $State.cmd | Select-Object -Last 8)
@@ -826,20 +836,24 @@ function Handle($client, $req) {
                 try {
                     $in = $Utf8.GetString($req.body) | ConvertFrom-Json
                     foreach ($e in @($in.entries)) { if ($e) { $src = [string]$e.src; if ($src -eq 'сервер') { $src = 'тост' }; Log ([string]$e.msg) ([string]$e.lvl) $src ([long]$e.t) } }
-                    # a card-only page sends no state; a browser tab must not hide the report of the toast in OBS
+                    $freshCard = $CardState -and $CardState.obs -and ([DateTime]::UtcNow - $CardSeen).TotalSeconds -lt 6
+                    if ($in.card -and ($in.card.obs -or -not $freshCard)) { $script:CardState = $in.card; $script:CardSeen = [DateTime]::UtcNow }
+                    # a card-only page sends no toast state; a browser tab must not hide the report of the toast in OBS
                     $fresh = $ToastState -and $ToastState.obs -and ([DateTime]::UtcNow - $ToastSeen).TotalSeconds -lt 6
                     if ($in.state -and $in.state.obs -and $in.state.page) { $ToastPages[[string]$in.state.page] = [DateTime]::UtcNow }
                     if ($in.state -and ($in.state.obs -or -not $fresh)) { $script:ToastState = $in.state; $script:ToastSeen = [DateTime]::UtcNow }
                 } catch { }
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
             } else {
+                $brief = $req.target -match '[?&]brief'
                 $out = [ordered]@{
                     now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-                    entries = @($Log.ToArray())
-                    problems = @($Problems.Values)
+                    entries = @(if (-not $brief) { $Log.ToArray() })   # the dock asks every 1.5 s and reads no journal
+                    problems = @(if (-not $brief) { $Problems.Values })
                     ads = $Ads
                     toastAgoMs = if ($ToastState) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
                     toast = $ToastState
+                    card = if ($CardState -and ([DateTime]::UtcNow - $CardSeen).TotalSeconds -lt 6) { $CardState } else { $null }
                     toasts = Get-ToastCount
                     source = $State.source
                     player = $State.player

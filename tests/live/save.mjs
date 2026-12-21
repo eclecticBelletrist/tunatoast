@@ -62,7 +62,8 @@ try {
   const n0 = (await posts()).length;
   await mock({ settingsDelay: 600 });
   await d.ev(`save(); save(); 0`);                   // double Ctrl+S: A and B
-  await sleep(100);
+  await sleep(340);
+  check('a pending save is visible by both buttons', await d.ev("applyStatus.textContent === 'Применяем…' && applyStatus.textContent === document.getElementById('status').textContent"), await statusOf(d));
   await d.ev(`set({ margin: 200 }); 0`);             // C typed while the answers are on their way
   await sleep(2500);
   await mock({ settingsDelay: 0 });
@@ -75,11 +76,11 @@ try {
 
   // a lost answer after the write: the chain stops until it is checked, C does not leave
   await d.ev(`set({ margin: 120 }); 0`);
-  await mock({ settingsDrop: true });
+  await mock({ settingsDrop: true, settingsFail: true });
   await d.ev(`save(); 0`); await sleep(800);
-  check('lost answer: the editor says so', /не знаю/i.test(await statusOf(d)), await statusOf(d));
+  check('lost answer: the editor says so', /неизвестно, записалось ли/i.test(await statusOf(d)), await statusOf(d));
   await d.ev(`set({ margin: 220 }); 0`);
-  await mock({ settingsDrop: false });
+  await mock({ settingsDrop: false, settingsFail: false });
   await sleep(500);
   check('lost answer: the written snapshot is on the server', (await server()).margin === 120, await server());
   check('lost answer: C is not sent', (await server()).margin !== 220, await server());
@@ -88,6 +89,23 @@ try {
   await d.ev(`save(); 0`); await sleep(800);
   check('after the check a new press goes through', (await server()).margin === 220, await server());
   check('and the editor is clean', (await d.ev(`dirty`)) === false, await statusOf(d));
+
+  await mock({ settingsDrop: true });
+  await d.ev('set({ margin: 201 }); save()');
+  await mock({ settingsDrop: false });
+  check('lost response with working GET: confirmed automatically', await d.ev('!stopped && !dirty && S.margin === 201'), await statusOf(d));
+  await d.ev('set({ margin: 202 }); stepHistory(UNDO, REDO)');
+  check('undo across a quick save returns to the saved state', await d.ev('!dirty && S.margin === 201'), await statusOf(d));
+
+  await mock({ settingsFail: true });
+  const retry = await tab();
+  await retry.ev('set({ margin: 99 }); save()');
+  await mock({ settingsFail: false });
+  await retry.ev('save()');
+  check('failed initial read: keep both versions until a decision', await retry.ev('conflict.open && S.margin === 99') && (await server()).margin === 201, await statusOf(retry));
+  await retry.ev("conflict.querySelector('#c-later').click(); save()");
+  check('deferring still protects the server version', await retry.ev('conflict.open') && (await server()).margin === 201, await statusOf(retry));
+  await retry.close();
 
   // 409 in the middle of a chain: what is queued behind it does not leave after the conflict
   const e = await tab();
@@ -126,9 +144,9 @@ try {
   for (const [btn, name] of [['#c-over', 'put over'], ['#c-fresh', 'take fresh']]) {
     const h = await tab();
     await h.ev(`set({ margin: ${name === 'put over' ? 41 : 43} }); 0`);
-    await mock({ settingsDrop: true });
+    await mock({ settingsDrop: true, settingsFail: true });
     await h.ev(`save(); 0`); await sleep(800);
-    await mock({ settingsDrop: false });
+    await mock({ settingsDrop: false, settingsFail: false });
     await fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ ...(await server()), cardLink: 'other-' + btn }) });
     await h.ev(`save(); 0`); await sleep(800);
     check(`${name} setup: lost answer then conflict`, (await h.ev(`conflict.open && unknownBody !== null`)) === true, await statusOf(h));

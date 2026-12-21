@@ -19,7 +19,7 @@ async function tab(url) {
   const st = () => ev(`({ view, card: cardOn })`);
   const scene = (n) => ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: ${JSON.stringify(n)} } })); 1`);
   const key = (cmd) => ev(`dispatchEvent(new CustomEvent('tunaToast:command', { detail: { cmd: ${JSON.stringify(cmd)} } })); 1`);
-  return { ev, st, scene, key };
+  return { ev, st, scene, key, front: () => call('Page.bringToFront', {}) };
 }
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
@@ -42,39 +42,40 @@ try {
   await mock({ playing: true }); await sleep(900);
   s = await t.st(); check('a track first seen on pause is announced as new', s.view === 'full', s);
 
-  // quiet scene and the card
-  await t.scene('Игра'); await t.key('card.show'); await t.scene('Пауза'); await sleep(300);
-  s = await t.st(); check('quiet scene hides the card and the toast', !s.card && s.view === 'hidden', s);
-  await t.key('card.show'); s = await t.st(); check('a hotkey still shows it there', s.card, s);
-  await t.key('card.hide'); await t.scene('Игра'); s = await t.st(); check('the toast source does not bring the card back', !s.card, s);
+  // two sources, as in OBS: both hear the scene and the key, each answers its own commands
+  const c = await tab('/toast.html?only=card'); await t.front(); // a page in the background polls slower
+  const both = async (n) => { await t.scene(n); await c.scene(n); };
+  const key2 = async (cmd) => { await t.key(cmd); await c.key(cmd); };
+  const st2 = async () => ({ view: (await t.st()).view, card: (await c.st()).card });
+  await both('Игра'); await key2('card.show'); await both('Пауза'); await sleep(300);
+  s = await st2(); check('quiet scene hides the card and the toast', !s.card && s.view === 'hidden', s);
+  await key2('card.show'); s = await st2(); check('a hotkey still shows it there', s.card && s.view === 'hidden', s);
+  await key2('card.hide'); await both('Игра'); s = await st2(); check('a card hidden by hand stays hidden', !s.card, s);
+  s = await t.st(); check('the toast source has no card of its own', !s.card, s);
 
   // a scene added to the quiet list while the toast and the card are up
   await setS({ ...base, showSec: 30, quietScenes: '' }); await sleep(1300);
-  await t.scene('Чат'); await t.key('toast.show'); await t.key('card.show'); await sleep(200);
+  await both('Чат'); await key2('toast.show'); await key2('card.show'); await sleep(200);
+  s = await st2(); check('both are up', s.card && s.view === 'full', s);
   await setS({ ...base, showSec: 30, quietScenes: 'Чат' }); await sleep(1400);
-  s = await t.st(); check('a scene turned quiet takes both away', !s.card && s.view === 'hidden', s);
+  s = await st2(); check('a scene turned quiet takes both away', !s.card && s.view === 'hidden', s);
 
   await setS({ ...base, showMode: 'hotkey' }); await sleep(1300);
   await t.scene('Пауза'); await t.scene('Игра'); await sleep(300);
   s = await t.st(); check('hotkey mode: leaving a quiet scene shows nothing', s.view === 'hidden', s);
-
-  await t.ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: 'Игра', card: true } })); 1`);
-  check('a scene with a card source hides the built-in card', await t.ev(`getComputedStyle(document.querySelector('#card')).display`) === 'none');
-  await t.scene('Игра');
-  check('and the next scene has it back', await t.ev(`getComputedStyle(document.querySelector('#card')).display`) !== 'none');
   await setS(base); await sleep(1300);
 
   // OBS 28 to 29.0: the script cannot reach the page, its words come with /api/now
-  const relay = (scene, cmds, card = false) => mock({ script: { v: 1, state: { scene, card }, cmds } });
-  const show = { n: 5000, cmd: 'card.show', id: '5-1' };
+  const relay = (scene, cmds) => mock({ script: { v: 1, state: { scene }, cmds } });
+  const show = { n: 5000, cmd: 'toast.show', id: '5-1' };
+  await t.key('toast.hide');
   await setS({ ...base, showMode: 'hotkey' }); await relay('Игра', [show]); await sleep(1300);
-  s = await t.st(); check('relayed: a browser tab ignores it', !s.card, s);
-  await t.ev(`window.obsstudio = {}; 1`); await relay('Игра', [show], true); await sleep(1300);
-  check('relayed: the card flag arrives', await t.ev(`document.querySelector('#card').hidden`));
+  s = await t.st(); check('relayed: a browser tab ignores it', s.view === 'hidden', s);
+  await t.ev(`window.obsstudio = {}; 1`); await relay('Игра', [show]); await sleep(1300);
   await relay('Игра', [show, { n: 5001, cmd: 'toast.show', id: '5-2' }]); await sleep(900);
   s = await t.st(); check('relayed: a new press is run', s.view === 'full', s);
   await relay('Пауза', [show]); await sleep(900);
-  s = await t.st(); check('relayed: the scene arrives', s.view === 'hidden' && !s.card, s);
+  s = await t.st(); check('relayed: the scene arrives', s.view === 'hidden', s);
   await mock({ script: null }); await setS(base); await sleep(1300);
 
   await t.scene('Игра'); // the relayed cases left the quiet one
@@ -90,11 +91,12 @@ try {
   s = await t.st(); check('the next track ends «hide»', s.view === 'full', s);
   await setS(base); await sleep(1300);
 
-  const c = await tab('/toast.html?only=card');
-  s = await c.st(); check('card source: shows on its own', s.card, s);
-  await c.scene('Пауза'); s = await c.st(); check('card source: hidden on a quiet scene', !s.card, s);
-  await c.scene('Игра'); s = await c.st(); check('card source: back after it', s.card, s);
-  await c.key('card.hide'); await c.scene('Пауза'); await c.scene('Игра'); s = await c.st(); check('card source: put away by hand stays away', !s.card, s);
+  await setS({ ...base, cardShowSec: 0 }); await sleep(1300); // «Висит: ∞»: the card source shows by itself
+  const d = await tab('/toast.html?only=card');
+  s = await d.st(); check('card source: shows on its own', s.card, s);
+  await d.scene('Пауза'); s = await d.st(); check('card source: hidden on a quiet scene', !s.card, s);
+  await d.scene('Игра'); s = await d.st(); check('card source: back after it', s.card, s);
+  await d.key('card.hide'); await d.scene('Пауза'); await d.scene('Игра'); s = await d.st(); check('card source: put away by hand stays away', !s.card, s);
 } finally { ch.kill(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

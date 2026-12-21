@@ -24,21 +24,21 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
   await mock({ hasTrack: true, playing: true, title: 'T', artist: 'A', album: 'B', durationMs: 200000, positionMs: 5000 });
-  await setRaw(JSON.stringify({ showSec: 7, showMode: 'always', margin: 0 }));
+  await setRaw(JSON.stringify({ showSec: 7, showMode: 'always', padding: 8 }));
   const t = await tab('/toast.html');
   check('good settings are applied', (await t.ev(`S.showSec`)) === 7, await t.ev(`S.showSec`));
 
   // a settings file with a bad field here and there
-  await setRaw(JSON.stringify({ showSec: 9, showMode: 'always', margin: 0, quietScenes: 5, animation: 'pop', enterBezier: [0.1, 0.2, 0.3, 0.4], exitBezier: 'oops', tSize: 'big',
-    titleSize: '20', hideAds: 'yes', iconData: png, liveData: png, cardTitle: 12, accent: { x: 1 }, separator: ['a'], position: 5, enterMs: 0 }));
+  await setRaw(JSON.stringify({ showSec: 9, showMode: 'always', padding: 8, quietScenes: 5, animation: 'pop', enterBezier: [0.1, 0.2, 0.3, 0.4], exitBezier: 'oops', tSize: 'big',
+    titleSize: '20', hideAds: 'yes', iconData: png, liveData: png, cardTitle: 12, accent: { x: 1 }, separator: ['a'], side: 5, enterMs: 0 }));
   await sleep(2500);
-  const got = JSON.parse(await t.ev(`JSON.stringify({ showSec: S.showSec, margin: S.margin, q: S.quietScenes, anim: S.animation, variant: S.animVariant, eb: S.enterBezier, xb: S.exitBezier, title: S.titleSize, ads: S.hideAds, icon: S.iconData === ${JSON.stringify(png)}, live: S.liveData === ${JSON.stringify(png)}, ct: S.cardTitle, accent: S.accent, sep: S.separator, pos: S.position, enterMs: S.enterMs })`));
+  const got = JSON.parse(await t.ev(`JSON.stringify({ showSec: S.showSec, q: S.quietScenes, anim: S.animation, variant: S.animVariant, eb: S.enterBezier, xb: S.exitBezier, title: S.titleSize, ads: S.hideAds, icon: S.iconData === ${JSON.stringify(png)}, live: S.liveData === ${JSON.stringify(png)}, ct: S.cardTitle, accent: S.accent, sep: S.separator, pos: S.side, enterMs: S.enterMs })`));
   check('a valid field next to bad ones is taken', got.showSec === 9, got);
-  check('zero is a value', got.margin === 0 && got.enterMs === 0, got);
+  check('zero is a value', got.enterMs === 0, got);
   check('a number in the quiet scenes is not a list', got.q === '', got);
   check('an old animation name is migrated', got.anim === 'fade' && got.variant === 'scale', got);
   check('a hand-drawn curve is kept, a bad one falls back', JSON.stringify(got.eb) === '[0.1,0.2,0.3,0.4]' && Array.isArray(got.xb) && got.xb.length === 4, got);
-  check('wrong types fall back to defaults', got.title === 17 && got.ads === true && got.ct === 'Заходи на стрим' && got.pos === 'bl' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
+  check('wrong types fall back to defaults', got.title === 17 && got.ads === true && got.ct === 'Заходи на стрим' && got.pos === 'r' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
   check('both pictures are kept', got.icon && got.live, got);
   await t.ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: 'Сцена' } })); 1`); await sleep(500);
   check('no script errors', t.errors.length === 0, t.errors);

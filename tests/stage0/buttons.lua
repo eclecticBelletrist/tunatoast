@@ -36,6 +36,7 @@ obs.obs_video_info = function() return {} end
 obs.obs_get_video_info = function(o) o.base_width, o.base_height = canvas[1], canvas[2]; return true end
 obs.vec2 = function() return {} end
 obs.obs_sceneitem_set_scale = function(i, v) i.scale = v.x end
+obs.obs_sceneitem_set_pos = function(i, v) i.pos = { x = v.x, y = v.y } end
 obs.script_log = function() end; obs.LOG_INFO = 0; obs.LOG_WARNING = 1
 local buttons, timer = {}, nil
 obs.obs_properties_create = function() return {} end
@@ -43,6 +44,7 @@ obs.obs_properties_add_button = function(_, id, _, fn) buttons[id] = fn end
 local said = {}
 obs.obs_properties_add_text = function(_, _, text) said.text = text end
 obs.obs_properties_get = function() return said end
+obs.obs_property_set_long_description = function() end
 obs.obs_property_set_description = function(p, text) p.text = text end
 obs.obs_source_get_name = function(s) return s.name or "Сцена" end
 obs.obs_scene_find_source_recursive = obs.obs_scene_find_source
@@ -69,22 +71,18 @@ local B = "http://127.0.0.1:8787/toast.html"
 buttons.add(); buttons.add()
 check("the toast is added once", #items == 1)
 check("the second press says it is there already", said.text:find("уже есть", 1, true) ~= nil)
-check("a vertical canvas gets a vertical source at full scale", sources[1].settings.width == 1080 and sources[1].settings.height == 1920 and items[1].scale == 1)
+check("a small source of its own, full scale on a vertical canvas", sources[1].settings.width == 900 and sources[1].settings.height == 340 and items[1].scale == 1)
+check("the toast starts at the bottom right", items[1].pos.x == 180 and items[1].pos.y == 1580)
 local sent
 obs.calldata_set_string = function(_, k, v) if k == "jsonString" then sent = v end end
 timer()
-check("without a card source the toast keeps its card", sources[1].settings.url == B and sent:find('"card":false', 1, true) ~= nil)
+check("the toast source shows the toast alone", sources[1].settings.url == B .. "?only=toast")
 buttons.addcard(); timer()
-check("a card source in the scene is told to the toast", sent:find('"card":true', 1, true) ~= nil)
-check("the toast source keeps its address", sources[1].settings.url == B and sources[1].updates == 0)
-items[2].visible = false; timer()
-check("a hidden card source does not count", sent:find('"card":false', 1, true) ~= nil)
-table.remove(items, 2); timer()
-check("a scene without the card source keeps the card", sent:find('"card":false', 1, true) ~= nil)
-sources[1].settings.url = B .. "?only=toast"; timer()
-check("an address set by hand is kept", sources[1].settings.url == B .. "?only=toast")
+check("the card source is a second one, at the top right", #items == 2 and sources[2].settings.url == B .. "?only=card" and sources[2].settings.width == 640 and sources[2].settings.height == 520 and items[2].pos.x == 440 and items[2].pos.y == 0)
+check("the toast source is left as it was", sources[1].updates == 0)
 items, sources, canvas = {}, {}, { 1280, 720 }; buttons.add()
-check("720p: a 1920x1080 source scaled down", sources[1].settings.width == 1920 and sources[1].settings.height == 1080 and math.abs(items[1].scale - 2 / 3) < 1e-9)
+check("720p: the same box scaled down", sources[1].settings.width == 900 and sources[1].settings.height == 340 and math.abs(items[1].scale - 2 / 3) < 1e-9)
+check("720p: still inside the canvas", math.abs(items[1].pos.x - 680) < 1e-9 and math.abs(items[1].pos.y - (720 - 340 * 2 / 3)) < 1e-9)
 studio, previewed = true, 0; items, sources = {}, {}; buttons.add()
 check("Studio Mode: added to the preview scene", previewed == 1 and #items == 1)
 studio = false
@@ -96,17 +94,8 @@ for _, url in ipairs({ B, "http://localhost:8787/toast.html?only=card", "https:/
 end
 timer()
 check("only our own pages are told the scene", told == 2)
--- the card source inside a scene that is itself in the scene on air, or inside a group
-local card = { name = "qr", settings = { url = B .. "?only=card" }, updates = 0 }
-local inner = { name = "inner", settings = {}, updates = 0, items = { { source = card } } }
-sources, items = { card, inner }, { { source = inner } }
 obs.proc_handler_call = function() return true end
 timer()
-check("a card source in a nested scene counts", sent:find('"card":true', 1, true) ~= nil)
-items[1].visible = false; timer()
-check("but not in a hidden nested scene", sent:find('"card":false', 1, true) ~= nil)
-items = { { source = { name = "group", settings = {} }, group = { items = { { source = card } } } } }; timer()
-check("a card source in a group counts", sent:find('"card":true', 1, true) ~= nil)
 check("where the page can be told directly nothing is written", written == nil)
 -- OBS 28 to 29.0: no javascript_event, the server passes it on
 obs.proc_handler_call = function() return false end
@@ -230,14 +219,10 @@ alive = "22 7"; T.stuck(); local q = T.stuck()
 check("an old file without a birth time is read too", q == nil)
 alive = "11 3"
 -- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.mjs)
-obs.proc_handler_call = function() return true end
 for line in io.lines("tests/stage0/only-urls.txt") do
   local want, url = line:match("^([^\t#][^\t]*)\t(.+)$")
   if want then
-    local src = { name = "w", settings = { url = url }, updates = 0 }
-    sources, items = { src }, { { source = src } }
-    timer()
-    check("only= in " .. url:gsub("^http://127.0.0.1:8787/toast.html", "…"), (sent:find('"card":true', 1, true) ~= nil) == (want == "card"))
+    check("only= in " .. url:gsub("^http://127.0.0.1:8787/toast.html", "…"), (T.only_of(url) == "card") == (want == "card"))
   end
 end
 -- OBS 28.0 crashes inside timer_remove called from script_unload; OBS drops a script's timers itself

@@ -42,6 +42,12 @@ try {
   await key('toast.hide'); await sleep(400);
   await key('toast.pin'); await sleep(400);
   check('«pin» after «hide» is an explicit show', (await view()) === 'full' && (await ev('pinned')) === true, await view());
+  await key('toast.hide'); await sleep(400);
+  await key('toast.unpin'); await sleep(400);
+  check('the dock box unpins a hidden toast without showing it', (await view()) === 'hidden' && (await ev('pinned')) === false, await view());
+  await key('toast.unpin'); await sleep(400);
+  check('a second «unpin» changes nothing', (await ev('pinned')) === false);
+  await key('toast.pin'); await sleep(400);
   // a pin stays what it was on a quiet scene (the editor says so)
   await scene('Пауза'); await sleep(900);
   check('a pinned toast shows on a quiet scene', (await view()) === 'full', await view());

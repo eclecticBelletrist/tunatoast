@@ -1,4 +1,4 @@
-// the preview canvas: the backdrop moves with the camera, and neither block leaves the view during the camera's move.
+// Both sources share the canvas. Check placement, playback and the inspector.
 // node tests/stage0/canvas.mjs http://127.0.0.1:8799/settings.html (the mock server of tests/live/srv.mjs)
 import { OUT } from '../out.mjs';
 import { spawn } from 'node:child_process';
@@ -16,31 +16,62 @@ for (let i = 0; i < 30; i++) { await sleep(500); if (await ev("typeof set === 'f
 await sleep(2500);
 let fails = 0;
 const check = (name, ok, more = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + more)); if (!ok) fails++; };
-await ev(`document.querySelector('[data-zoom="0"]').click()`); await sleep(700);
-const full = await ev(`JSON.stringify(document.querySelector('.bgl').getBoundingClientRect())`);
-await ev(`send({ type: 'cmd', cmd: 'card.show' }); document.querySelector('[data-zoom="2"]').click()`); await sleep(900);
-const close = await ev(`JSON.stringify([document.querySelector('.bgl').getBoundingClientRect(), document.getElementById('cam').getBoundingClientRect()])`);
-const [bg, camBox] = JSON.parse(close), f = JSON.parse(full);
-check('the backdrop is the canvas: it grows with the camera', bg.width > f.width * 1.5 && Math.abs(bg.width - camBox.width) < 1, `${f.width} -> ${bg.width}`);
-const r = await ev(`(async () => { const bad = []; let n = 0; const sl = (ms) => new Promise(r => setTimeout(r, ms));
-  for (const [p, q] of [['bl', 'tr'], ['br', 'tl'], ['tc', 'br']]) {
-    set({ position: p, cardPos: q }); await sl(500);
-    for (const z of [2, 0, 2, 0]) {
-      document.querySelector('[data-zoom="' + z + '"]').click();
-      for (let i = 0; i < 30; i++) {
-        await sl(14); const s = stage.getBoundingClientRect(), fr = frame.getBoundingClientRect(), d = frame.contentDocument, k = fr.width / 1920; n++;
-        for (const nm of ['card', 'toast']) {
-          const e = d.getElementById(nm); if (!e.offsetWidth || !e.classList.contains('show')) continue;
-          const m = nm === 'card' ? (e.style.translate || '0px 0px').split(' ').map(parseFloat) : [0, 0];
-          const l = fr.left + (e.offsetLeft + m[0]) * k, tp = fr.top + (e.offsetTop + m[1]) * k;
-          if (l < s.left - 2 || tp < s.top - 2 || l + e.offsetWidth * k > s.right + 2 || tp + e.offsetHeight * k > s.bottom + 2) bad.push(p + q + z + nm + i);
-        } } } }
-  return JSON.stringify([n, bad.length, bad.slice(0, 4)]); })()`);
-const [n, out, sample] = JSON.parse(r);
-check(`the toast and the card stay in view through ${n} frames of the camera's moves`, n > 300 && out === 0, `${out} outside: ${sample}`);
+for (const [id, view, w, h, other] of [['preview', 'toast', 900, 340, 'card'], ['qrPreview', 'card', 640, 520, 'toast']]) {
+  check(`the ${view} has its own visible ${w} × ${h} source`, await ev(`(() => {
+    const f = document.getElementById('${id}'), d = f.contentDocument, target = d.getElementById('${view}');
+    return f.getBoundingClientRect().width > 0 && f.clientWidth === ${w} && f.clientHeight === ${h}
+      && target.offsetWidth > 0 && target.classList.contains('show') && !d.getElementById('${other}').offsetWidth;
+  })()`));
+}
+await ev(`document.getElementById('toastEntry').click()`);
+check('the toast marker replays only the toast', await ev(`playingEntries.size === 1 && playingEntries.has(document.getElementById('toastEntry'))`));
+await ev(`document.getElementById('repeatPreview').click()`);
+check('the main replay starts both objects', await ev('playingEntries.size === 2'));
+await ev(`stopEntries(); document.querySelector('[data-expert="1"]').click()`);
+check('Shift on the graph slows both objects but keeps the 500 ms pause', await ev(`(() => {
+  document.querySelector('.graph .foot button').dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+  const duration = 500 + 4 * (S.exitMs + S.enterMs);
+  const ok = [[frame, 'toast'], [qrFrame, 'card']].every(([source, id]) =>
+    source.contentDocument.getElementById(id).getAnimations().some(a => Math.abs(a.effect.getTiming().duration - duration) < 1));
+  stopEntries();
+  return ok;
+})()`));
+for (const focus of ['card', 'toast']) {
+  await ev(`document.querySelector('[data-focus="${focus}"]').click()`); await sleep(250);
+  check(`inspecting ${focus} keeps both previews visible`, await ev(`FOCUS === '${focus}' &&
+    [frame, qrFrame].every(f => f.offsetWidth && +getComputedStyle(f).opacity === 1) &&
+    [...stage.querySelectorAll('.entry')].every(b => !b.disabled)`));
+}
+await ev(`set({ showMode: 'dim' })`); await sleep(300);
+await ev(`document.getElementById('rest').click()`); await sleep(500);
+check('rest dims the toast and keeps QR visible', await ev(`frame.contentWindow.eval('view') === 'dim' && qrFrame.contentWindow.eval('cardOn')`));
+await ev(`document.getElementById('rest').click()`); await sleep(500);
+check('rest toggles back to full', await ev(`frame.contentWindow.eval('view') === 'full'`));
+for (const wall of ['l', 'r', 't', 'b']) {
+  await ev(`set({ animation: 'slide', animVariant: 'plain', anchor: 'c', side: '${wall}', showMode: 'always' }); send({ type: 'replay' })`); await sleep(2200);
+  const q = JSON.parse(await ev(`(() => { const d = document.getElementById('preview').contentDocument, r = d.getElementById('toast').getBoundingClientRect(), w = d.documentElement.clientWidth, h = d.documentElement.clientHeight;
+    return JSON.stringify([document.getElementById('toastEntry').style.getPropertyValue('--angle'), r.left, r.top, w - r.right, h - r.bottom]); })()`));
+  const [mark, left, top, right, bottom] = q;
+  check(`from the '${wall}' wall: the wall is marked, the toast stays centered, all inside`, mark === ({ l:'0deg', r:'180deg', t:'90deg', b:'-90deg' })[wall] && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3 && Math.min(left, top, right, bottom) >= -1, JSON.stringify(q));
+}
+check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({}).anchor === 'c'`));
+await ev(`document.getElementById('pause').click()`); await sleep(1100);
+check('pause is reflected before hiding', await ev(`document.getElementById('pause').title === 'Продолжить'`));
+await ev(`document.getElementById('pause').click()`); await sleep(300);
+check('a second click resumes immediately', await ev(`frame.contentWindow.eval('cur.playing') && document.getElementById('pause').title === 'Пауза'`));
+for (const type of ['scenario', 'cycle']) {
+  await ev(`send({ type: '${type}' })`); await sleep(120);
+  await ev(`send({ type: 'hide' })`); await sleep(1200);
+  check(`hiding during ${type} cancels the queued entrance`, await ev(`frame.contentWindow.eval('view') === 'hidden'`));
+}
+await ev(`send({ type: 'replay' })`); await sleep(800);
+for (const bg of ['paper', 'checker', 'acid', 'custom', 'plan']) {
+  await ev(bg === 'custom' ? `document.getElementById('bg-own').click()` : `document.querySelector('.bgb[data-bg="${bg}"]').click()`);
+  check(`background ${bg}`, (await ev(`document.getElementById('stage').dataset.bg`)) === bg);
+}
 // a template swap: the toast changes size only while the preview is faded out
 const sw = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), d = frame.contentDocument; let last = null, jumps = 0, faded = 1;
-  document.querySelector('[data-zoom="0"]').click(); await sl(600); usePreset('neon'); const t0 = performance.now();
+  await sl(300); usePreset('neon'); const t0 = performance.now();
   while (performance.now() - t0 < 1800) { await sl(16); const op = +getComputedStyle(frame).opacity, w = d.getElementById('toast').getBoundingClientRect().width;
     faded = Math.min(faded, op); if (last !== null && Math.abs(w - last) > 4 && op > 0.25) jumps++; last = w; }
   return JSON.stringify({ jumps, faded, end: +getComputedStyle(frame).opacity }); })()`));
@@ -67,7 +98,7 @@ check('simple mode: no greyed switch, sizes and colours present', R.simpleSwitch
 check('undo and redo step through the changes', R.undoSteps >= 2 && R.afterUndo !== 22 && R.afterRedo === 22, JSON.stringify(R));
 check('a section folds and unfolds', R.folded && R.unfolded, JSON.stringify(R));
 check('search keeps matching sections and hides the rest', R.searchKeeps > 0 && R.searchDrops > 0, JSON.stringify(R));
-// one setting goes back to its template; the status badge keeps one width
+// one setting goes back to its template
 const Q = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), out = {};
   document.querySelector('[data-expert="0"]').click(); usePreset('quiet'); await sl(900);
   const base = S.width; set({ width: base + 40 }); await sl(200);
@@ -75,10 +106,22 @@ const Q = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r =
   out.shown = !!rb && !rb.hidden; rb.click(); await sl(200); out.back = S.width === base; out.hidden = rb.hidden;
   return JSON.stringify(out); })()`));
 check('a changed setting shows a way back and goes back to the template', Q.shown && Q.back && Q.hidden, JSON.stringify(Q));
-const W = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), ws = new Set(), b = document.getElementById('badge');
-  for (const m of [['hidden', true, false], ['full', false, true], ['mini', true, true], ['dim', false, false], ['full', true, false]]) {
-    document.getElementById('b-view').dataset.k = m[0]; document.getElementById('b-pause').classList.toggle('off', m[1]); document.getElementById('b-card').classList.toggle('off', !m[2]); await sl(50);
-    ws.add(Math.round(b.getBoundingClientRect().width * 10) / 10); }
-  return JSON.stringify([...ws]); })()`));
-check('the status badge keeps one width in every state', W.length === 1, JSON.stringify(W));
+await ev(`set({ titleSize: 72, artistSize: 72, lineHeight: 2, maxLines: 4, width: 420, textFit: 'wrap' }); send({ type: 'track', index: 1 })`);
+await sleep(1300);
+check('wrapping a long song keeps the artist and fits the source', await ev(`(() => {
+  const d = frame.contentDocument, a = d.querySelector('#toast .a');
+  return d.getElementById('toast').offsetHeight <= 340 && a?.textContent === 'shellcasting' && a.offsetHeight > 0;
+})()`));
+await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 400, deviceScaleFactor: 1, mobile: false });
+await sleep(400);
+check('fit has no canvas scrollbars', await ev(`stageWindow.scrollWidth <= stageWindow.clientWidth && stageWindow.scrollHeight <= stageWindow.clientHeight`));
+await ev(`actualSize.click()`); await sleep(200);
+check('natural size allows horizontal scrolling', await ev(`stageWindow.scrollWidth > stageWindow.clientWidth && getComputedStyle(stageWindow).overflowX === 'auto'`));
+await ev(`actualSize.click()`); await sleep(200);
+check('a long song does not widen the page', await ev(`document.documentElement.scrollWidth <= innerWidth`));
+await ev(`document.getElementById('bg-own').click()`);
+check('the local background palette stays on screen', await ev(`(() => {
+  const r = document.querySelector('.bgpick .cpop').getBoundingClientRect();
+  return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+})()`));
 clearTimeout(kill); ws.close(); ch.kill(); process.exit(fails ? 1 : 0);
