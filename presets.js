@@ -221,6 +221,7 @@ window.TOAST_NORMALIZE = (raw) => {
     else if (Array.isArray(d)) out[k] = Array.isArray(v) && v.length === d.length && v.every((n) => typeof n === 'number' && isFinite(n)) ? [...v] : [...d];
     else if (typeof v !== 'string') out[k] = d;
     else if (/Data$/.test(k)) out[k] = v === '' || (v.length <= 700000 && /^data:image\//i.test(v)) ? v : d; // pictures are inside the file, none from the net
+    else if (/^#/.test(d)) out[k] = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ? v : d; // anything else would go into CSS, url() too
     else out[k] = v.length > 2000 ? d : v;
   }
   // the toast used to have a place on a full-screen source (tl … br); now the source is placed in OBS and the page only needs its wall

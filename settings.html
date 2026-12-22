@@ -2908,13 +2908,13 @@ function swapLook(show = () => push()) {
 // ---- load / save
 let loaded = false;   // saving over settings that did not load would lose them
 async function load() {
-  let saved = null;
+  let saved = null, text = '';
   try {
     if (SERVED) {
       const r = await fetch('/api/settings', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
       settingsRev = r.headers.get('X-Rev') || null;
-      saved = await r.json();
+      text = await r.text(); saved = JSON.parse(text);
     } else saved = JSON.parse(localStorage.getItem(STORE_KEY));
     loaded = true;
   } catch {
@@ -2925,7 +2925,7 @@ async function load() {
     // keep only keys the toast knows, so settings from older versions fall back to defaults
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
     refresh(); push();
-    confirmed = snap();
+    confirmed = clamped(saved) ? text : snap(); draftChanged();
   } else usePreset(TOAST_PRESETS[0].id);
 }
 
@@ -2934,6 +2934,8 @@ async function load() {
 // The chain of saves stops (`stopped`) on a conflict or a lost answer: snapshots queued before are dropped (epoch) and nothing goes out until it is checked.
 let settingsRev = null, confirmed = null, stopped = false, saveEpoch = 0, unknownBody = null; // unknownBody: sent, the answer lost
 const snap = () => JSON.stringify(S, null, 2);
+// a hand-edited file can hold a value out of the editor's range: the toast shows it, the form does not, so it is not saved until applied
+const clamped = (saved) => { const air = TOAST_NORMALIZE(saved); return !!air && Object.keys(saved).some((k) => k in TOAST_DEFAULTS && String(air[k]) !== String(S[k])); };
 // What goes on air with the press, against the last text known to be on the server (`confirmed`): the few settings that decide whether something shows at all or where
 // the QR leads. No dialog: a line in the status. A colour or a font says nothing here. When the base is not known (a lost answer, a stopped chain, no server) it says so
 // and compares nothing.
@@ -2948,7 +2950,7 @@ const quietList = (v) => String(v || '').split(',').map((x) => x.trim()).filter(
 function onAirDiff() {
   if (!SERVED || confirmed === null || unknownBody !== null || stopped) return null; // the base is not known
   let B;
-  try { B = JSON.parse(confirmed); } catch { return null; }
+  try { B = TOAST_NORMALIZE(JSON.parse(confirmed)); } catch { return null; } // a hand-edited file holds only some keys
   const out = [];
   if (!!B.hideAds !== !!S.hideAds) out.push(`реклама Spotify: ${S.hideAds ? 'не показывать' : 'показывать'}`);
   if (quietList(B.quietScenes) !== quietList(S.quietScenes)) out.push(`тихие сцены: ${quietList(B.quietScenes)} → ${quietList(S.quietScenes)}`);
@@ -3044,12 +3046,13 @@ async function takeFresh() { // the other window's settings replace the form; th
   try {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
-    const rev = r.headers.get('X-Rev') || null, saved = await r.json();
+    const rev = r.headers.get('X-Rev') || null, text = await r.text(), saved = JSON.parse(text);
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
     UNDO.length = 0; REDO.length = 0; updateUndoBtns();
     refresh(); push();
-    loaded = true; settingsRev = rev; confirmed = snap(); unknownBody = null; stopped = false; dirty = false;
+    loaded = true; settingsRev = rev; confirmed = clamped(saved) ? text : snap(); unknownBody = null; stopped = false; dirty = false;
     status('Загружена свежая версия настроек');
+    if (confirmed !== snap()) draftChanged();
     return true;
   } catch (e) { status('Свежая версия не загрузилась: ' + why(e), true); return false; }
 }

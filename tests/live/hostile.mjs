@@ -26,7 +26,7 @@ try {
   for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
   const x = '<img src=x onerror="window.pwned=1">', css = '"; } body { background: url(http://192.0.2.1/x) } "';
   await setS({ showSec: 2, enterMs: 100, exitMs: 100, showMode: 'always', header: 'custom', headerText: x, separator: x, cardTitle: x, cardText: x, cardLink: x, quietScenes: x,
-    tFont: css, bgColor: css, accent: css, icon: x, live: x, media: x, position: x, text: 'title-artist' });
+    tFont: css, bgColor: css, accent: css, icon: x, live: x, media: x, position: x, underColor: 'url(http://192.0.2.1/u)', underOn: true, text: 'title-artist' });
   await mock({ hasTrack: true, playing: true, title: x, artist: x, album: x, durationMs: 200000, positionMs: 5000 });
   const t = await tab('/toast.html');
   await t.key('card.show'); await sleep(900);

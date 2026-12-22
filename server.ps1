@@ -932,7 +932,8 @@ $beats = 0; $beatAt = [DateTime]::MinValue
 $Born = try { [DateTimeOffset]::new((Get-Process -Id $PID).StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() } catch { 0 }
 Write-Host "TunaToast $Version"
 Write-Host "Настройки:        http://127.0.0.1:$Port/   (откройте в браузере)"
-Write-Host "Адрес для OBS:    http://127.0.0.1:$Port/toast.html   (источник «Браузер», 1920 x 1080)"
+Write-Host "Тост для OBS:     http://127.0.0.1:$Port/toast.html?only=toast   (источник «Браузер», 900 x 340)"
+Write-Host "QR для OBS:       http://127.0.0.1:$Port/toast.html?only=card    (источник «Браузер», 640 x 520)"
 Write-Host "Файлы настроек:   $DataDir"
 Write-Host "Пока окно открыто, тост работает. Закройте окно, чтобы остановить."
 Log "сервер запущен: порт $Port, PowerShell $($PSVersionTable.PSVersion), Windows $([Environment]::OSVersion.Version)"

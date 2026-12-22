@@ -1136,9 +1136,11 @@ function toastWhy() {
   return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
 }
 function cardWhy() {
+  if (noLink()) return ['nolink', 'Ждёт ссылку от Spotify: нужен Spicetify, в рекламе ссылки нет'];
   if (cardOn) return ['shown', 'Показана'];
   const q = quiet();
   if (q) return ['quiet', 'Тихая сцена: ' + q];
+  if (blocked()) return ['offair', 'Нет эфира и записи'];
   if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR: карточка выйдет без кода'];
   if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
   return ['wait', 'Появляется по хоткею или из пульта'];
@@ -1147,7 +1149,7 @@ const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several
 // each source reports its own half: the toast its state, the card source the card's
 function report() {
   if (EMBED || DEMO) return;
-  const mine = ONLY === 'card' ? { card: { on: cardOn, why: cardWhy(), obs: !!window.obsstudio } } : { state: {
+  const mine = ONLY === 'card' ? { card: { on: cardOn && !noLink(), why: cardWhy(), obs: !!window.obsstudio } } : { state: {
     page: PAGE, view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
     why: toastWhy(), sceneKnown: Date.now() - scriptSeen < 6000 } };
@@ -1163,8 +1165,8 @@ setInterval(report, 2000);
 let view = 'hidden', pinned = false, scenario = false;
 try { pinned = !EMBED && Date.now() - localStorage.getItem('tunatoast:pinned') < 12 * 3600e3; } catch { /* storage is off */ }
 function keepPin() { try { if (pinned) localStorage.setItem('tunatoast:pinned', Date.now()); else localStorage.removeItem('tunatoast:pinned'); } catch { /* storage is off */ } }
-let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
-let scene = '', live = null, scriptSeen = 0, lastAnnounce = 0, midDone = '';
+let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0, byHand = false;
+let scene = '', live = null, scriptSeen = 0, lastAnnounce = Date.now(), midDone = '';
 const REST = { change: 'hidden', mini: 'mini', dim: 'dim', always: 'full', hotkey: 'hidden' };
 const VIEW_RU = { hidden: 'скрыт', full: 'показан', mini: 'свёрнут', dim: 'притушен' };
 const preview = () => EMBED && !scenario; // the settings preview keeps the card up while you edit it
@@ -1181,9 +1183,11 @@ function blocked() {
   return '';
 }
 function restView() {
-  if (!cur || (!cur.playing && S.hideOnPause)) return 'hidden';
+  if (!cur) return 'hidden';
   if (cur.key === hiddenKey && !preview()) return 'hidden'; // «Спрятать» is stronger than a pin, until the next track or an explicit show
-  if (pinned || preview()) return 'full';
+  if (pinned) return 'full';
+  if (!cur.playing && S.hideOnPause) return 'hidden';
+  if (preview()) return 'full';
   if (blocked()) return 'hidden';
   return REST[S.showMode] || 'hidden';
 }
@@ -1239,20 +1243,22 @@ function announce(why, force = false) {
   if (force) hiddenKey = '';
   const b = blocked() || (cur.key === hiddenKey && 'спрятан до следующего трека');
   if (b && !force) { log(`не показываю (${why}): ${b}`); return; }
+  byHand = force && !cur.playing; // asked for on pause: the pause does not cut it short
+  if (byHand) { clearTimeout(pauseTimer); pauseTimer = 0; }
   present('full', why, true);
   lastAnnounce = Date.now();
   clearTimeout(settleTimer);
-  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => { settleTimer = 0; present(restView(), `прошло ${S.showSec} с`); }, S.showSec * 1000);
+  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => { settleTimer = 0; byHand = false; present(restView(), `прошло ${S.showSec} с`); }, S.showSec * 1000);
 }
 
 let quietWas = false, cardPlan = '';
 let hiddenKey = ''; // «Спрятать»: this track stays away until «Показать» or the next one
 // a quiet scene puts the card away; one that stays up comes back after it
 function quietCard() {
-  const q = quiet();
+  const q = blocked();
   quietWas = !!q;
   if (q) { if (cardOn) { cardMuted = cardStays(); cardHide(q); } }
-  else if (cardMuted) { cardMuted = false; cardShow('тихая сцена позади'); }
+  else if (cardMuted) { cardMuted = false; cardShow('снова можно показывать'); }
 }
 // a changed schedule applies to the card that is already up, or already due
 function replanCard() {
@@ -1261,14 +1267,14 @@ function replanCard() {
   cardPlan = plan;
   if (EMBED || settingsRev < 0) return; // the first settings: the page's start takes care of the card
   clearTimeout(cardTimer);
-  if (cardStays()) { if (quiet()) cardMuted = true; else if (!cardOn) cardShow('новое расписание'); }
+  if (cardStays()) { if (blocked()) cardMuted = true; else if (!cardOn) cardShow('новое расписание'); }
   else { cardMuted = false; if (cardOn && S.cardShowSec > 0) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000); }
 }
 function settingsChanged() {
   if (preview()) return;
   replanCard();
   const was = quietWas;
-  if (!!quiet() !== was) quietCard();
+  if (!!blocked() !== was) quietCard();
   // a scene that has just become quiet takes the toast away even before its time is up
   if (!settleTimer || view !== 'full' || (quietWas && !was && !pinned)) present(restView(), 'новые настройки');
 }
@@ -1305,10 +1311,11 @@ function onTrack(t) {
   if (!t.playing) {
     if (!pauseLogged) { log('пауза'); pauseLogged = true; }
     // a skip passes through a short pause, so wait a moment before hiding
-    if (S.hideOnPause && view !== 'hidden' && !pauseTimer) pauseTimer = setTimeout(() => { pauseTimer = 0; present(restView(), 'пауза'); }, 2000);
+    if (S.hideOnPause && view !== 'hidden' && !pinned && !byHand && !pauseTimer) pauseTimer = setTimeout(() => { pauseTimer = 0; present(restView(), 'пауза'); }, 2000);
     return;
   }
   pauseLogged = false;
+  byHand = false;
   clearTimeout(pauseTimer); pauseTimer = 0;
   // a track first seen on pause (skipping passes through one) is still new when it plays
   if (changed || unannounced === t.key) {
@@ -1316,7 +1323,7 @@ function onTrack(t) {
     clearTimeout(playTimer);
     const key = t.key, wait = (S.minPlaySec || 0) * 1000;
     if (S.showMode === 'hotkey' && !preview()) present(restView(), 'новый трек, режим «по хоткею»');
-    else if (wait > 0 && !preview()) playTimer = setTimeout(() => { if (cur && cur.key === key && cur.playing) announce('новый трек'); }, wait);
+    else if (wait > 0 && !preview()) playTimer = setTimeout(() => { if (!cur || cur.key !== key) return; if (cur.playing) announce('новый трек'); else unannounced = key; }, wait);
     else announce('новый трек');
   } else if (resumed) {
     const away = (Date.now() - pausedAt) / 1000;
@@ -1344,14 +1351,19 @@ function setScene(name, from) {
   const now = blocked();
   quietCard();
   if (now && view !== 'hidden' && !pinned) present('hidden', now);
-  else if (was && !now && cur && cur.playing && S.showMode !== 'hotkey') announce('тихая сцена позади');
+  else if (was && !now) {
+    if (cur && cur.playing && S.showMode !== 'hotkey') announce('тихая сцена позади');
+    else if (view === 'hidden') present(restView(), 'тихая сцена позади'); // not one asked for by hand in the quiet scene
+  }
 }
 function setLive(on, from) {
   if (on === live) return;
   const first = live === null;
   live = on;
   log(on ? `идёт эфир или запись (${from})` : `эфир и запись остановлены (${from})`);
+  quietCard();
   if (on && !first && S.onLive && S.showMode !== 'hotkey' && cur && cur.playing) announce('начало эфира');
+  else if (on && view === 'hidden') present(restView(), 'эфир начался');
   else if (!on && blocked() && view !== 'hidden' && !pinned) present('hidden', blocked());
 }
 let streaming = false, recording = false;
@@ -1484,7 +1496,7 @@ let cardStarted = false;
 function startCard() {
   if (ONLY !== 'card' || cardStarted) return;
   cardStarted = true;
-  if (cardStays()) { if (quiet()) cardMuted = true; else cardShow('источник карточки'); }
+  if (cardStays()) { if (blocked()) cardMuted = true; else cardShow('источник карточки'); }
 }
 const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
   '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--fx', '--enter', '--exit',
@@ -1539,7 +1551,7 @@ function renderCard() {
     '--card-origin': { l: 'left center', r: 'right center', t: 'center top', b: 'center bottom' }[S.cardSide],
     '--qr': toastQRSide(S) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
   }).forEach(([k, x]) => card.style.setProperty(k, x));
-  card.className = `card side-${S.cardSide} ${layout} cs-${st}` + (cardOn ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
+  card.className = `card side-${S.cardSide} ${layout} cs-${st}` + (cardOn && !noLink() ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
   cardIdle();
   card.querySelector('.cpat').className = 'cpat' + (S.pattern === 'halftone' ? ' fade' : '');
   card.querySelector('.ct').classList.toggle('boxed', S.tBox === 'box'); card.querySelector('.cs').classList.toggle('boxed', S.aBox === 'box');
@@ -1591,11 +1603,13 @@ function cardLink() {
   const l = cur && cur.links && cur.links[S.cardSource];
   return l || (DEMO ? `https://open.spotify.com/${S.cardSource}/4uLU6hMCjMI75M1A2tKUQC` : '');
 }
+// a card that follows the track has nothing to show without its link: it stays on, but out of the picture, until one comes
+function noLink() { return !EMBED && S.cardSource !== 'custom' && !cardLink(); }
 function followLink() { if (S.cardSource !== 'custom' && cardLink() + '|' + S.cardQRStyle !== cardKey) renderCard(); }
 function cardShow(why) {
   if (ONLY === 'toast') return; // the card lives in its own source
   cardOn = true; cardLast = Date.now();
-  card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
+  card.classList.remove('show'); void card.offsetWidth; card.classList.toggle('show', !noLink());
   clearTimeout(cardTimer);
   if (S.cardShowSec > 0 && !EMBED && !cardStays()) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
   log(`карточка показана: ${why}`); reportState();
@@ -1702,7 +1716,7 @@ new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilt
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
 // a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
 function fitStage() {
-  const frame = Math.max(innerWidth, innerHeight) >= 1280; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
+  const frame = Math.max(innerWidth, innerHeight) >= 1280 && Math.min(innerWidth, innerHeight) >= 720; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
   const k = frame ? Math.min(innerWidth, innerHeight) / 1080 : 1, b = document.body.style;
   if (EMBED || !k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = ''; return; }
   Object.assign(b, { transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
