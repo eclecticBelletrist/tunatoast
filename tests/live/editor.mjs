@@ -50,6 +50,15 @@ try {
   await mock({ settingsFail: false });
   check('save is blocked when settings did not load', (await (await fetch(BASE + '/api/settings')).json()).cardLink === 'keep.me', await c.ev(`document.getElementById('status').textContent`));
 
+  // a fresh install: the server answers {} and OBS shows the defaults, so what is on air is known
+  await fetch(BASE + '/api/settings', { method: 'POST', body: '{}' });
+  const virgin = await tab();
+  await virgin.ev(`set({ width: 500 })`);
+  const fresh = await virgin.ev(`document.getElementById('status').textContent`);
+  check('first edit of a fresh install: what is in OBS is known', fresh.startsWith('Есть несохранённые изменения') && !fresh.includes('неизвестно'), fresh);
+  const dim = await virgin.ev(`TOAST_PRESETS.find((p) => p.id === 'cover').settings.bgOpacity`);
+  check('«По обложке» lets the cover show through', dim === 0.45, dim);
+
   // a template changes the look only
   const d = await tab();
   await d.ev(`set({ cardLink: 'https://my.link/', side: 't', quietScenes: 'Пауза', showMode: 'always' }); usePreset('neon')`);

@@ -1297,7 +1297,7 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'eye', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране. «Проиграть» показывает только анимацию', 'Длительность', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране', 'Длительность', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
      pct('dimOpacity', 'Яркость притушенного: 100% — как обычная плашка', { when: (s) => s.showMode === 'dim' })],
     { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
@@ -1320,7 +1320,7 @@ const SECTIONS = [
     }]] },
     { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него ссылки нет, и карточка не покажется. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
     { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
-    { t: 'note', kind: 'warn', text: 'Ссылка пустая: карточка выйдет **без QR**.', when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).empty },
+    { t: 'note', kind: 'warn', text: 'Впишите ссылку: без неё **карточки в эфире не будет**. В превью — пример.', when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).empty },
     { t: 'note', kind: 'warn', text: (s) => { const i = toastQRInfo(s.cardLink); return `Ссылка не поместится в QR: **${i.bytes} байт**, предел **${i.max}**. Кириллица занимает два байта на букву. Карточка выйдет без QR: сократите ссылку.`; }, when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).tooLong },
     { t: 'note', kind: 'warn', text: (s) => `Сейчас Spotify не отдал ссылку на ${{ track: 'трек', album: 'альбом', artist: 'исполнителя' }[s.cardSource]}: в эфире карточка **спрячется**, пока ссылки нет. В превью показан пример.`, when: (s) => s.cardSource !== 'custom' && LIVE.known && !(LIVE.links && LIVE.links[s.cardSource]) },
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
@@ -2919,7 +2919,11 @@ async function load() {
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
     refresh(); push();
     fromFile(saved, text); draftChanged();
-  } else usePreset(TOAST_PRESETS[0].id);
+  } else {
+    usePreset(TOAST_PRESETS[0].id);
+    // no settings yet: what is on air is the defaults, the very thing just put into the form
+    if (SERVED && loaded) { confirmed = snap(); draftChanged(); }
+  }
 }
 
 // What the form is based on and what is saved. settingsRev: the revision of the document the form grew from (null: unknown); a save over a

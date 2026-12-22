@@ -121,7 +121,8 @@ function Find-Session {
     }
     $sessions = $script:Manager.GetSessions()
     foreach ($s in $sessions) {
-        if ($s.SourceAppUserModelId.ToLowerInvariant().Contains('spotify')) { return $s }
+        # the two names Spotify registers under (the installer and the Store); -in ignores case
+        if ($s.SourceAppUserModelId -in 'Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify') { return $s }
     }
     return $null
 }

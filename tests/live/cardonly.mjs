@@ -6,7 +6,7 @@ const port = 9352;
 const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}cardprof`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
-const setS = (o) => fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify(o) });
+const setS = (o) => fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ cardLink: 'https://example.com/', ...o }) });
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
 async function tab(url) {

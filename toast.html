@@ -1136,6 +1136,7 @@ function toastWhy() {
   return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
 }
 function cardWhy() {
+  if (noLink() && S.cardSource === 'custom') return ['nolink', 'Впишите ссылку для QR в настройках'];
   if (noLink()) return ['nolink', `${cardOn ? 'Ждёт ссылку' : 'Нет ссылки'} от Spotify: нужен Spicetify, в рекламе ссылки нет`];
   if (cardOn) return ['shown', 'Показана'];
   const q = quiet();
@@ -1145,14 +1146,19 @@ function cardWhy() {
   if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
   return ['wait', 'Появляется по хоткею или из пульта'];
 }
+// OBS tells only about a change: until then, a page it has loaded hidden is off air
+let sourceActive = null;
+const offscene = () => sourceActive === false || (sourceActive === null && !!window.obsstudio && document.hidden);
+const OFFSCENE = ['offscene', 'Источника нет на сцене в эфире'];
 const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several toast sources
 // each source reports its own half: the toast its state, the card source the card's
 function report() {
   if (EMBED || DEMO) return;
-  const mine = ONLY === 'card' ? { card: { on: cardOn && !noLink(), waiting: cardOn && noLink(), why: cardWhy(), obs: !!window.obsstudio } } : { state: {
-    page: PAGE, view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
+  const off = offscene();
+  const mine = ONLY === 'card' ? { card: { on: !off && cardOn && !noLink(), waiting: !off && cardOn && noLink(), why: off ? OFFSCENE : cardWhy(), obs: !!window.obsstudio } } : { state: {
+    page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
-    why: toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
+    why: off ? OFFSCENE : toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }
 setInterval(report, 2000);
@@ -1395,6 +1401,7 @@ addEventListener('obsRecordingStarted', () => { recording = true; liveFrom('OBS'
 addEventListener('obsRecordingStopped', () => { recording = false; liveFrom('OBS'); });
 addEventListener('obsSourceActiveChanged', (e) => {
   const on = !!(e.detail && e.detail.active);
+  sourceActive = on;
   log(on ? 'источник с тостом вышел в эфир' : 'источник с тостом ушёл из эфира');
   if (on && S.onScene && S.showMode !== 'hotkey' && cur && cur.playing) announce('сцена с тостом в эфире');
 });
@@ -1620,12 +1627,13 @@ function fitCard() {
 }
 // your own link, or the playing track's, album's or artist's from Spicetify (an example one in the preview)
 function cardLink() {
-  if (S.cardSource === 'custom') return S.cardLink;
+  // the preview shows an example code until the streamer has typed their own link; on air there is no card without one
+  if (S.cardSource === 'custom') return !toastQRInfo(S.cardLink).empty ? S.cardLink : EMBED || DEMO ? 'https://example.com/' : '';
   const l = cur && cur.links && cur.links[S.cardSource];
   return l || (DEMO ? `https://open.spotify.com/${S.cardSource}/4uLU6hMCjMI75M1A2tKUQC` : '');
 }
-// a card that follows the track has nothing to show without its link: it stays on, but out of the picture, until one comes
-function noLink() { return !EMBED && S.cardSource !== 'custom' && !cardLink(); }
+// a card has nothing to show without its link: it stays on, but out of the picture, until one comes
+function noLink() { return !EMBED && !cardLink(); }
 // no link: the card leaves as it was, code and all; with one again it is drawn anew
 function followLink() {
   if (S.cardSource === 'custom') return;

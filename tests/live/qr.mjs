@@ -46,9 +46,9 @@ try {
   await setS({ cardLink: 'Я'.repeat(334) });
   check('Cyrillic over the limit: the note says 668 bytes', await has(/668 байт/), await notes());
   await setS({ cardLink: '    ' });
-  check('spaces alone: «empty» and no size note', (await has(/пустая/)) && !(await has(/px на модуль/)), await notes());
+  check('spaces alone: asks for the link and no size note', (await has(/Впишите ссылку/)) && !(await has(/px на модуль/)), await notes());
   await setS({ cardLink: ascii(40) });
-  check('a fitting link: no warning', !(await has(/не поместится/)) && !(await has(/пустая/)), await notes());
+  check('a fitting link: no warning', !(await has(/не поместится/)) && !(await has(/Впишите ссылку/)), await notes());
 
   await setS({ cardLink: ascii(60), cardStyle: 'capsule', cardQR: 96, cardTitleOn: true, cardTitle: 'Заходи', cardTextOn: true, cardText: 'x' });
   const n1 = await notes();

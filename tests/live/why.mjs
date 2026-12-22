@@ -57,11 +57,24 @@ try {
   await ev2(`cardHide('тест'); 1`);
   await setS({ ...base, cardLink: '' }); await sleep(1500);
   check('no link: no QR, said so', (await w())[1] === 'nolink', await w());
+  await ev2(`cardShow('тест'); 1`); await sleep(300);
+  const empty = await ev2(`[document.querySelector('.card').classList.contains('show'), cardWhy()[1], TOAST_DEFAULTS.cardLink + TOAST_DEFAULTS.cardText]`);
+  check('no link: no card on air, and it asks for the link', empty[0] === false && empty[1].includes('Впишите ссылку') && empty[2] === '', empty);
+  await ev2(`cardHide('тест'); 1`);
   // what is sent
   await setS(base); await sleep(1500);
   await sleep(2300);
   const posted = await (await fetch(BASE + '/api/log')).json();
   check('the state sent with the journal carries each source\'s reason and whether the scene is known', Array.isArray(posted.toast?.why) && typeof posted.toast?.sceneKnown === 'boolean' && Array.isArray(posted.card?.why), posted);
+  // OBS takes the card source off air: the report must not claim it is on screen
+  const air = (on) => ev2(`dispatchEvent(new CustomEvent('obsSourceActiveChanged', { detail: { active: ${on} } })); 1`);
+  const cardReport = async () => (await (await fetch(BASE + '/api/log')).json()).card;
+  await air(false); await sleep(2300);
+  const off = await cardReport();
+  check('a source off air: not reported as shown', off.on === false && off.why[0] === 'offscene', off);
+  await air(true); await sleep(2300);
+  const back = await cardReport();
+  check('a source on air again: its own reason', back.why[0] !== 'offscene', back);
   check('no script errors', errors.length === 0, errors.slice(0, 2));
 } catch (err) { console.log('FAIL exception', err); fails++; }
 ch.kill();
