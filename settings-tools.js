@@ -130,7 +130,7 @@ const srcPop = document.getElementById('srcpop'), srcBtn = document.getElementBy
 const srcItems = () => [...srcPop.querySelectorAll('a[href], button')];
 const srcToggle = (open = srcPop.hidden) => {
   srcPop.hidden = !open; srcBtn.setAttribute('aria-expanded', String(open));
-  if (open) (srcItems()[0] || srcPop).focus();
+  if (open) { sources(); (srcItems()[0] || srcPop).focus(); } // the toast's box follows the settings
 };
 srcPop.tabIndex = -1;
 // the popover sits under «Подключить», so Tab goes through it from there and on to «Журнал»
@@ -160,7 +160,7 @@ function sources() {
   }
   const list = [['TunaToast', 'Тост', '?only=toast'], ['TunaToast QR', 'Карточка с QR', '?only=card']];
   for (const [name, what, q] of list) {
-    const [w, h] = BOXES[q.slice(6)];
+    const [w, h] = q.endsWith('card') ? CARD_BOX : toastBox(S);
     const url = TOAST_URL + q, drag = `${url}&layer-name=${encodeURIComponent(name)}&layer-width=${w}&layer-height=${h}`;
     const c = make('div', 'src', `<a class="tile" href="${drag}" draggable="true" title="Схватите и бросьте в окно сцены OBS: источник добавится сам, ${w} × ${h}">${svg('drag')}</a>
       <div class="body"><div class="name">${name} <small>${what}</small></div>

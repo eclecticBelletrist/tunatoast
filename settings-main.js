@@ -1,5 +1,7 @@
 // ---- Просто / Всё: the simple mode keeps three sections and the main controls in them
-let EXPERT = store.get('tunatoast:expert') === '1';
+// opened from the dock in OBS: «Просто», whatever was chosen last time (the choice stays)
+const FROM_DOCK = new URLSearchParams(location.search).has('dock');
+let EXPERT = !FROM_DOCK && store.get('tunatoast:expert') === '1';
 const SIMPLE_SECTIONS = ['Когда показывать', 'Карточка с QR'];
 const SIMPLE_KEYS = new Set(['cardStyle', 'showMode', 'showSec', 'dimOpacity', 'hideOnPause',
   'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardSide', 'cardShowSec', 'cardEvery']);
@@ -21,6 +23,9 @@ const STEPS = [
   { t: 'note', text: 'Где тост стоит на экране, задаётся в OBS: перетащите источник мышью.' },
   ] },
   { title: '4. Внешний вид', fixed: true, when: simple, rows: [
+  { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
+  [{ t: 'flip', label: 'Обложка', read: (s) => s.media === 'cover', write: (on) => ({ media: on ? 'cover' : 'none' }) },
+   { t: 'flip', label: 'Полоса прогресса', read: (s) => s.progress !== 'none', write: (on) => ({ progress: !on ? 'none' : baseOf().settings.progress !== 'none' ? baseOf().settings.progress : 'inline' }) }],
   num('width', 'Ширина', 'width', 200, 760, 4, 'px'),
   { t: 'font', key: 'tFont', also: ['aFont'], cap: 'Шрифт названия и исполнителя' },
   [num('titleSize', 'Размер названия', 'Название', 9, 72, 1, 'px'), num('artistSize', 'Размер исполнителя', 'Исполнитель', 9, 72, 1, 'px')],

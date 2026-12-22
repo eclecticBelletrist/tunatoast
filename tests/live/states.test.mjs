@@ -402,4 +402,43 @@ add('card links', { settings: { cardSource: 'album', showMode: 'always' }, track
   s.check('the chosen link reaches the card', got === 'https://open.spotify.com/album/Y', got);
 });
 
+// «Показать тост для примера» in the OBS script window: a sample when nothing plays, off air it enters three times
+add('sample', { settings: { ...quick, showSec: 1, minPlaySec: 1 }, track: { hasTrack: false }, only: 'toast' }, async (s) => {
+  const press = (id, again = true) => (s) => s.t.emit('tunaToast:command', { cmd: 'toast.sample', id, again });
+  // entrances that can be seen: «show» going on after a frame without it
+  await s.t.ev(`window.__in = 0; let on = false; new MutationObserver(() => { const now = el.classList.contains('show'); if (now && !on) __in++; on = now; })
+    .observe(el, { attributes: true, attributeFilter: ['class'] }); 1`);
+  const entered = async (label, n) => { const got = await s.t.ev('__in'); s.check(label, got === n, got); };
+  await s.run([
+    ['shown with nothing playing', press('1'), full],
+    ['«nothing plays» and showSec do not take it away', [wait(2500), (s) => s.t.sync()], full],
+    ['still up after the third entrance', wait(4500), full],
+  ]);
+  await entered('it entered three times', 3);
+  await s.run([['«Спрятать» takes it', key('toast.hide'), hidden]]);
+  await s.run([['put away between entrances, it stays away', [press('2'), key('toast.hide'), wait(3500)], hidden]]);
+  await entered('one entrance of the second sample', 4);
+  await s.run([['shown again, then on air', [press('3'), live(true), wait(3500)], full]]);
+  await entered('no replays on air', 5);
+  await s.run([['without «again», once', [key('toast.hide'), live(false), press('4', false), wait(3500)], full]]);
+  await entered('one entrance', 6);
+});
+
+// OBS gives every browser source «body { margin: 0px auto }»: a body narrowed by «Размер» must stay at the left
+add('size under the css of OBS', { settings: { ...quick, size: 1.5 }, only: 'toast' }, async (s) => {
+  await s.t.ev(`document.head.insertAdjacentHTML('beforeend', '<style>body { margin: 0px auto; overflow: hidden; }</style>'); 1`);
+  const x = await s.t.ev('document.body.getBoundingClientRect().x');
+  s.check('the body is not pushed aside', x === 0, x);
+});
+
+// the dock's «Показать тост»: the sample while nothing is sent out, a usual showing on air
+add('dock show', { settings: { ...quick, showSec: 1 }, track: { playing: false }, only: 'toast' }, async (s) => {
+  await s.t.ev(`window.__samples = 0; const real = sample; sample = (again) => { __samples++; return real(again); }; 1`);
+  const samples = async (label, n) => { const got = await s.t.ev('__samples'); s.check(label, got === n, got); };
+  await s.run([['off air', [live(false), key('toast.hide'), mocked({ cmd: { n: 1, cmd: 'toast.show' } })], full]]);
+  await samples('is the sample', 1);
+  await s.run([['on air', [key('toast.hide'), live(true), mocked({ cmd: { n: 2, cmd: 'toast.show' } })], full]]);
+  await samples('is a usual showing', 1);
+});
+
 await run(br);

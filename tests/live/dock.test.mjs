@@ -92,7 +92,7 @@ add('lost and slow', async (s) => {
   s.check('every command button is put away', (await dis()).every(Boolean), await dis());
   await s.m.set({ nowFail: false });
   await s.is('back without a reload: current data, buttons usable', async () => [await lost(), await s.txt('title'), await pinned(), await usable()], (v) => !v[0] && v[1] === 'Song A' && v[2] && v[3]);
-  s.check('the like button is back with its tip', await s.ev(`document.getElementById('like').title`) === 'Лайк');
+  s.check('the like button is back with its tip', await s.ev(`document.getElementById('like').title`) === 'Убрать из любимых');
 
   // slow answers do not overlap and an old one does not lie over a new one
   await s.m.set({ nowLag: 1800 }); await s.ev(`window.__polls = 0`); await sleep(7000);
@@ -127,7 +127,7 @@ add('what is on air', async (s) => {
   await reason({ ...base, why: ['no-track', 'Трека нет: Spotify ничего не играет или не найден'] }, /трека нет/, 'no track');
   await reason({ ...base, sceneKnown: false, script: false, why: quiet }, /Скрипт OBS не отвечает: сцена и эфир неизвестны/, 'the OBS script gone quiet: the scene is unknown');
   await sleep(5500); await s.report({ ...base, why: ['hand', 'Спрятан вручную'] });
-  await says('a card source that stopped reporting is not guessed at', /QR: источник в OBS не на связи/);
+  await says('a card source that stopped reporting is not guessed at', /Карточки нет в OBS/);
   await s.set({ toastAgoMs: 9000 });
   await s.is('a toast that is silent: said so, with no old reason', why, (v) => /Тост в OBS не отвечает/.test(v) && !/спрятан вручную/.test(v));
   // two toast sources: the status line says there are two, not only the one that spoke last
@@ -215,13 +215,13 @@ add('what a button says', async (s) => {
   await s.click('[data-sp=toggle]'); await sleep(100); await s.click('[data-sp=toggle]'); await sleep(300); await s.m.set({ playing: false });
   await says('two quick toggles: no claim which of them is seen', (v) => /по быстрым нажатиям/.test(v));
   await s.click('[data-sp=like]'); await sleep(300); await s.m.set({ liked: true });
-  await says('like: the heart is told, not claimed', (v) => v === 'Лайк поставлен');
+  await says('like: the heart is told, not claimed', (v) => v === 'Добавлено в любимые');
   await s.click('#toast');
   await says('a command for the toast is only «sent»', (v) => v === 'Отправлено тосту');
   await s.click('#card');
-  await says('the card button says when no card source listens', (v) => /карточка в OBS не на связи/.test(v));
+  await says('the card button says when no card source listens', (v) => /карточка в OBS не отвечает/.test(v));
   await s.set({ toastAgoMs: 60000 }); await s.click('#toast');
-  await says('and says so when no toast listens', (v) => /не на связи/.test(v));
+  await says('and says so when no toast listens', (v) => /не отвечает/.test(v));
 });
 
 // a late answer of an earlier press says nothing over a newer one, and leaves its watch alone

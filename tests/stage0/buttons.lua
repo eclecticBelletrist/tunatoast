@@ -13,7 +13,8 @@ obs.obs_sceneitem_is_group = function(i) return i.group ~= nil end
 obs.obs_sceneitem_group_get_scene = function(i) return i.group end
 local written
 local alive = "11 3"
-obs.os_quick_read_utf8_file = function() return alive end
+local saved -- settings.json
+obs.os_quick_read_utf8_file = function(path) if path:find("settings.json", 1, true) then return saved end return alive end
 obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
 obs.obs_scene_find_source = function(_, name) for _, i in ipairs(items) do if i.source.name == name then return i end end end
 obs.obs_get_source_by_name = function(name) for _, s in ipairs(sources) do if s.name == name then return s end end end
@@ -22,6 +23,7 @@ obs.obs_data_set_string = function(d, k, v) d[k] = v end
 obs.obs_data_set_int = obs.obs_data_set_string; obs.obs_data_set_bool = obs.obs_data_set_string
 obs.obs_data_get_string = function(d, k) return d[k] or "" end
 obs.obs_data_get_bool = function(d, k) return d[k] == true end
+obs.obs_data_get_int = function(d, k) return d[k] or 0 end
 obs.obs_data_release = function() end
 local failCreate = false
 obs.obs_source_create = function(_, name, s) if failCreate then return nil end local src = { name = name, settings = s, updates = 0 }; table.insert(sources, src); return src end
@@ -54,7 +56,22 @@ obs.calldata_create = function() return {} end
 obs.calldata_set_string = function() end; obs.calldata_destroy = function() end; obs.proc_handler_call = function() return true end
 obs.obs_frontend_streaming_active = function() return false end
 obs.obs_frontend_recording_active = function() return false end
-obs.timer_add = function(fn) timer = fn end
+obs.obs_frontend_virtualcam_active = function() return false end
+obs.obs_frontend_replay_buffer_active = function() return false end
+obs.obs_frontend_get_scenes = function() return { { scene = true } } end
+obs.OBS_BOUNDS_NONE = 0
+obs.obs_sceneitem_get_bounds_type = function(i) return i.bounds and 2 or 0 end
+obs.obs_sceneitem_get_bounds = function(i, v) v.x, v.y = i.bounds.x, i.bounds.y end
+obs.obs_sceneitem_set_bounds = function(i, v) i.bounds = { x = v.x, y = v.y } end
+obs.obs_sceneitem_get_scale = function(i, v) v.x, v.y = i.scale or 1, i.scale or 1 end
+obs.obs_sceneitem_get_rot = function(i) return i.rot or 0 end
+obs.obs_sceneitem_get_pos = function(i, v) v.x, v.y = i.pos.x, i.pos.y end
+obs.obs_sceneitem_get_alignment = function(i) return i.align or 5 end
+obs.obs_sceneitem_group_enum_items = function(i) return i.group.items end
+local later
+obs.timer_add = function(fn, ms) if ms == 3000 then later = fn else timer = fn end end
+obs.remove_current_callback = function() later = nil end
+obs.obs_source_showing = function(src) return src.hidden ~= true end
 local press = {}
 obs.obs_hotkey_register_frontend = function(id, _, fn) press[id] = fn return 1 end
 obs.obs_data_get_array = function() return {} end
@@ -75,8 +92,8 @@ local B = "http://127.0.0.1:8787/toast.html"
 buttons.add(); buttons.add()
 check("the toast is added once", #items == 1)
 check("the second press says it is there already", said.text:find("уже есть", 1, true) ~= nil)
-check("a small source of its own, full scale on a vertical canvas", sources[1].settings.width == 900 and sources[1].settings.height == 340 and items[1].scale == 1)
-check("the toast starts at the bottom right", items[1].pos.x == 180 and items[1].pos.y == 1580)
+check("a small source of its own, full scale on a vertical canvas", sources[1].settings.width == 640 and sources[1].settings.height == 260 and items[1].scale == 1)
+check("the toast starts at the bottom right", items[1].pos.x == 440 and items[1].pos.y == 1660)
 local sent
 obs.calldata_set_string = function(_, k, v) if k == "jsonString" then sent = v end end
 timer()
@@ -85,8 +102,72 @@ buttons.addcard(); timer()
 check("the card source is a second one, at the top right", #items == 2 and sources[2].settings.url == B .. "?only=card" and sources[2].settings.width == 640 and sources[2].settings.height == 520 and items[2].pos.x == 440 and items[2].pos.y == 0)
 check("the toast source is left as it was", sources[1].updates == 0)
 items, sources, canvas = {}, {}, { 1280, 720 }; buttons.add()
-check("720p: the same box scaled down", sources[1].settings.width == 900 and sources[1].settings.height == 340 and math.abs(items[1].scale - 2 / 3) < 1e-9)
-check("720p: still inside the canvas", math.abs(items[1].pos.x - 680) < 1e-9 and math.abs(items[1].pos.y - (720 - 340 * 2 / 3)) < 1e-9)
+check("720p: the same box scaled down", sources[1].settings.width == 640 and sources[1].settings.height == 260 and math.abs(items[1].scale - 2 / 3) < 1e-9)
+check("720p: still inside the canvas", math.abs(items[1].pos.x - (1280 - 640 * 2 / 3)) < 1e-9 and math.abs(items[1].pos.y - (720 - 260 * 2 / 3)) < 1e-9)
+
+-- «Размер»: the box follows, the corner stays
+local function added() items, sources, saved, canvas = {}, {}, nil, { 1920, 1080 }; buttons.add(); return sources[1].settings, items[1] end
+local box, item = added()
+timer()
+check("no saved settings: the box is left alone", sources[1].updates == 0)
+saved = '{"size":1.5,"width":400}'; timer(); timer()
+check("a bigger size makes a bigger box, once", box.width == 960 and box.height == 390 and sources[1].updates == 1)
+check("at the bottom right the corner stays", item.pos.x + 960 == 1920 and item.pos.y + 390 == 1080)
+item.pos = { x = 0, y = 0 }; saved = '{"size":1,"width":760}'; timer()
+check("a plate wider than the box widens it; at the top left it grows right and down", box.width == 860 and box.height == 260 and item.pos.x == 0 and item.pos.y == 0)
+box.width = 1000; saved = '{"size":2}'; timer()
+check("a box changed by hand is left alone", box.width == 1000 and box.height == 260)
+saved = '{"size":'; box.width = 860; timer()
+check("half a file changes nothing", box.width == 860)
+sources = { { name = "TunaToast", settings = { url = "http://127.0.0.1:8787/toast.html?only=toast", width = 900, height = 340 }, updates = 0 } }
+items = { { source = sources[1], pos = { x = 1020, y = 740 }, align = 5 } }
+saved = '{"artistSize":14,"size":1.5}'; timer()
+check("a box of an earlier version grows from its own measure", sources[1].settings.width == 1350 and sources[1].settings.height == 510 and items[1].pos.x == 570 and items[1].pos.y == 570)
+added(); items[1].bounds = { x = 320, y = 130 }; items[1].pos = { x = 1600, y = 950 }
+saved = '{"size":2}'; timer()
+check("an item fitted into bounds: the bounds grow", items[1].bounds.x == 640 and items[1].bounds.y == 260 and items[1].pos.x == 1280 and items[1].pos.y == 820)
+saved = '{"size":1.5}'; items, sources = {}, {}; buttons.add()
+check("added after the size was chosen: the box is made for it", sources[1].settings.width == 960 and sources[1].settings.height == 390)
+saved = nil
+
+-- a source near the middle stays in the middle, not at its left edge
+added(); items[1].pos = { x = 625, y = 820 }
+saved = '{"size":1.5}'; timer()
+check("a source near the middle grows both ways", items[1].pos.x == 465 and items[1].pos.y == 690)
+-- Studio Mode: the program shows a copy of the scene, its items move too
+local program = {}
+obs.obs_get_output_source = function() return { transition = true } end
+obs.obs_transition_get_active_source = function() return { items = program } end
+added(); program[1] = { source = sources[1], pos = { x = 1280, y = 820 }, align = 5 }
+studio, saved = true, '{"size":1.5}'; timer()
+check("Studio Mode: the copy on air keeps its corner", program[1].pos.x == 960 and program[1].pos.y == 690 and items[1].pos.x == 960)
+added(); program = items
+studio, saved = true, '{"size":1.5}'; timer()
+check("Studio Mode without a copy: moved once", items[1].pos.x == 960 and items[1].pos.y == 690)
+studio, saved = false, nil
+
+-- the sample button
+local cmds = {}
+obs.calldata_set_string = function(_, k, v) if k == "jsonString" then cmds[#cmds + 1] = v end end
+sources, items = {}, {}; buttons.sample()
+check("no toast source: the button says to add one", said.text:find("сначала", 1, true) ~= nil)
+buttons.add(); cmds = {}; buttons.sample()
+check("the sample is asked for, to enter again", cmds[#cmds]:find('"cmd":"toast.sample"', 1, true) and cmds[#cmds]:find('"again":true', 1, true))
+sources[1].hidden = true; buttons.sample()
+check("a toast that is not on screen here is not reported as shown", said.text:find("не видно", 1, true) ~= nil)
+sources, items, cmds, later = {}, {}, {}, nil; buttons.add()
+check("after adding, the sample waits for the page to load", #cmds == 0 or not cmds[#cmds]:find("toast.sample", 1, true))
+later()
+check("and then is asked for", cmds[#cmds]:find('"cmd":"toast.sample"', 1, true) ~= nil and later == nil)
+later = nil; buttons.add()
+check("a toast already there is not shown again by «Добавить»", later == nil)
+obs.obs_frontend_streaming_active = function() return true end
+buttons.sample()
+check("on air: once, and the button says so", not cmds[#cmds]:find("again", 1, true) and said.text:find("эфир", 1, true) ~= nil)
+sources, items, later = {}, {}, nil; buttons.add()
+check("on air: nothing is shown unasked after adding", later == nil)
+obs.obs_frontend_streaming_active = function() return false end
+canvas = { 1280, 720 }
 studio, previewed = true, 0; items, sources = {}, {}; buttons.add()
 check("Studio Mode: added to the preview scene", previewed == 1 and #items == 1)
 studio = false

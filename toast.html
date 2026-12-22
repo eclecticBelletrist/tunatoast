@@ -725,6 +725,7 @@ function applySettings(next) {
   catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; paintSettings(); }
 }
 function paintSettings() {
+  fitStage(); // «Размер» changes how much room the text has
   for (const f of [S.tFont, S.aFont, S.hSame ? '' : S.hFont]) if (f) loadToastFont(f);
 
   const mw = S.mediaStroke;
@@ -1144,7 +1145,7 @@ function cardWhy() {
   if (blocked()) return ['offair', 'Нет эфира и записи'];
   if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR: карточка выйдет без кода'];
   if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
-  return ['wait', 'Появляется по хоткею или из пульта'];
+  return ['wait', 'Появляется по горячей клавише или из пульта'];
 }
 // OBS tells only about a change: until then, a page it has loaded hidden is off air
 let sourceActive = null;
@@ -1172,6 +1173,7 @@ let view = 'hidden', pinned = false, scenario = false;
 try { pinned = !EMBED && Date.now() - localStorage.getItem('tunatoast:pinned') < 12 * 3600e3; } catch { /* storage is off */ }
 function keepPin() { try { if (pinned) localStorage.setItem('tunatoast:pinned', Date.now()); else localStorage.removeItem('tunatoast:pinned'); } catch { /* storage is off */ } }
 let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
+let replayTimers = []; // the sample's further entrances
 // brought up in full by a trigger ('auto') or asked for while the music was paused ('hand'), until its time is up or something takes it down
 let raised = '';
 let scene = '', live = null, scriptSeen = 0, keys = {}, lastAnnounce = Date.now(), midDone = '';
@@ -1240,6 +1242,7 @@ function present(next, why, replay = false) {
   view = next;
   clearTimeout(morphTimer);
   if (next === 'hidden') {
+    replayTimers.forEach(clearTimeout); // a sample put away stays away
     el.classList.remove('show', 'dim', 'morph');
   } else if (prev === 'hidden' || (replay && prev === next)) {
     // enter: straight into the target form, with the entrance restarted
@@ -1407,7 +1410,7 @@ addEventListener('obsSourceActiveChanged', (e) => {
 });
 // the hotkeys script reports every 2 s: the scene on air and whether OBS streams or records
 function scriptState(d) {
-  if (Date.now() - scriptSeen > 6000) log('скрипт хоткеев OBS на связи');
+  if (Date.now() - scriptSeen > 6000) log('скрипт OBS на связи');
   scriptSeen = Date.now();
   keys = d.keys || {};
   setScene(d.scene, 'скрипт');
@@ -1429,23 +1432,50 @@ function relayed(r) {
       const key = c.id || 'n' + c.n;
       if (seenPress.has(key)) continue;
       seenPress.add(key); if (seenPress.size > 64) seenPress.delete(seenPress.values().next().value);
-      if (c.t >= pageStart) command(c.cmd, 'хоткей', c.id);
-    } else if (scriptN >= 0 && c.n > scriptN) command(c.cmd, 'хоткей', c.id);
+      if (c.t >= pageStart) command(c.cmd, 'горячая клавиша', c.id);
+    } else if (scriptN >= 0 && c.n > scriptN) command(c.cmd, 'горячая клавиша', c.id);
   }
   scriptN = Math.max(scriptN, 0, ...cmds.filter((c) => typeof c.t !== 'number').map((c) => c.n)); // what was pressed before this page opened stays
 }
-addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'хоткей', e.detail && e.detail.id));
+addEventListener('tunaToast:command', (e) => command(e.detail && e.detail.cmd, 'горячая клавиша', e.detail && e.detail.id, e.detail && e.detail.again));
 if (window.obsstudio) {
   log(`в OBS: obs-browser ${window.obsstudio.pluginVersion || '?'}`);
   try { window.obsstudio.getStatus((st) => { streaming = !!st.streaming; recording = !!st.recording; liveFrom('статус OBS'); }); } catch { /* no permission */ }
 }
 
-function command(cmd, from, id) {
+// «Показать тост для примера» in the OBS script window: the current track, or a made-up one when nothing plays
+const SAMPLE = 'sample';
+const SAMPLE_MS = 15000; // long enough to drag the source into place
+const REPLAY_MS = 3000; // off air it enters three times: whoever pressed was looking at the OBS window, not at the frame
+let sampleTimer = 0;
+function sample(again) {
+  const ms = Math.max(SAMPLE_MS, S.showSec * 1000);
+  if (!cur) onTrack({ key: SAMPLE, title: 'Название трека', artist: 'Исполнитель', cover: '', durationMs: 180000, positionMs: 60000, playing: true });
+  clearTimeout(playTimer); playTimer = 0; unannounced = null; // a track waiting out «Отыграет» would enter a second time
+  announce('пример', true);
+  if (S.showSec > 0 && !pinned) { // the mode's own rest comes after the sample's time, not the usual one
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => { lower(); sync('пример кончился'); }, ms);
+  }
+  replayTimers.forEach(clearTimeout);
+  const key = cur.key;
+  // present() cannot restart an entrance that has finished: the transition picks up where it stands. So out, then in
+  replayTimers = again && live !== true ? [1, 2].flatMap((n) => [
+    setTimeout(() => { if (live !== true && cur && cur.key === key) el.classList.remove('show'); }, n * REPLAY_MS - S.exitMs - 150),
+    setTimeout(() => el.classList.add('show'), n * REPLAY_MS), // put away meanwhile: present() has cleared this
+  ]) : [];
+  clearTimeout(sampleTimer);
+  sampleTimer = setTimeout(() => { if (cur && cur.key === SAMPLE) onTrack(null); }, ms + S.enterMs);
+}
+
+function command(cmd, from, id, again) {
   // each source answers its own commands: both toggling the shared pin would undo each other
   if (ONLY && cmd.startsWith(ONLY === 'card' ? 'toast.' : 'card.')) return;
   if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
   switch (cmd) {
-    case 'toast.show': announce(from, true); break;
+    case 'toast.sample': sample(again); break;
+    // off air the dock's button is how the streamer looks at the toast: the sample, the same as in the script window
+    case 'toast.show': if (from === 'пульт' && live === false) sample(true); else announce(from, true); break;
     case 'toast.hide': if (cur && !preview()) hiddenKey = cur.key; lower(); present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
@@ -1650,7 +1680,7 @@ function cardShow(why) {
   log(`карточка показана: ${why}`); reportState();
 }
 function cardHide(why) {
-  if (why === 'хоткей' || why === 'пульт') cardMuted = false; // put away by hand: stays away
+  if (why === 'горячая клавиша' || why === 'пульт') cardMuted = false; // put away by hand: stays away
   if (!cardOn) return;
   cardOn = false; clearTimeout(cardTimer);
   card.classList.remove('show');
@@ -1751,10 +1781,13 @@ new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilt
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
 // a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
 function fitStage() {
+  // «Размер» is the toast's alone: it scales the page the same way, on top of the scale of a big source
+  const size = ONLY === 'card' || document.documentElement.classList.contains('only-card') ? 1 : S.size;
   const frame = Math.max(innerWidth, innerHeight) >= 1280 && Math.min(innerWidth, innerHeight) >= 720; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
-  const k = frame ? Math.min(innerWidth, innerHeight) / 1080 : 1, b = document.body.style;
-  if (EMBED || !k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = ''; return; }
-  Object.assign(b, { transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
+  const k = (frame && !EMBED ? Math.min(innerWidth, innerHeight) / 1080 : 1) * size, b = document.body.style;
+  if (!k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = b.margin = ''; return; }
+  // margin: a browser source adds «body { margin: 0px auto }» of its own, which would push a narrowed body aside
+  Object.assign(b, { margin: '0', transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
 }
 addEventListener('resize', fitStage);
 fitStage();
@@ -1779,13 +1812,14 @@ async function poll() {
       } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
     }
     if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
-    onTrack(now.hasTrack ? {
+    const track = now.hasTrack ? {
       key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,
       durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
     } : now.ad && !S.hideAds ? {
       key: 'ad\u0000' + now.ad.title, title: now.ad.title, artist: now.ad.artist, cover: '',
       durationMs: 0, positionMs: 0, playing: true,
-    } : null);
+    } : null;
+    if (track || !cur || cur.key !== SAMPLE) onTrack(track); // «nothing plays» does not take the sample away
     // a command from the dock: run new ones only, not the last one again after a reload. The counter is the server's: with a new server
     // process (gen) or a counter that went back it begins again, and everything in its batch was pressed after it started
     const n = now.cmd ? now.cmd.n : 0, gen = now.gen ?? null;
@@ -1841,7 +1875,10 @@ window.addEventListener('message', (e) => {
   if (m.type === 'track') demoNext(m.index);
   if (m.type === 'playing' && cur) { onTrack({ ...cur, playing: !!m.value, positionMs: Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0)) }); reportState(); }
   if (m.type === 'ask') reportState();
-  if (m.type === 'view') for (const k of ['toast', 'card']) document.documentElement.classList.toggle('only-' + k, m.value === k); // one source at a time, as in OBS
+  if (m.type === 'view' && !document.documentElement.classList.contains('only-' + m.value)) { // one source at a time, as in OBS
+    for (const k of ['toast', 'card']) document.documentElement.classList.toggle('only-' + k, m.value === k);
+    paintSettings();
+  }
   if (m.type === 'rest') present(REST[S.showMode] || 'hidden', 'кнопка «В покое»');
   if (m.type === 'hide') present('hidden', 'кнопка «Спрятать»');
   if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }

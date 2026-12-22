@@ -89,6 +89,8 @@ function stepHistory(from, to) {
   refresh(); push(); draftChanged(); updateUndoBtns();
 }
 function set(values) {
+  // the toast is pressed to the wall it comes from until its place is chosen apart
+  if (values.side && !('anchor' in values) && S.anchor === S.side) values = { ...values, anchor: values.side };
   historyStep(Object.keys(values));
   if (!EXPERT) lastSide = Object.keys(values).some((k) => k.startsWith('card')) ? 'card' : 'toast';
   Object.assign(S, values);
@@ -100,7 +102,7 @@ function set(values) {
   const motion = Object.keys(values).filter(k => MOTION_KEYS.includes(k));
   if (motion.length) cycle(motion);
   // the preview follows the block being set up
-  const keys = Object.keys(values), of = keys.some((k) => k.startsWith('card')) ? 'card' : keys.some((k) => ['anchor', 'side', 'width', 'showMode', 'showSec'].includes(k)) ? 'toast' : '';
+  const keys = Object.keys(values), of = keys.some((k) => k.startsWith('card')) ? 'card' : keys.some((k) => ['anchor', 'side', 'width', 'size', 'media', 'progress', 'showMode', 'showSec'].includes(k)) ? 'toast' : '';
   if (of && of !== FOCUS) setFocus(of);
 }
 const set1 = (key, value) => set({ [key]: value });
@@ -514,6 +516,23 @@ const CONTROL = {
         box.classList.toggle('hid', !on);
       }
     }];
+  },
+  // a number as a slider, in percent
+  range(c) {
+    const box = make('div', 'slider');
+    const input = Object.assign(make('input'), { type: 'range', min: c.min, max: c.max, step: c.step, ariaLabel: c.label });
+    const out = make('output');
+    input.oninput = () => set1(c.key, +input.value);
+    box.append(input, out);
+    return [box, () => { input.value = S[c.key]; out.textContent = Math.round(S[c.key] * 100) + '%'; input.setAttribute('aria-valuetext', out.textContent); }];
+  },
+  // a checkbox over a setting that is not a flag: on(s) says what to write
+  flip(c) {
+    const box = make('label', 'check');
+    const input = Object.assign(make('input'), { type: 'checkbox' });
+    input.onchange = () => set(c.write(input.checked));
+    box.append(input, c.label);
+    return [box, () => { input.checked = c.read(S); }];
   },
   check(c) {
     const box = make('label', 'check');

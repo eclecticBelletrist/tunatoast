@@ -32,7 +32,7 @@ async function world(patch = {}) {
 const is = (label, got, want) => check(label, JSON.stringify(got) === JSON.stringify(want), got);
 const old = (n, cmd, id, ago = 4000) => ({ n, cmd, id, t: Date.now() - ago });
 const fresh = (n, cmd, id) => ({ n, cmd, id, t: Date.now() });
-const HIT = 'toast.show/хоткей', HIDE = 'toast.hide/хоткей';
+const HIT = 'toast.show/горячая клавиша', HIDE = 'toast.hide/горячая клавиша';
 
 // ---- the script's press queue on OBS 28 to 29.0
 add('press before the page', async () => {

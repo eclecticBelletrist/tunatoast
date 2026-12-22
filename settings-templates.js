@@ -116,7 +116,7 @@ function cleanSettings(raw) {
   return TOAST_MIGRATE(o);
 }
 // what the streamer set up for the stream: a template changes the look and leaves these alone
-const OWN_KEYS = ['anchor', 'side', 'cardSide', 'waveOnPause', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
+const OWN_KEYS = ['size', 'anchor', 'side', 'cardSide', 'waveOnPause', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
   'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'hideAds', 'calm',
   'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardShowSec', 'cardEvery'];
 const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };

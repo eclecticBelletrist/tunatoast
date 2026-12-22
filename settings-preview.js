@@ -1,5 +1,7 @@
 // ---- preview: keep both source viewports at their native sizes
-const BOXES = { toast: [900, 340], card: [640, 520] }; // the same as tunatoast.lua adds
+// the same as tunatoast.lua adds: the toast's box grows with «Размер», and with a plate wider than it
+const toastBox = (s) => [Math.round(Math.max(640, s.width + 100) * s.size), Math.round(260 * s.size)];
+const CARD_BOX = [640, 520];
 let FOCUS = store.get('tunatoast:focus') === 'card' ? 'card' : 'toast';
 let layoutQueued = false;
 const fitStage = () => { if (!layoutQueued) { layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; layoutStage(); }); } };
@@ -181,7 +183,12 @@ function layoutStage() {
     measurePreview.observe(el);
     placementChanges.observe(el, { attributes: true, attributeFilter: ['class','style'] });
   }
-  const plate = measureBlock(toast), qr = measureBlock(card);
+  const [boxW, boxH] = toastBox(previewSettings);
+  if (frame.width !== String(boxW)) frame.width = boxW;
+  if (frame.height !== String(boxH)) frame.height = boxH;
+  // the page scales itself by «Размер»: what it measures is in its own pixels
+  const size = previewSettings.size, raw = measureBlock(toast), qr = measureBlock(card);
+  const plate = { width: raw.width * size, height: raw.height * size, dx: raw.dx * size, dy: raw.dy * size };
   // Reserve both sides of each block, including when both arrows face the gap.
   const margin = Math.min(88, Math.max(36, w * .098));
   const space = margin*2;
@@ -201,8 +208,8 @@ function layoutStage() {
   stage.style.setProperty('--outer-x', start+'px');
   const split = start + plate.width*scale + space/2;
   function place(source, el, box, x, side) {
-    const block = el === toast ? plate : qr, k = scale;
-    const dx = x-(el.offsetLeft+block.dx)*k, dy = (h-block.height*k)/2-(el.offsetTop+block.dy)*k;
+    const block = el === toast ? plate : qr, k = scale, z = el === toast ? size : 1;
+    const dx = x-(el.offsetLeft*z+block.dx)*k, dy = (h-block.height*k)/2-(el.offsetTop*z+block.dy)*k;
     source.style.transform = `translate(${dx}px,${dy}px) scale(${k})`;
     const cut = (split-dx)/k;
     source.style.clipPath = el === toast ? `inset(0 ${Math.max(0,source.offsetWidth-cut)}px 0 0)` : `inset(0 0 0 ${Math.max(0,cut)}px)`;
@@ -211,7 +218,7 @@ function layoutStage() {
     const bw = block.width*k, bh = block.height*k, y = (h-bh)/2;
     box.style.setProperty('--outer-y', y+'px');
     Object.assign(box.style, { left: x+'px', top: y+'px', width: bw+'px', height: bh+'px' });
-    const label = el.offsetWidth + ' × ' + el.offsetHeight + ' px';
+    const label = Math.round(el.offsetWidth*z) + ' × ' + Math.round(el.offsetHeight*z) + ' px';
     if (box.firstElementChild.textContent !== label) box.firstElementChild.textContent = label;
     entryControl(el, side, x + bw/2, h/2, bw, bh, margin, vertical);
   }
@@ -245,20 +252,21 @@ const ownBg = bgPick.querySelector('.sw');
 ownBg.id = 'bg-own';
 bgPick.querySelector('.hex').hidden = true;
 document.getElementById('bg-slot').replaceWith(bgPick);
-const setBg = (v) => {
+const setBg = (v, keep = true) => {
   const light = luminance(bgValue) > .179;
   stage.dataset.bg = v;
   stage.classList.toggle('light', light);
   stage.style.setProperty('--own-bg', bgValue);
   ownBg.style.setProperty('--plus', light ? 'black' : 'white');
   ownBg.setAttribute('aria-pressed', String(v === 'custom'));
-  store.set('tunatoast:stage', v);
+  if (keep) store.set('tunatoast:stage', v);
   pick('[data-bg].bgb', 'bg', v);
   bgPick.classList.toggle('on', v === 'custom');
 };
 syncBg();
 const wasBg = store.get('tunatoast:stage');
-setBg(['checker','paper','acid','custom'].includes(wasBg) ? wasBg : wasBg === 'light' ? 'checker' : 'plan');
+if (new URLSearchParams(location.search).has('dock')) setBg('plan', false); // from the dock: the dark one, as OBS itself
+else setBg(['checker','paper','acid','custom'].includes(wasBg) ? wasBg : wasBg === 'light' ? 'checker' : 'plan');
 ownBg.innerHTML = svg('plus');
 ownBg.title = 'Свой цвет фона';
 const endPeek = () => stage.classList.remove('peeking');

@@ -804,7 +804,7 @@ function Handle($client, $req) {
         '/api/open' {
             # the dock asks for the editor in a window of its own: a popup of OBS has no icon and takes the whole screen
             if ($req.method -ne 'POST') { Send $stream 403 'text/plain' @(); return }
-            $url = "http://127.0.0.1:$Port/"
+            $url = "http://127.0.0.1:$Port/?dock"
             try { Start-Process 'msedge' -ArgumentList "--app=$url", '--window-size=1280,860' -ErrorAction Stop }
             catch { try { Start-Process $url -ErrorAction Stop } catch { Log "редактор не открылся: $_" 'warn'; Send $stream 500 'text/plain' @(); return } }
             Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}')
@@ -941,7 +941,7 @@ $beats = 0; $beatAt = [DateTime]::MinValue
 $Born = try { [DateTimeOffset]::new((Get-Process -Id $PID).StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() } catch { 0 }
 Write-Host "TunaToast $Version"
 Write-Host "Настройки:        http://127.0.0.1:$Port/   (откройте в браузере)"
-Write-Host "Тост для OBS:     http://127.0.0.1:$Port/toast.html?only=toast   (источник «Браузер», 900 x 340)"
+Write-Host "Тост для OBS:     http://127.0.0.1:$Port/toast.html?only=toast   (источник «Браузер», 640 x 260)"
 Write-Host "QR для OBS:       http://127.0.0.1:$Port/toast.html?only=card    (источник «Браузер», 640 x 520)"
 Write-Host "Файлы настроек:   $DataDir"
 Write-Host "Пока окно открыто, тост работает. Закройте окно, чтобы остановить."

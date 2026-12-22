@@ -15,7 +15,7 @@ for (let i = 0; i < 30; i++) { await sleep(500); if (await ev("typeof set === 'f
 await sleep(2500);
 let fails = 0;
 const check = (name, ok, more = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + more)); if (!ok) fails++; };
-for (const [id, view, w, h, other] of [['preview', 'toast', 900, 340, 'card'], ['qrPreview', 'card', 640, 520, 'toast']]) {
+for (const [id, view, w, h, other] of [['preview', 'toast', 640, 260, 'card'], ['qrPreview', 'card', 640, 520, 'toast']]) {
   check(`the ${view} has its own visible ${w} × ${h} source`, await ev(`(() => {
     const f = document.getElementById('${id}'), d = f.contentDocument, target = d.getElementById('${view}');
     return f.getBoundingClientRect().width > 0 && f.clientWidth === ${w} && f.clientHeight === ${h}
@@ -59,7 +59,14 @@ for (const wall of ['l', 'r', 't', 'b']) {
   const [mark, left, top, right, bottom] = q;
   check(`from the '${wall}' wall: the wall is marked, the toast stays centered, all inside`, mark === ({ l:'0deg', r:'180deg', t:'90deg', b:'-90deg' })[wall] && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3 && Math.min(left, top, right, bottom) >= -1, JSON.stringify(q));
 }
-check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({}).anchor === 'c'`));
+check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({}).anchor === 'r' && TOAST_NORMALIZE({ side: 'r', anchor: 'c' }).anchor === 'c'`));
+check('the toast stays at its wall while its place is not chosen apart', await ev(`(() => { set({ anchor: 'r', side: 'r' }); set({ side: 't' }); const follows = S.anchor === 't'; set({ anchor: 'c' }); set({ side: 'l' }); const kept = S.anchor === 'c'; return follows && kept; })()`));
+await ev(`set({ size: 1.5, anchor: 'r', side: 'r' })`); await sleep(2800);
+const grown = await ev(`(() => { const d = frame.contentDocument, r = d.getElementById('toast').getBoundingClientRect();
+  return JSON.stringify([frame.width, frame.height, r.width / S.width, d.documentElement.clientWidth - r.right, qrFrame.contentDocument.body.style.transform]); })()`);
+const g = JSON.parse(grown);
+check('«Размер» grows the source and the toast in it', g[0] === '960' && g[1] === '390' && Math.abs(g[2] - 1.5) < .02 && Math.abs(g[3] - 60) < 3 && g[4] === '', grown);
+await ev(`set({ size: 1 })`); await sleep(1200);
 await ev(`document.getElementById('pause').click()`); await sleep(1100);
 check('pause is reflected before hiding', await ev(`document.getElementById('pause').title === 'Продолжить'`));
 await ev(`document.getElementById('pause').click()`); await sleep(300);

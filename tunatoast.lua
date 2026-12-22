@@ -15,6 +15,7 @@ Needs OBS 28 or newer.
 
 obs = obslua
 local ffi = require("ffi")
+local bit = require("bit")
 
 local PORT = 8787
 local BASE = "http://127.0.0.1:" .. PORT
@@ -488,12 +489,6 @@ local function send_state()
   end
 end
 
-local function tick()
-  send_state()
-  watch_start()
-  watch_server()
-end
-
 -- ---------------------------------------------------------------- buttons
 -- Is this source the page we mean: a browser source on our own server whose "only" is what the button would set? A source of the same
 -- name that is anything else (a picture, a camera, another widget, the other page) is somebody's own and is left alone.
@@ -521,8 +516,137 @@ local function taken_by_other(name)
 end
 
 -- The sources are boxes just big enough for their block (at a short side of 1080): the streamer drags them where they want them
-local TOAST_BOX = { width = 900, height = 340, top = false }
+local TOAST_BOX = { width = 640, height = 260, top = false }
+local OLD_TOAST_BOX = { width = 900, height = 340 } -- what earlier versions added
 local CARD_BOX = { width = 640, height = 520, top = true }
+
+-- ---------------------------------------------------------------- the toast's box follows «Размер»
+-- «Размер» and the plate's width from the saved settings; nil while there is no file (or half of one): nothing to follow
+local function saved_look()
+  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/settings.json")
+  if not text or not text:match("^%s*{.*}%s*$") then
+    return nil
+  end
+  local function number(key, low, high, default)
+    local n = tonumber(text:match('"' .. key .. '"%s*:%s*([%d%.]+)'))
+    return n and n >= low and n <= high and n or default
+  end
+  return number("size", 0.7, 2, 1), number("width", 200, 760, 400)
+end
+
+-- the same sum as toastBox() in settings-preview.js
+local function box_of(base, size, width)
+  return math.floor(math.max(base.width, width + 100) * size + 0.5), math.floor(base.height * size + 0.5)
+end
+
+-- A frame that changed size stays at its edges of the canvas: the half it is in is the side it is held by
+-- what to change on one item, as a function: everything is worked out before anything moves, so a place met twice
+-- moves once
+local function hold(item, w, h, nw, nh, canvas_w, canvas_h)
+  local W, H, W2, H2, bounds
+  if obs.obs_sceneitem_get_bounds_type(item) ~= obs.OBS_BOUNDS_NONE then -- fitted into bounds: they grow instead
+    bounds = obs.vec2()
+    obs.obs_sceneitem_get_bounds(item, bounds)
+    W, H = bounds.x, bounds.y
+    W2, H2 = W * nw / w, H * nh / h
+    bounds.x, bounds.y = W2, H2
+  else
+    local scale = obs.vec2()
+    obs.obs_sceneitem_get_scale(item, scale)
+    if scale.x < 0 or scale.y < 0 then
+      return nil
+    end
+    W, H, W2, H2 = w * scale.x, h * scale.y, nw * scale.x, nh * scale.y
+  end
+  local function set_bounds()
+    if bounds then
+      obs.obs_sceneitem_set_bounds(item, bounds)
+    end
+  end
+  if obs.obs_sceneitem_get_rot(item) ~= 0 then
+    return set_bounds
+  end
+  local pos = obs.vec2()
+  obs.obs_sceneitem_get_pos(item, pos)
+  local align = obs.obs_sceneitem_get_alignment(item)
+  local function keep(point, old, new, low, high, canvas) -- point: where the alignment puts the item
+    local a = bit.band(align, low) ~= 0 and 0 or bit.band(align, high) ~= 0 and 1 or 0.5
+    local start = point - a * old
+    local off = start + old / 2 - canvas / 2
+    if math.abs(off) <= canvas / 20 then -- put in the middle by hand: it stays there
+      start = start + (old - new) / 2
+    elseif off > 0 then
+      start = start + old - new
+    end
+    return start + a * new
+  end
+  pos.x = keep(pos.x, W, W2, 1, 2, canvas_w) -- OBS_ALIGN_LEFT, OBS_ALIGN_RIGHT
+  pos.y = keep(pos.y, H, H2, 4, 8, canvas_h) -- OBS_ALIGN_TOP, OBS_ALIGN_BOTTOM
+  return function()
+    set_bounds()
+    obs.obs_sceneitem_set_pos(item, pos)
+  end
+end
+
+-- in Studio Mode the program shows a copy of the scene («Duplicate Scene»), which is not among the scenes
+local function program_scene()
+  if not obs.obs_frontend_preview_program_mode_active() then
+    return nil
+  end
+  local transition = obs.obs_get_output_source(0)
+  if transition == nil then
+    return nil
+  end
+  local source = obs.obs_transition_get_active_source(transition)
+  obs.obs_source_release(transition)
+  return source
+end
+
+-- every place the source stands at, in every scene and group, and in the copy on air
+local function hold_everywhere(name, w, h, nw, nh)
+  local ovi = obs.obs_video_info()
+  if not obs.obs_get_video_info(ovi) then
+    return
+  end
+  local moves, lists = {}, {}
+  local function walk(list)
+    if list == nil then
+      return
+    end
+    lists[#lists + 1] = list
+    for _, item in ipairs(list) do
+      if obs.obs_sceneitem_is_group(item) then
+        walk(obs.obs_sceneitem_group_enum_items(item))
+      elseif obs.obs_source_get_name(obs.obs_sceneitem_get_source(item)) == name then
+        moves[#moves + 1] = hold(item, w, h, nw, nh, ovi.base_width, ovi.base_height)
+      end
+    end
+  end
+  local scenes = obs.obs_frontend_get_scenes()
+  if scenes == nil then
+    return
+  end
+  for _, scene in ipairs(scenes) do
+    walk(obs.obs_scene_enum_items(obs.obs_scene_from_source(scene)))
+  end
+  local program = program_scene()
+  if program ~= nil then
+    local scene = obs.obs_scene_from_source(program)
+    if scene ~= nil then
+      walk(obs.obs_scene_enum_items(scene))
+    end
+  end
+  for _, move in ipairs(moves) do
+    move()
+  end
+  for _, list in ipairs(lists) do
+    obs.sceneitem_list_release(list)
+  end
+  if program ~= nil then
+    obs.obs_source_release(program)
+  end
+  obs.source_list_release(scenes)
+end
 
 -- Adds a source to the scene on air (in Studio Mode to the preview). A TunaToast source that exists is added again
 -- (the same source, not a copy), so a hotkey still reaches one page. A scene that has it is left alone. A source of that name which is not
@@ -566,11 +690,22 @@ local function add_source(name, url, box)
     canvas_w, canvas_h = ovi.base_width, ovi.base_height
   end
   local width, height = box.width, box.height
-  if source == nil then
+  if source ~= nil then -- the one from another scene keeps its own box
+    local s = obs.obs_source_get_settings(source)
+    width, height = obs.obs_data_get_int(s, "width"), obs.obs_data_get_int(s, "height")
+    obs.obs_data_release(s)
+    if width <= 0 or height <= 0 then
+      width, height = box.width, box.height
+    end
+  else
     local s = obs.obs_data_create()
     obs.obs_data_set_string(s, "url", url)
     obs.obs_data_set_int(s, "width", width)
     obs.obs_data_set_int(s, "height", height)
+    if not wants_card then -- the box we made: ours to resize while nobody else has
+      obs.obs_data_set_int(s, "tunatoast_w", width)
+      obs.obs_data_set_int(s, "tunatoast_h", height)
+    end
     obs.obs_data_set_bool(s, "shutdown", false)            -- keep running when hidden: hotkeys and timers
     obs.obs_data_set_bool(s, "restart_when_active", false)
     source = obs.obs_source_create("browser_source", name, s, nil)
@@ -594,7 +729,7 @@ local function add_source(name, url, box)
   end
   obs.obs_source_release(source)
   obs.obs_source_release(current)
-  return added and "«" .. name .. "» добавлен в сцену: перетащите его мышью на место." or "Не получилось добавить «" .. name .. "»."
+  return added and "«" .. name .. "» добавлен в сцену: перетащите его мышью на место." or "Не получилось добавить «" .. name .. "».", added
 end
 
 -- the line above the buttons: what the last press did, or why nothing will work
@@ -620,10 +755,44 @@ local function say(props, text)
   return true -- redraw the window
 end
 
-local function add_to_scene(props)
-  local text = add_source(SOURCE_NAME, BASE .. "/toast.html?only=toast", TOAST_BOX)
-  send_state()
-  return say(props, text)
+-- A toast source follows while its box is the one that was made for it; a box set by hand is left alone
+local function fit_boxes()
+  local size, width = saved_look()
+  if not size then
+    return
+  end
+  local sources = obs.obs_enum_sources()
+  if sources == nil then
+    return
+  end
+  for _, source in ipairs(sources) do
+    if is_ours(source, false) then
+      local s = obs.obs_source_get_settings(source)
+      local w, h = obs.obs_data_get_int(s, "width"), obs.obs_data_get_int(s, "height")
+      local mine_w, mine_h = obs.obs_data_get_int(s, "tunatoast_w"), obs.obs_data_get_int(s, "tunatoast_h")
+      local old = obs.obs_data_get_bool(s, "tunatoast_old")
+      if mine_w == 0 then -- added before the box was remembered, or by hand: ours only at a size we hand out
+        old = w == OLD_TOAST_BOX.width and h == OLD_TOAST_BOX.height
+        if old or (w == TOAST_BOX.width and h == TOAST_BOX.height) then
+          mine_w, mine_h = w, h
+        end
+      end
+      if w == mine_w and h == mine_h then
+        local nw, nh = box_of(old and OLD_TOAST_BOX or TOAST_BOX, size, width)
+        if nw ~= w or nh ~= h then
+          hold_everywhere(obs.obs_source_get_name(source), w, h, nw, nh)
+          obs.obs_data_set_int(s, "width", nw)
+          obs.obs_data_set_int(s, "height", nh)
+          obs.obs_data_set_int(s, "tunatoast_w", nw)
+          obs.obs_data_set_int(s, "tunatoast_h", nh)
+          obs.obs_data_set_bool(s, "tunatoast_old", old)
+          obs.obs_source_update(source, s)
+        end
+      end
+      obs.obs_data_release(s)
+    end
+  end
+  obs.source_list_release(sources)
 end
 
 -- the QR card is a source of its own, moved and scaled apart from the toast
@@ -641,19 +810,108 @@ local function open_settings(props)
   return false
 end
 
+-- one id per press; OBS 28 to 29.0 gets it through the file. Returns how many sources were told
+local function press(cmd, extra)
+  presses = presses + 1
+  local id = started .. "-" .. presses
+  local told = send(COMMAND_EVENT, string.format('{"cmd":"%s","id":"%s"%s}', cmd, id, extra or ""))
+  if told > 0 and not direct then
+    queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s","t":%.0f}', started * 1000 + presses, cmd, id, now_ms())
+    if #queued > 8 then
+      table.remove(queued, 1)
+    end
+    relay()
+  end
+  return told
+end
+
+-- is there a toast source at all, and is one on screen here: the current scene or the Studio Mode preview,
+-- nested scenes, groups and the «eye» taken into account
+local function has_toast()
+  local sources, found, showing = obs.obs_enum_sources(), false, false
+  if sources == nil then
+    return false, false
+  end
+  for _, source in ipairs(sources) do
+    if is_toast(source) and only_of(url_of(source)) ~= "card" then
+      found, showing = true, showing or obs.obs_source_showing(source)
+    end
+  end
+  obs.source_list_release(sources)
+  return found, showing
+end
+
+-- is anything being sent out or recorded
+local function on_air()
+  return obs.obs_frontend_streaming_active() or obs.obs_frontend_recording_active()
+    or obs.obs_frontend_virtualcam_active() or obs.obs_frontend_replay_buffer_active()
+end
+
+-- the toast as it will look, to set the source up without waiting for a track. Off air it enters three times
+-- ("again"): once is easy to miss behind the script window. Returns whether viewers can see it
+local function run_sample()
+  send_state()
+  local out = on_air()
+  press("toast.sample", out and "" or ',"again":true')
+  return out
+end
+
+local function show_sample(props)
+  local found, showing = has_toast()
+  if not found then
+    return say(props, "Тоста в OBS пока нет: сначала нажмите «Добавить тост в сцену».")
+  end
+  local out = run_sample()
+  if not showing then
+    return say(props, "Тоста не видно: его нет в этой сцене или источник скрыт (значок «глаз»).")
+  end
+  return say(props, out and "Пример показан один раз: идёт эфир или запись, его увидят зрители."
+    or "Пример: тост появится три раза и постоит 15 секунд.")
+end
+
+-- a source just made needs a moment to load its page before it can hear
+local function sample_later()
+  obs.remove_current_callback()
+  if not on_air() then
+    run_sample()
+  end
+end
+
+local function add_to_scene(props)
+  local size, plate = saved_look()
+  local width, height = box_of(TOAST_BOX, size or 1, plate or 400)
+  local text, added = add_source(SOURCE_NAME, BASE .. "/toast.html?only=toast", { width = width, height = height, top = false })
+  send_state()
+  if added and not on_air() then -- never unasked in front of viewers
+    obs.timer_add(sample_later, 3000)
+    text = text .. " Сейчас он покажется для примера."
+  end
+  return say(props, text)
+end
+
+local function tick()
+  send_state()
+  fit_boxes()
+  watch_start()
+  watch_server()
+end
+
 -- ---------------------------------------------------------------- OBS script interface
 function script_description()
   local start = IS_WINDOWS and "Сервер TunaToast запускается сам вместе с OBS, окно не нужно.<br>"
     or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
   return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
-    .. "1. Нажмите <b>«Добавить тост в сцену»</b>.<br>"
-    .. "2. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>."
+    .. "1. Нажмите <b>«Добавить тост в сцену»</b> и перетащите источник мышью, куда нужно.<br>"
+    .. "2. <b>«Показать тост для примера»</b> ещё раз покажет, как и где он появляется.<br>"
+    .. "3. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>.<br>"
+    .. "4. Пульт внутри OBS: меню <b>«Док-панели» → «Пользовательские док-панели браузера»</b>, адрес " .. BASE .. "/dock"
 end
 
 function script_properties()
   local props = obs.obs_properties_create()
   obs.obs_properties_add_text(props, "status", status_text(), obs.OBS_TEXT_INFO)
   obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
+  obs.obs_properties_add_button(props, "sample", "Показать тост для примера", show_sample)
   obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR в сцену", add_card_to_scene)
   local open = obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
   obs.obs_property_set_long_description(open, "Пульт внутри OBS: Док-панели → Пользовательские док-панели браузера, адрес "
@@ -670,16 +928,8 @@ function script_load(settings)
       if not pressed then
         return
       end
-      presses = presses + 1
-      local id = started .. "-" .. presses
-      if send(COMMAND_EVENT, string.format('{"cmd":"%s","id":"%s"}', cmd, id)) == 0 then
+      if press(cmd) == 0 then
         obs.script_log(obs.LOG_WARNING, "клавиша ничего не сделала: в OBS нет источника с тостом")
-      elseif not direct then
-        queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s","t":%.0f}', started * 1000 + presses, cmd, id, now_ms())
-        if #queued > 8 then
-          table.remove(queued, 1)
-        end
-        relay()
       end
     end)
     hotkey_ids[id] = hotkey_id

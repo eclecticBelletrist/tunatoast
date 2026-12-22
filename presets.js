@@ -1,7 +1,7 @@
 // Starting points for the editor. Every template is a full settings object, so `base` is also the
 // list of everything the toast can be configured with.
 const base = {
-  side: 'r', anchor: 'c', cardSide: 'r', animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, waveOnPause: false, cleanTitle: true, hideAds: true,
+  side: 'r', anchor: 'r', size: 1, cardSide: 'r', animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, waveOnPause: false, cleanTitle: true, hideAds: true,
   showMode: 'change', dimOpacity: 0.35, minPlaySec: 0, resumeSec: 0, remindMin: 0, remindMid: false,
   onLive: true, onScene: true, onlyLive: false, quietScenes: '',
   cardSource: 'custom', cardLink: '', cardTitle: 'Заходи на стрим', cardText: '', cardLayout: 'stack',
@@ -210,7 +210,7 @@ for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
 window.TOAST_DEFAULTS = window.TOAST_PRESETS[0].settings;
 // What a number may be, the same for the toast and the editor (tests/live/ranges.test.mjs holds it against the editor's controls).
 window.TOAST_RANGES = {
-  width: [200, 760], padding: [4, 36], rotate: [-12, 12], skew: [-20, 20], padX: [0, 60], padY: [0, 60], gap: [0, 60], accentBarW: [1, 24],
+  size: [0.7, 2], width: [200, 760], padding: [4, 36], rotate: [-12, 12], skew: [-20, 20], padX: [0, 60], padY: [0, 60], gap: [0, 60], accentBarW: [1, 24],
   toastOpacity: [0, 1], bgOpacity: [0, 1], bgAngle: [0, 360], bgSplit: [0, 100], bgMid: [5, 95], bgCenterY: [0, 100], bgRadius: [20, 200],
   coverBlur: [0, 80], bgSpeed: [0.1, 4], patternOpacity: [0, 1], patternSize: [3, 40], patternSpeed: [0.1, 4], patternAngle: [-180, 180],
   patternX: [-60, 60], patternY: [-60, 60], borderWidth: [0.5, 12], shadowOpacity: [0, 1], shadowX: [-40, 40], shadowY: [-40, 60],
