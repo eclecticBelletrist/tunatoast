@@ -2,7 +2,7 @@
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { OUT, ROOT } from '../out.mjs';
-import { chromium, mock as startMock } from '../lib.mjs';
+import { chromium, mock as startMock, editorReady } from '../lib.mjs';
 const BASE = (await startMock()).base;
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
@@ -36,7 +36,7 @@ try {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description); };
   const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
-  await call('Runtime.enable'); await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1800);
+  await call('Runtime.enable'); await call('Page.navigate', { url: BASE + '/settings.html' }); await editorReady(ev);
   const notes = () => ev(`JSON.stringify([...document.querySelectorAll('p.note')].filter((n) => !n.hidden).map((n) => n.textContent))`).then(JSON.parse);
   const has = async (re) => (await notes()).some((n) => re.test(n));
   const setS = (o) => ev(`set(${JSON.stringify(o)}); 0`);

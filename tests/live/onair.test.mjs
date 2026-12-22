@@ -1,6 +1,6 @@
 // the status line names what changes on air against the last text known to be on the server; no dialog; honest when the base is unknown
 import { OUT } from '../out.mjs';
-import { chromium, mock as startMock } from '../lib.mjs';
+import { chromium, mock as startMock, editorReady } from '../lib.mjs';
 const BASE = (await startMock()).base;
 const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,7 +14,7 @@ async function tab() {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description); };
   const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
-  await call('Runtime.enable'); await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1800);
+  await call('Runtime.enable'); await call('Page.navigate', { url: BASE + '/settings.html' }); await editorReady(ev);
   return { ev, call, errors, status: () => ev(`document.getElementById('status').textContent`) };
 }
 try {

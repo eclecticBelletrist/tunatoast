@@ -1,6 +1,6 @@
 // the own curve can be typed (four labelled numbers in «Всё»), in step with the handles, one edit one undo step
 import { OUT } from '../out.mjs';
-import { chromium, mock } from '../lib.mjs';
+import { chromium, mock, editorReady } from '../lib.mjs';
 const BASE = (await mock()).base;
 const ch = await chromium('--window-size=1600,1000'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -15,7 +15,7 @@ try {
   const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
   await call('Runtime.enable'); await call('Input.setIgnoreInputEvents', { ignore: false });
-  await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1800);
+  await call('Page.navigate', { url: BASE + '/settings.html' }); await editorReady(ev);
   const key = (k, code, mods = 0) => call('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, modifiers: mods, ...(k === 'Enter' ? { text: '\r', unmodifiedText: '\r' } : {}), windowsVirtualKeyCode: k === 'Enter' ? 13 : k === 'z' ? 90 : 0 }).then(() => call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, modifiers: mods }));
   const typeInto = async (idx, text) => { await ev(`(() => { const i = document.querySelectorAll('.curvenum input')[${idx}]; i.focus(); i.select(); })()`); await call('Input.insertText', { text }); await key('Enter', 'Enter'); await sleep(150); };
   const vals = (n = 0) => ev(`JSON.stringify([...document.querySelectorAll('.curvenum')[${n}].querySelectorAll('input')].map((i) => +i.value))`).then(JSON.parse);

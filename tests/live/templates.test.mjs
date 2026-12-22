@@ -1,6 +1,6 @@
 // a template changed elsewhere meanwhile: the other window's rename, delete and look survive, nothing is overwritten silently
 import { OUT } from '../out.mjs';
-import { chromium, mock } from '../lib.mjs';
+import { chromium, mock, editorReady } from '../lib.mjs';
 const BASE = (await mock()).base;
 const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -12,7 +12,7 @@ async function tab() {
   let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
   const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
-  await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1500);
+  await call('Page.navigate', { url: BASE + '/settings.html' }); await editorReady(ev);
   return { ev };
 }
 const list = async () => (await (await fetch(BASE + '/api/presets')).json()).presets;

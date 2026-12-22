@@ -75,10 +75,10 @@ for (const bg of ['paper', 'checker', 'acid', 'custom', 'plan']) {
   check(`background ${bg}`, (await ev(`document.getElementById('stage').dataset.bg`)) === bg);
 }
 // a template swap: the toast changes size only while the preview is faded out
-const sw = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), d = frame.contentDocument; let last = null, jumps = 0, faded = 1;
-  await sl(300); usePreset('neon'); const t0 = performance.now();
+const sw = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r => setTimeout(r, ms)), d = frame.contentDocument; let last = null, lastOp = 1, jumps = 0, faded = 1;
+  await sl(300); last = d.getElementById('toast').getBoundingClientRect().width; usePreset('neon'); const t0 = performance.now();
   while (performance.now() - t0 < 1800) { await sl(16); const op = +getComputedStyle(frame).opacity, w = d.getElementById('toast').getBoundingClientRect().width;
-    faded = Math.min(faded, op); if (last !== null && Math.abs(w - last) > 4 && op > 0.25) jumps++; last = w; }
+    faded = Math.min(faded, op); if (last !== null && Math.abs(w - last) > 4 && Math.min(op, lastOp) > 0.25) jumps++; last = w; lastOp = op; } // a late sample already shows the fade back: both sides of the change must be visible
   return JSON.stringify({ jumps, faded, end: +getComputedStyle(frame).opacity }); })()`));
 check('a template swap fades out, changes unseen and fades back in', sw.jumps === 0 && sw.faded < 0.1 && sw.end === 1, JSON.stringify(sw));
 // the inspector: simple mode has size, colour and one font for both lines; undo; folding; search

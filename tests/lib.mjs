@@ -33,6 +33,9 @@ export async function mock() {
   };
 }
 
+// the editor is ready when the settings and templates are in the form and the preview has them: an edit made earlier is overwritten by the load
+export const editorReady = (ev) => until(async () => (await ev(`userRev !== null && document.getElementById('preview').contentDocument.head.lastElementChild.textContent.includes('.toast *, .card *')`)) === true, 15000);
+
 // counts the page's polls, so that a test can wait until the page has seen what the mock was told
 const COUNT = `window.__polls = 0; { const own = window.fetch; window.fetch = (u, o) => { if (String(u).startsWith('/api/now')) window.__polls++; return own(u, o); }; }`;
 

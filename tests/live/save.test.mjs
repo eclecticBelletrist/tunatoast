@@ -1,6 +1,6 @@
 // the editor's save against srv.mjs with settings revisions: a draft keeps the revision it is based on, one press saves one snapshot
 import { OUT } from '../out.mjs';
-import { chromium, mock as startMock } from '../lib.mjs';
+import { chromium, mock as startMock, editorReady } from '../lib.mjs';
 const BASE = (await startMock()).base;
 const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -12,7 +12,7 @@ async function tab() {
   let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
   const call = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result.exceptionDetails ? 'ERR ' + r.result.exceptionDetails.exception?.description : r.result.result.value; };
-  await call('Page.navigate', { url: BASE + '/settings.html' }); await sleep(1500);
+  await call('Page.navigate', { url: BASE + '/settings.html' }); await editorReady(ev);
   return { ev, call, close: () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`) };
 }
 const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
