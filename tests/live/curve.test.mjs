@@ -1,9 +1,8 @@
 // the own curve can be typed (four labelled numbers in «Всё»), in step with the handles, one edit one undo step
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9355;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,1000', `--user-data-dir=${OUT}curveprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium('--window-size=1600,1000'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };

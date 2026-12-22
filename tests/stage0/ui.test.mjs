@@ -1,8 +1,8 @@
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
+import { chromium, mock } from '../lib.mjs';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const B = 'http://127.0.0.1:8799', port = 9345;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1500,950', `--user-data-dir=${OUT}prof-ui`, 'about:blank'], { stdio: 'ignore' });
+const B = (await mock()).base;
+const ch = await chromium('--window-size=1500,950'), port = ch.port;
 const bail = setTimeout(() => { console.log('FAIL timeout'); ch.kill(); process.exit(1); }, 90000);
 let t; for (let i = 0; i < 50; i++) { try { t = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
 const ws = new WebSocket(t.find(x => x.type === 'page').webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
@@ -19,7 +19,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 
 await fetch(B + '/api/settings', { method: 'POST', body: '{}' });
 await fetch(B + '/mock?' + encodeURIComponent(JSON.stringify({ hasTrack: true, playing: true, title: 'Song', artist: 'Band', durationMs: 200000, positionMs: 1000, player: 'Spotify.exe', version: '1.0.0', toastAgoMs: 500 })));
-// settings
+// the editor: «Просто» and «Всё»
 await call('Page.navigate', { url: B + '/settings.html' });
 for (let i = 0; i < 40; i++) { await sleep(300); if (await ev("document.querySelectorAll('.sec').length > 5")) break; }
 await sleep(800);
@@ -37,28 +37,5 @@ ok(await ev("!!document.querySelector('.src .url') && !!document.querySelector('
 await call('Page.captureScreenshot', {}).then(r => import('node:fs').then(fs => fs.writeFileSync(OUT + 'settings-simple.png', Buffer.from(r.data, 'base64'))));
 ok(errors.length === 0, 'settings: no JS errors ' + errors.join(' | ')); errors = [];
 
-// dock
-await call('Page.navigate', { url: B + '/dock.html' }); await sleep(2500);
-ok((await ev("document.getElementById('title').textContent")) === 'Song', 'dock shows the track');
-ok(await ev("document.getElementById('l-spotify').hidden"), 'dock: nothing to say about a Spotify that is found');
-ok(await ev("document.getElementById('l-toast').textContent.startsWith('Тост:')"), 'dock: the toast in OBS is heard');
-ok(errors.length === 0, 'dock: no JS errors ' + errors.join(' | ')); errors = [];
-await call('Page.captureScreenshot', {}).then(r => import('node:fs').then(fs => fs.writeFileSync(OUT + 'dock.png', Buffer.from(r.data, 'base64'))));
-
-// toast takes a command from the poll
-await fetch(B + '/api/settings', { method: 'POST', body: JSON.stringify({ showMode: 'always' }) });
-await call('Page.navigate', { url: B + '/toast.html' }); await sleep(2500);
-const view = () => ev("typeof view !== 'undefined' ? view : 'n/a'");
-const v0 = await view();
-await fetch(B + '/mock?' + encodeURIComponent(JSON.stringify({ cmd: { n: 1, cmd: 'toast.hide' } }))); await sleep(1500);
-const v1 = await view();
-ok(v0 !== 'hidden' && v1 === 'hidden', `toast hides on dock command (${v0} -> ${v1})`);
-await fetch(B + '/mock?' + encodeURIComponent(JSON.stringify({ cmd: { n: 2, cmd: 'toast.show' } }))); await sleep(1500);
-ok((await view()) !== 'hidden', 'toast shows again on the next command');
-// a reload must not replay the last command
-await fetch(B + '/mock?' + encodeURIComponent(JSON.stringify({ cmd: { n: 3, cmd: 'toast.hide' } }))); await sleep(1500);
-await call('Page.navigate', { url: B + '/toast.html' }); await sleep(2500);
-ok((await view()) !== 'hidden', 'reload does not replay the old command');
-ok(errors.length === 0, 'toast: no JS errors ' + errors.join(' | '));
 console.log(fails ? `${fails} FAILED` : 'all passed');
 clearTimeout(bail); ws.close(); ch.kill(); process.exit(fails ? 1 : 0);

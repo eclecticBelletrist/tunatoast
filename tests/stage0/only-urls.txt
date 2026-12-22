@@ -1,4 +1,4 @@
-# expected value of ?only= on the toast page (card, toast or - for the full toast), then the address. Read by buttons.lua and by only.mjs: one table, two parsers
+# expected value of ?only= on the toast page (card, toast or - for the full toast), then the address. Read by buttons.lua and by only.test.mjs: one table, two parsers
 card	http://127.0.0.1:8787/toast.html?only=card
 card	http://127.0.0.1:8787/toast.html?only=card&x=1
 card	http://127.0.0.1:8787/toast.html?x=1&only=card

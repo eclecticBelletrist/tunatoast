@@ -228,7 +228,7 @@ check("the count must move first, then stand still twice", p0 == nil and p1 == n
 alive = "22 7"; T.stuck(); local q = T.stuck()
 check("an old file without a birth time is read too", q == nil)
 alive = "11 3"
--- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.mjs)
+-- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.test.mjs)
 for line in io.lines("tests/stage0/only-urls.txt") do
   local want, url = line:match("^([^\t#][^\t]*)\t(.+)$")
   if want then

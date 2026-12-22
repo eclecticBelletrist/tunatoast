@@ -61,7 +61,7 @@ http.createServer(async (q, s) => {
     s.setHeader('x-rev', rev(have()));
     return s.end(have());
   }
-  if (p === '/mockstate') { s.setHeader('content-type', 'application/json'); return s.end(JSON.stringify({ posts })); }
+  if (p === '/mockstate') { s.setHeader('content-type', 'application/json'); return s.end(JSON.stringify({ posts, settingsRev: st.settingsRev })); }
   if (p === '/api/settings') {
     // like server.ps1: every answer carries X-Rev; a POST with a revision that is not the current one is refused (409), one without any is let through.
     // /mock?{"settingsDelay":ms} holds the answer to a POST back; {"settingsDrop":true} writes and then cuts the connection (the answer is lost)
@@ -98,5 +98,5 @@ http.createServer(async (q, s) => {
   const file = publicFile(p);
   if (!file) { s.statusCode = 404; return s.end(); }
   s.setHeader('content-type', types[file.split('.').pop()] || 'text/plain'); s.end(readFileSync(file));
-}).listen(port, HOST);
+}).listen(port, HOST, function () { if (!port) console.log(this.address().port); }); // port 0: a free one, told to whoever started the mock
 setTimeout(() => process.exit(0), life * 1000);

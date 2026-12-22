@@ -1,11 +1,8 @@
 // the editor's save against srv.mjs with settings revisions: a draft keeps the revision it is based on, one press saves one snapshot
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9343;
-rmSync(OUT + 'saveprof', { recursive: true, force: true });
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900', `--user-data-dir=${OUT}saveprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock as startMock } from '../lib.mjs';
+const BASE = (await startMock()).base;
+const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };

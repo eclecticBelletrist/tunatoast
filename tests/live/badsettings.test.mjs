@@ -1,9 +1,8 @@
 // a settings file with wrong types or names: the toast takes what is valid, keeps its last good look when the document is unusable
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9347;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}badprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock as startMock } from '../lib.mjs';
+const BASE = (await startMock()).base;
+const ch = await chromium(), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
 const setRaw = (txt) => fetch(BASE + '/api/settings', { method: 'POST', body: txt });

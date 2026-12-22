@@ -1,9 +1,9 @@
 // what the page shows for each address of tests/stage0/only-urls.txt (buttons.lua reads the same table for the Lua side), and as a local file
 import { readFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
 import { ROOT, OUT } from '../out.mjs';
-const BASE = 'http://127.0.0.1:8799', port = 9344;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}prof-only`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium(), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, got, want) => { const ok = got === want; if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + name + ' -> ' + got + (ok ? '' : ' want ' + want)); };

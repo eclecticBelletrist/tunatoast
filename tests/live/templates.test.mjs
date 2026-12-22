@@ -1,12 +1,8 @@
 // a template changed elsewhere meanwhile: the other window's rename, delete and look survive, nothing is overwritten silently
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9344;
-rmSync(OUT + 'presets.json', { force: true });
-rmSync(OUT + 'tplprof', { recursive: true, force: true });
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900', `--user-data-dir=${OUT}tplprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };

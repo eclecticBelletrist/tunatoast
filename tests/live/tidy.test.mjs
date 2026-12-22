@@ -1,14 +1,14 @@
 // «clean titles» in the toast against srv.mjs: what is cut from a title and what stays
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-const port = 9344;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}tidyprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium(), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); break; } catch { await sleep(200); } }
-  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?http://127.0.0.1:8799/toast.html`, { method: 'PUT' })).json();
+  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?${BASE}/toast.html`, { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.onopen = r);
   let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
   const call = (method, params) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });

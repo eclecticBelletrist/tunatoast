@@ -2,9 +2,8 @@
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { OUT, ROOT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9353;
+import { chromium, mock as startMock } from '../lib.mjs';
+const BASE = (await startMock()).base;
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
 // ---- the encoder alone
@@ -26,7 +25,7 @@ check('the capsule without any text keeps the size', ctx.toastQRSide({ cardStyle
 check('another style keeps the size', ctx.toastQRSide({ cardStyle: 'toast', cardQR: 160, cardTitleOn: true, cardTitle: 'x' }) === 160);
 
 // ---- in the editor
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,1000', `--user-data-dir=${OUT}qrprof`, 'about:blank'], { stdio: 'ignore' });
+const ch = await chromium('--window-size=1600,1000'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mock = (o) => fetch(BASE + '/mock?' + encodeURIComponent(JSON.stringify(o)));
 try {

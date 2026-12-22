@@ -1,0 +1,405 @@
+// when the toast and the card are on screen: rows of «what happens → what we expect», per mode and condition.
+// Each scenario has a mock of its own, so they run side by side. A part of the names runs only those: node tests/live/states.mjs pin
+import { OUT } from '../out.mjs';
+import { writeFileSync } from 'node:fs';
+import { mock, browser, suite, sleep, until } from '../lib.mjs';
+
+const STATE = `({ view, pinned, card: cardOn, show: el.classList.contains('show'), mini: el.classList.contains('mini'), dim: el.classList.contains('dim'),
+  w: el.offsetWidth, op: +getComputedStyle(el).opacity, onScreen: document.getElementById('card').classList.contains('show') })`;
+const br = await browser('--window-size=1920,1080');
+const { check, add: queue, run } = suite();
+
+// ---- what can happen. Each is run with the scenario it belongs to
+const key = (cmd) => (s) => s.each((t) => t.key(cmd));
+const scene = (name) => (s) => s.each((t) => t.emit('tunaToast:script', { scene: name }));
+const live = (on, name = 'Игра') => (s) => s.each((t) => t.emit('tunaToast:script', { v: 1, scene: name, streaming: on, recording: false }));
+const play = (title, extra) => mocked({ hasTrack: true, playing: true, title, positionMs: 0, ...extra });
+const mocked = (patch) => async (s) => { await s.m.set(patch); await s.each((t) => t.sync()); };
+const pause = mocked({ playing: false }), resume = mocked({ playing: true });
+const set = (patch) => async (s) => {
+  await s.m.settings({ ...s.base, ...patch });
+  const { settingsRev } = await s.m.get('/mockstate');
+  await s.each((t) => t.wait(`settingsRev === ${settingsRev}`));
+  await s.each((t) => t.sync());
+};
+const reload = async (s) => { await s.t.reload(); await s.t.wait('settingsRev >= 0'); await s.t.sync(); };
+const wait = (ms) => () => sleep(ms);
+
+// ---- a scenario: its own server, its own pages
+async function scenario(name, { settings, track = {}, only, url }, rows) {
+  const m = await mock(), tabs = [];
+  const s = {
+    m, base: settings, t: null,
+    each: async (f) => { for (const t of tabs) await f(t); },
+    async open(u) { const t = await br.tab(m.base + u); tabs.push(t); if (!/demo/.test(u)) await t.wait('typeof settingsRev === "number" && settingsRev >= 0'); await t.sync(); return t; },
+    state: (t = s.t) => t.ev(STATE),
+    check: (label, ok, got) => check(`${name}: ${label}`, ok, got),
+    // the expected fields, or a test of the state; it is given `within` ms to come true
+    async is(label, expected, within = 1500, t = s.t) {
+      const match = typeof expected === 'function' ? expected : (v) => Object.entries(expected).every(([k, x]) => v?.[k] === x);
+      let v;
+      const ok = await until(async () => match(v = await s.state(t)), within);
+      s.check(label, ok, v);
+    },
+    // rows: [label, action or actions, expected, {within, on}]; a row without a label only acts
+    async run(table) {
+      for (const [label, acts, expected, o = {}] of table) {
+        for (const a of [acts].flat()) await a?.(s);
+        if (label) await s.is(label, expected, o.within, o.on);
+      }
+    },
+  };
+    await m.settings(settings);
+    await m.set({ hasTrack: true, playing: true, title: 'A', artist: 'Band', album: 'Album', durationMs: 200000, positionMs: 5000, ...track });
+    if (url !== null) s.t = await s.open(url || '/toast.html' + (only ? '?only=' + only : ''));
+    await rows(s);
+    const errors = tabs.flatMap((t) => t.errors);
+    s.check('no script errors', !errors.length, errors.slice(0, 2));
+  for (const t of tabs) await t.close();
+  await m.close();
+}
+
+const full = { view: 'full' }, hidden = { view: 'hidden' };
+const quick = { enterMs: 100, exitMs: 100 };
+const add = (name, opts, rows) => queue(name, () => scenario(name, opts, rows));
+
+// ---- every mode: where the toast goes after a new track, a pause, a key
+add('modes', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true }, track: { cover: '#c33,#fd0' } }, async (s) => {
+  const mode = (o) => set({ showMode: o });
+  await s.run([
+    ['change: shown on first track', null, { view: 'full', show: true }],
+    ['change: hidden after showSec', null, { view: 'hidden', show: false }, { within: 3000 }],
+    ['mini: full on new track', [mode('mini'), play('B')], (v) => v.view === 'full' && v.w > 200],
+    ['mini: collapsed to the picture', null, (v) => v.view === 'mini' && v.mini && v.w < 140, { within: 3500 }],
+    ['mini: expands on the next track', play('C'), (v) => v.view === 'full' && !v.mini && v.w > 200],
+    ['dim: rests faded', [set({ showMode: 'dim', dimOpacity: 0.3 }), play('D')], (v) => v.view === 'dim' && v.dim && Math.abs(v.op - 0.3) < 0.05, { within: 4000 }],
+    ['always: stays', [mode('always'), wait(2500)], { view: 'full', show: true }],
+    ['pause hides after 2 s', pause, hidden, { within: 2500 }],
+    ['resume shows again', mocked({ playing: true, positionMs: 30000 }), full],
+    ['hotkey: a new track stays hidden', [mode('hotkey'), play('E')], hidden],
+    ['hotkey: show command', key('toast.show'), full],
+    ['hotkey: hides after showSec', null, hidden, { within: 3000 }],
+    ['pin keeps it up past showSec', [key('toast.pin'), wait(2600)], { view: 'full', pinned: true }],
+    ['unpin returns to rest', key('toast.pin'), { view: 'hidden', pinned: false }],
+    ['toggle shows', key('toast.toggle'), full],
+    ['toggle hides', key('toast.toggle'), hidden],
+  ]);
+});
+
+add('quiet and live', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true } }, async (s) => {
+  const always = set({ showMode: 'always', quietScenes: 'Перерыв*, начало' });
+  await s.run([
+    ['always on a normal scene', [always, live(true)], full],
+    ['quiet scene hides', live(true, 'Перерыв 5 минут'), hidden],
+    ['a hotkey still shows on a quiet scene', key('toast.show'), full],
+    ['back from the quiet scene', live(true), full],
+    ['a name without * is not matched by its part', live(true, 'Начало стрима'), full],
+    ['only live: not shown off air', [set({ showMode: 'change', onlyLive: true, onLive: true }), live(false), wait(2100), play('F')], hidden],
+    ['going live shows it', live(true), full],
+    ['min play: not yet at 0.8 s', [set({ showMode: 'change', minPlaySec: 1.5 }), wait(2100), mocked({ title: 'G', positionMs: 0 })], hidden],
+    ['min play: shown for the track that kept playing', play('H'), full, { within: 2000 }],
+  ]);
+  await s.t.wait('logBuf.length === 0', 3000);
+  const j = await s.m.get('/api/log');
+  const mine = j.entries.filter((e) => e.src === 'тост');
+  s.check('journal: toast lines arrive', mine.length > 10, mine.length);
+  s.check('journal: state arrives', j.toast?.mode === 'change' && j.toastAgoMs < 4000, j.toast);
+  s.check('journal: no JS errors', !j.entries.some((e) => e.lvl === 'err'), j.entries.filter((e) => e.lvl === 'err'));
+});
+
+// progress: no frames are asked for while there is nothing to draw, and a card on its own keeps its ring moving
+add('progress', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true, showMode: 'hotkey', progress: 'inline', cardShowSec: 0, cardLink: 'https://t.me/example' } }, async (s) => {
+  const t = s.t;
+  await t.ev(`window.raf = 0; const own = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => { window.raf++; return own(f); }; 1`);
+  const frames = async (ms = 1000) => { await t.ev(`window.raf = 0`); await sleep(ms); return t.ev(`window.raf`); };
+  const ring = () => t.ev(`document.querySelector('.ptrace.card .tf path').getAttribute('stroke-dasharray')`);
+  const bar = () => t.ev(`+document.querySelector('.foot .pbar').style.getPropertyValue('--p')`);
+  await sleep(500);
+  let n = await frames(); s.check('a hidden toast asks for no frames', n === 0, n);
+  await s.run([[null, key('toast.show')]]);
+  await s.run([[null, [key('toast.hide')]]]);
+  n = await frames(200); s.check('the way out still gets frames', n > 5, n);
+  await sleep(1200);
+  await s.run([[null, key('card.show')]]); await sleep(600);
+  n = await frames(); s.check('nor does the card on its own', n === 0, n);
+  await s.run([[null, [key('card.show'), mocked({ positionMs: 100000 }), key('toast.show')]]]);
+  await sleep(150);
+  const p1 = await bar(); await sleep(1500); const p2 = await bar();
+  s.check('the bar is current on entry and then moves', p1 > 0.49 && p2 > p1, [p1, p2]);
+  await s.run([[null, [set({ progress: 'outline' }), key('toast.pin')]]]); await sleep(600);
+  const d1 = await ring(); await sleep(1500); const d2 = await ring();
+  s.check('the outline around the toast moves', !!d1 && d1 !== d2, [d1, d2]);
+  writeFileSync(OUT + 'states-progress.png', Buffer.from((await t.call('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+});
+
+add('card source', { settings: { showSec: 2, enterMs: 300, exitMs: 200, cardLink: 'https://t.me/example', cardShowSec: 2 }, only: 'card' }, async (s) => {
+  await s.run([
+    ['card shows', key('card.show'), { card: true }],
+    ['card hides after its time', null, { card: false }, { within: 2500 }],
+  ]);
+});
+
+// two sources, as in OBS: both hear the scene and the key, each answers its own commands
+add('two sources', { settings: { showSec: 2, ...quick, hideOnPause: true, quietScenes: 'Пауза', cardShowSec: 15, cardLink: 'https://t.me/x' }, track: { playing: false }, url: '/toast.html' }, async (s) => {
+  await s.run([[null, resume]]);
+  const log = await s.t.ev(`logBuf.map((x) => x.msg).join('|')`);
+  s.check('first pause: no absurd duration', !/паузы \d{4,}/.test(log), log);
+  await s.run([
+    ['back from «always»: the toast leaves', [set({ showMode: 'always' }), wait(2500), set({})], hidden],
+    [null, set({ resumeSec: 30 })],
+    ['a track first seen on pause is announced as new', [mocked({ playing: false, title: 'Skipped', positionMs: 0 }), resume], full],
+  ]);
+  const t = s.t, c = await s.open('/toast.html?only=card');
+  const both = async (label, acts, view, card) => {
+    for (const a of [acts].flat()) await a(s);
+    let v;
+    const ok = await until(async () => { v = { view: (await s.state(t)).view, card: (await s.state(c)).card }; return (view === null || v.view === view) && v.card === card; }, 1500);
+    if (label) s.check(label, ok, v);
+  };
+  await s.run([[null, [scene('Игра'), key('card.show')]]]);
+  await both('quiet scene hides the card and the toast', scene('Пауза'), 'hidden', false);
+  await both('a hotkey still shows it there', key('card.show'), 'hidden', true);
+  await both('a card hidden by hand stays hidden', [key('card.hide'), scene('Игра')], null, false);
+  s.check('the toast source has no card of its own', (await s.state(t)).card === false);
+  await s.run([[null, [set({ showSec: 30, quietScenes: '' }), scene('Чат'), key('toast.show'), key('card.show')]]]);
+  await both('both are up', [], 'full', true);
+  await both('a scene turned quiet takes both away', set({ showSec: 30, quietScenes: 'Чат' }), 'hidden', false);
+  await s.run([
+    ['hotkey mode: leaving a quiet scene shows nothing', [set({ showMode: 'hotkey' }), scene('Пауза'), scene('Игра'), wait(300)], hidden, { on: t }],
+    // «Спрятать» through a pause, «always» and the next track
+    ['a new track is up before «hide»', [set({}), scene('Игра'), play('H1', { positionMs: 50000 })], full, { on: t }],
+    ['«hide» holds through a pause and resume', [key('toast.hide'), pause, resume], hidden, { on: t }],
+    ['«hide» holds in «always» mode', set({ showMode: 'always' }), hidden, { on: t }],
+    ['«show» takes it back', key('toast.show'), full, { on: t }],
+    ['the next track ends «hide»', [key('toast.hide'), mocked({ title: 'H2' })], full, { on: t }],
+  ]);
+});
+
+// OBS 28 to 29.0: the script cannot reach the page, its words come with /api/now
+add('relay', { settings: { showSec: 2, ...quick, hideOnPause: true, quietScenes: 'Пауза', showMode: 'hotkey' } }, async (s) => {
+  const relay = (name, cmds) => mocked({ script: { v: 1, state: { scene: name }, cmds } });
+  const show = { n: 5000, cmd: 'toast.show', id: '5-1' };
+  await s.run([
+    ['a browser tab ignores it', relay('Игра', [show]), hidden],
+    [null, [() => s.t.ev(`window.obsstudio = {}; 1`), relay('Игра', [show])]],
+    ['a new press is run', relay('Игра', [show, { n: 5001, cmd: 'toast.show', id: '5-2' }]), full],
+    ['the scene arrives', relay('Пауза', [show]), hidden],
+  ]);
+});
+
+add('card on its own', { settings: { ...quick, quietScenes: 'Пауза', cardShowSec: 0, cardLink: 'https://t.me/x' }, only: 'card' }, async (s) => {
+  await s.run([
+    ['shows on its own', null, { card: true }],
+    ['hidden on a quiet scene', scene('Пауза'), { card: false }],
+    ['back after it', scene('Игра'), { card: true }],
+    ['put away by hand stays away', [key('card.hide'), scene('Пауза'), scene('Игра')], { card: false }],
+  ]);
+});
+
+add('hide and pin', { settings: { showMode: 'change', showSec: 3, ...quick, hideOnPause: false, quietScenes: 'Пауза' } }, async (s) => {
+  const up = { view: 'full', pinned: true };
+  await s.run([
+    ['a pinned toast is up', key('toast.pin'), up],
+    ['«hide» takes a pinned toast away', key('toast.hide'), hidden],
+    ['a colour applied after «hide»: still hidden', set({ accent: '#ff0000' }), hidden],
+    ['a pause and a resume: still hidden', [pause, resume], hidden],
+    ['another change of settings, always mode: still hidden', set({ accent: '#00ff00', showMode: 'always' }), hidden],
+    ['the next track: the pin shows it again', mocked({ title: 'H2' }), full],
+    ['an explicit show takes it back', [key('toast.hide'), key('toast.show')], full],
+    ['«pin» after «hide» is an explicit show', [key('toast.hide'), key('toast.pin')], up],
+    ['the dock box unpins a hidden toast without showing it', [key('toast.hide'), key('toast.unpin')], { view: 'hidden', pinned: false }],
+    ['a second «unpin» changes nothing', key('toast.unpin'), { pinned: false }],
+    ['a pinned toast shows on a quiet scene', [key('toast.pin'), scene('Пауза')], full],
+    ['a hidden one stays hidden on the quiet scene', [key('toast.hide'), scene('Игра'), scene('Пауза')], hidden],
+  ]);
+});
+
+// a source of its own for the QR card waits for the first usable settings before it shows anything
+const link = { cardLink: 'https://example.com/' };
+for (const lag of [100, 1200]) {
+  add(`card waits, settings after ${lag} ms`, { settings: { ...link, cardEvery: 5, cardShowSec: 15 }, track: { hasTrack: false }, url: null }, async (s) => {
+    await s.m.set({ settingsLag: lag });
+    let t = s.t = await s.open('/toast.html?only=card'); await sleep(1500);
+    let v = await t.ev(`({ on: cardOn, stays: cardStays() })`);
+    s.check('plan 5/15: the card waits for its first interval', !v.on && !v.stays, v);
+    // a permanent card: not before the settings, then shown
+    await s.m.settings({ ...link, cardEvery: 0 });
+    await t.go(s.m.base + '/toast.html?only=card&again');
+    if (lag > 900) { await sleep(500); v = await t.ev('cardOn'); s.check('permanent card, settings still on their way: nothing yet', v === false, v); }
+    await t.wait('settingsRev >= 0');
+    await s.is('permanent card: shown', { card: true }, 2000);
+    s.check('and stays', await t.ev('cardStays()') === true);
+  });
+}
+add('card schedule', { settings: { ...link, cardEvery: 5, cardShowSec: 2 }, track: { hasTrack: false }, only: 'card' }, async (s) => {
+  await s.run([[null, () => s.t.ev(`cardLast = Date.now() - 5 * 60000 - 100; 1`)]]);
+  await s.is('when the interval has come the card shows', { card: true }, 2000);
+  await s.is('and goes after its seconds', { card: false }, 2600);
+});
+add('card and a failing server', { settings: { ...link, cardEvery: 0 }, track: { hasTrack: false }, url: null }, async (s) => {
+  await s.m.set({ settingsFail: true });
+  const t = s.t = await br.tab(s.m.base + '/toast.html?only=card');
+  await sleep(2000);
+  s.check('settings that do not load: no card yet', await t.ev('cardOn') === false);
+  await s.m.set({ settingsFail: false });
+  await s.is('after the server recovers the card shows', { card: true }, 3000);
+  // put away by hand: stays away through a settings change
+  await t.key('card.hide');
+  await s.m.settings({ ...link, cardEvery: 0, accent: '#123456' });
+  await t.wait('settingsRev === 3', 3000); await sleep(600);
+  await s.is('hidden by hand: stays hidden after a settings change', { card: false });
+  await t.close();
+});
+add('card on a quiet start', { settings: { ...link, cardEvery: 0, quietScenes: 'Пауза' }, track: { hasTrack: false }, url: null }, async (s) => {
+  // the scene comes before the settings
+  await s.m.set({ settingsLag: 800 });
+  s.t = await br.tab(s.m.base + '/toast.html?only=card');
+  await s.t.wait(`typeof scriptState === 'function'`);
+  await s.t.emit('tunaToast:script', { scene: 'Пауза' }); await sleep(2000);
+  await s.is('quiet scene: no card', { card: false });
+  await s.t.emit('tunaToast:script', { scene: 'Игра' });
+  await s.is('the quiet scene is over: the card is back', { card: true });
+  await s.t.close();
+});
+add('demo', { settings: { ...link, cardEvery: 5 }, url: null }, async (s) => {
+  await s.m.set({ settingsLag: 1200 });
+  const t = await br.tab(s.m.base + '/toast.html?demo');
+  s.check('the demo runs without the settings', await t.wait(`typeof DEMO !== 'undefined' && DEMO === true && cur !== null && settingsRev < 0`, 1000), await t.ev(`typeof DEMO`));
+  await t.close();
+});
+
+// going live, a quiet scene, a pause and a pin together
+const base = { ...quick, showSec: 3, showMode: 'always', onLive: false };
+add('on air, quiet, pause', { settings: { ...base, onlyLive: true, quietScenes: 'Пауза' }, only: 'toast' }, async (s) => {
+  const asked = [live(true, 'Пауза'), key('toast.show'), live(true, 'Игра')];
+  await s.run([
+    ['off air: hidden', live(false), hidden],
+    ['going live brings it to its rest without the «on live» trigger', live(true), full],
+    ['asked for in a quiet scene, on pause: a change of scene leaves it', [...asked, pause, ...asked], full],
+    [null, [resume, pause, set({ onlyLive: true, quietScenes: 'Пауза', hideOnPause: false }), wait(2100)]],
+    ['a quiet scene hides it', live(true, 'Пауза'), hidden],
+    ['after a quiet scene, on pause, it comes back', live(true, 'Игра'), full],
+  ]);
+});
+
+add('asked for on pause, reminders, links', { settings: base, track: { playing: false }, only: 'toast' }, async (s) => {
+  await s.run([
+    ['on pause: hidden', null, hidden, { within: 2500 }],
+    ['«show» on pause outlasts the 2 s pause timer', [key('toast.show'), wait(2300)], full],
+    ['and leaves after its time', null, hidden, { within: 1500 }],
+    ['a pin is stronger than a pause', [key('toast.pin'), wait(3000)], full],
+    ['unpinned on pause: hidden', key('toast.pin'), hidden],
+    ['no reminder right after the page loads', [set({ showMode: 'hotkey', remindMin: 10 }), resume, reload, wait(1200)], hidden],
+    [null, [set({ showMode: 'change', minPlaySec: 3 }), play('B'), pause, wait(3000), resume, set({ showMode: 'change', minPlaySec: 3, resumeSec: 600 })]],
+    ['a track paused over its wait is still announced', null, full, { within: 3000 }],
+    [null, reload],
+  ]);
+  const size = await s.t.ev(`Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true }); Object.defineProperty(window, 'innerHeight', { value: 340, configurable: true }); fitStage(); document.body.style.transform`);
+  s.check('a wide low source keeps the toast size', size === '', size);
+  s.check('a short colour is written out in full', await s.t.ev(`TOAST_NORMALIZE({ accent: '#fff' }).accent`) === '#ffffff');
+  s.check('a number out of range takes the default', await s.t.ev(`TOAST_NORMALIZE({ titleSize: 90 }).titleSize === TOAST_DEFAULTS.titleSize`) === true);
+});
+
+add('card: air and links', { settings: { ...base, onlyLive: true, cardEvery: 0, cardShowSec: 0, cardLink: 'https://t.me/x' }, only: 'card' }, async (s) => {
+  const track = { ...base, cardEvery: 0, cardShowSec: 0, cardSource: 'track' };
+  await s.run([
+    ['off air: the card that stays is put away', live(false), { card: false }],
+    ['on air: it is back', live(true), { card: true }],
+    [null, set({ cardEvery: 0, cardShowSec: 0, cardSource: 'track' })],
+  ]);
+  s.check('a track card without a link is not on screen', await s.t.ev(`!card.classList.contains('show') && cardWhy()[0] === 'nolink'`) === true, await s.t.ev('cardWhy()'));
+  s.base = track;
+  await s.run([
+    ['and comes with the link', play('C', { links: { track: 'https://open.spotify.com/track/abc' } }), { onScreen: true }],
+    [null, [key('card.hide'), set({ cardSource: 'custom' }), set({}), play('D', { links: null })]],
+    ['the hotkey does not switch off a card that waits for a link', [key('card.show'), key('card.toggle')], { card: true }],
+  ]);
+});
+
+add('pin over reload, lost server', { settings: base, track: { title: 'E' }, only: 'toast' }, async (s) => {
+  await s.run([
+    ['a pinned toast comes back after a reload on pause', [key('toast.pin'), pause, wait(2100), reload], full],
+    ['pinned and hidden by hand: the next track brings it back', [key('toast.hide'), play('F')], full],
+    [null, [key('toast.pin'), set({ showMode: 'hotkey', showSec: 6 }), pause, wait(2100)]],
+    ['asked for on pause, then play: it stays its time', [key('toast.show'), wait(800), resume], full],
+    ['and then leaves', null, hidden, { within: 6000 }],
+    ['«always», loaded on pause: on screen', [set({ hideOnPause: false }), pause, reload], full],
+  ]);
+  // the cover comes a poll after the track, and the server goes away
+  const src = `document.querySelector('.cover').getAttribute('src')`;
+  await s.run([[null, [mocked({ cover: '' }), play('No cover yet'), mocked({ cover: '#136,#0cf' })]]]);
+  s.check('a cover that arrives late is taken', await s.t.wait(`(() => { const c = document.querySelector('.cover'); return c.complete && c.naturalWidth > 0 && c.getAttribute('src').startsWith('/api/art'); })()`, 3000), await s.t.ev(src));
+  await s.m.set({ dead: true }); await sleep(1500);
+  await s.is('one missed poll: still there', full);
+  await s.is('the server is gone: hidden', hidden, 6000);
+  await s.m.set({ dead: false });
+  await s.is('it is back: shown again', full, 2500);
+});
+
+// what the toast page tells the dock about its own state: toast and card apart, each with a code
+const told = { showMode: 'change', showSec: 3, cardShowSec: 15, ...quick, hideOnPause: false, quietScenes: 'Пауза', cardEvery: 0, cardSource: 'custom', cardLink: 'https://t.me/x' };
+add('what the dock is told', { settings: told, track: { hasTrack: false, playing: false }, url: '/toast.html' }, async (s) => {
+  const t = s.t, c = await s.open('/toast.html?only=card');
+  const why = async () => [await t.ev('toastWhy()[0]'), await c.ev('cardWhy()[0]')];
+  const says = async (label, i, code, within = 1500) => { let v; const ok = await until(async () => (v = await why())[i] === code, within); s.check(label, ok, v); };
+  const act = (...acts) => s.run([[null, acts]]);
+  await says('no track', 0, 'no-track');
+  await act(play('W1'));
+  await says('a new track: shown', 0, 'shown');
+  await says('after the show: done, the track is playing', 0, 'done', 4000);
+  await act(key('toast.pin'));
+  await says('pinned: shown', 0, 'shown');
+  s.check('and says so', (await t.ev('toastWhy()[1]')).includes('закреплён'), await t.ev('toastWhy()'));
+  await act(key('toast.hide'));
+  await says('hidden by hand', 0, 'hand');
+  await act(mocked({ title: 'W2' }), key('toast.hide'), key('toast.show'), wait(3500));
+  if (await t.ev('pinned')) await act(key('toast.pin'), wait(3500)); // a pin shows even on a quiet scene: let it go
+  await act(scene('Пауза'));
+  await says('a quiet scene: for the toast', 0, 'quiet');
+  await says('and for the card, apart', 1, 'quiet');
+  await act(scene('Игра'), set({ showMode: 'hotkey' }));
+  await says('the hotkey mode waits', 0, 'wait', 4000);
+  await act(set({ showMode: 'hotkey', hideOnPause: true }), pause);
+  await says('a pause with «hide on pause»', 0, 'paused', 3000);
+  await act(resume, set({}));
+  await says('the card says it waits for a hotkey', 1, 'wait');
+  await c.ev(`cardShow('тест'); 1`);
+  await says('the card up', 1, 'shown');
+  await c.ev(`cardHide('тест'); 1`);
+  await act(set({ cardLink: '' }));
+  await says('no link: no QR, said so', 1, 'nolink');
+  await c.ev(`cardShow('тест'); 1`);
+  const empty = await c.ev(`[document.querySelector('.card').classList.contains('show'), cardWhy()[1], TOAST_DEFAULTS.cardLink + TOAST_DEFAULTS.cardText]`);
+  s.check('no link: no card on air, and it asks for the link', empty[0] === false && empty[1].includes('Впишите ссылку') && empty[2] === '', empty);
+  await c.ev(`cardHide('тест'); 1`);
+  await act(set({}));
+  let posted;
+  s.check('the state sent with the journal carries each source\'s reason and whether the scene is known', await until(async () => {
+    posted = await s.m.get('/api/log');
+    return Array.isArray(posted.toast?.why) && typeof posted.toast?.sceneKnown === 'boolean' && Array.isArray(posted.card?.why);
+  }, 3000), posted);
+  // OBS takes the card source off air: the report must not claim it is on screen
+  const report = async (test) => { let v; const ok = await until(async () => test(v = (await s.m.get('/api/log')).card), 3000); return [ok, v]; };
+  await c.emit('obsSourceActiveChanged', { active: false });
+  s.check('a source off air: not reported as shown', ...await report((v) => v.on === false && v.why[0] === 'offscene'));
+  await c.emit('obsSourceActiveChanged', { active: true });
+  s.check('a source on air again: its own reason', ...await report((v) => v.why[0] !== 'offscene'));
+});
+
+// the dock's commands come with the poll: each is run once, and a reload does not run the last one again
+add('commands from the dock', { settings: { showMode: 'always' } }, async (s) => {
+  const cmd = (n, name) => mocked({ cmd: { n, cmd: name } });
+  await s.run([
+    ['up to begin with', null, full],
+    ['toast hides on a dock command', cmd(1, 'toast.hide'), hidden],
+    ['and shows on the next one', cmd(2, 'toast.show'), full],
+    ['reload does not replay the old command', [cmd(3, 'toast.hide'), reload], full],
+  ]);
+});
+
+add('card links', { settings: { cardSource: 'album', showMode: 'always' }, track: { links: { track: 'https://open.spotify.com/track/X', album: 'https://open.spotify.com/album/Y' } }, only: 'card' }, async (s) => {
+  const got = await s.t.ev('cardLink()');
+  s.check('the chosen link reaches the card', got === 'https://open.spotify.com/album/Y', got);
+});
+
+await run(br);

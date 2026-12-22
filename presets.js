@@ -208,7 +208,7 @@ window.TOAST_MIGRATE = (s) => {
 };
 for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
 window.TOAST_DEFAULTS = window.TOAST_PRESETS[0].settings;
-// What a number may be, the same for the toast and the editor (tests/live/ranges.mjs holds it against the editor's controls).
+// What a number may be, the same for the toast and the editor (tests/live/ranges.test.mjs holds it against the editor's controls).
 window.TOAST_RANGES = {
   width: [200, 760], padding: [4, 36], rotate: [-12, 12], skew: [-20, 20], padX: [0, 60], padY: [0, 60], gap: [0, 60], accentBarW: [1, 24],
   toastOpacity: [0, 1], bgOpacity: [0, 1], bgAngle: [0, 360], bgSplit: [0, 100], bgMid: [5, 95], bgCenterY: [0, 100], bgRadius: [20, 200],

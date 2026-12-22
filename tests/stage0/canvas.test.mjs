@@ -1,10 +1,9 @@
 // Both sources share the canvas. Check placement, playback and the inspector.
-// node tests/stage0/canvas.mjs http://127.0.0.1:8799/settings.html (the mock server of tests/live/srv.mjs)
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
+import { chromium, mock } from '../lib.mjs';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const URL_ = process.argv[2], port = 9344;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}prof-${Date.now()}`, '--window-size=1500,950', 'about:blank'], { stdio: 'ignore' });
+const URL_ = (await mock()).base + '/settings.html';
+const ch = await chromium('--window-size=1500,950'), port = ch.port;
 const kill = setTimeout(() => { console.log('FAIL timeout'); ch.kill(); process.exit(1); }, 80000);
 let t; for (let i = 0; i < 50; i++) { try { t = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
 const ws = new WebSocket(t.find(x => x.type === 'page').webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
@@ -23,6 +22,12 @@ for (const [id, view, w, h, other] of [['preview', 'toast', 900, 340, 'card'], [
       && target.offsetWidth > 0 && target.classList.contains('show') && !d.getElementById('${other}').offsetWidth;
   })()`));
 }
+const pw = () => ev(`Math.round(frame.contentDocument.getElementById('toast').getBoundingClientRect().width)`);
+const was = await ev(`JSON.stringify({ width: S.width, fit: S.fit })`);
+await ev(`set({ width: 300, fit: 'fixed' })`); await sleep(1200); const narrow = await pw();
+await ev(`set({ width: 640, fit: 'fixed' })`); await sleep(1200); const wide = await pw();
+check('the preview width follows the settings', wide > narrow + 100, `${narrow} -> ${wide}`);
+await ev(`set(${was})`); await sleep(1200);
 await ev(`document.getElementById('toastEntry').click()`);
 check('the toast marker replays only the toast', await ev(`playingEntries.size === 1 && playingEntries.has(document.getElementById('toastEntry'))`));
 await ev(`document.getElementById('repeatPreview').click()`);

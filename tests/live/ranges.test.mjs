@@ -1,8 +1,8 @@
 // TOAST_RANGES (presets.js) against the editor's own controls: what a control offers must be what the toast and the editor accept
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-const BASE = 'http://127.0.0.1:8799', port = 9366;
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${OUT}rangesprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium(), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = [];
 try {

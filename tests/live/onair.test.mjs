@@ -1,10 +1,8 @@
 // the status line names what changes on air against the last text known to be on the server; no dialog; honest when the base is unknown
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-const BASE = 'http://127.0.0.1:8799', port = 9359;
-rmSync(OUT + 'onairprof', { recursive: true, force: true });
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900', `--user-data-dir=${OUT}onairprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock as startMock } from '../lib.mjs';
+const BASE = (await startMock()).base;
+const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };

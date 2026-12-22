@@ -1,12 +1,8 @@
 // the editor against srv.mjs: templates saved elsewhere survive, a second tab greys out the first
 import { OUT } from '../out.mjs';
-import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-const BASE = 'http://127.0.0.1:8799';
-const port = 9342;
-rmSync(OUT + 'presets.json', { force: true });
-rmSync(OUT + 'editorprof', { recursive: true, force: true });
-const ch = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900', `--user-data-dir=${OUT}editorprof`, 'about:blank'], { stdio: 'ignore' });
+import { chromium, mock } from '../lib.mjs';
+const BASE = (await mock()).base;
+const ch = await chromium('--window-size=1600,900'), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
