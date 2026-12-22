@@ -26,7 +26,7 @@ const server = createServer((req,res) => {
     if (/^\/fonts\/file\/[a-zA-Z0-9_/-]+\.woff2$/.test(path))
       return send('font/woff2',readFileSync(ROOT+'/fonts/files/'+path.slice(12)));
     const file = path === '/visual.html' ? ROOT+'/tests/visual/visual.html' : publicFile(path);
-    if (file) return send(file.endsWith('.html')?'text/html; charset=utf-8':'application/javascript',readFileSync(file));
+    if (file) return send(file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'application/javascript',readFileSync(file));
   } catch (e) { console.warn(path,e.message); }
   res.writeHead(404); res.end();
 });

@@ -19,14 +19,14 @@ async function editor(patch, { repo = '', mode = 'ok', body = '' } = {}) {
       if (mode === 'hang') return; // never answers
       return t.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'access-control-allow-origin', value: '*' }], body: btoa(body) });
     }
-    if (u.endsWith('/settings.html') && repo) { // the page with a repository set, which is not yet so in the file
+    if (u.endsWith('/settings-main.js') && repo) { // the script with a repository set, which is not yet so in the file
       const b = await t.call('Fetch.getResponseBody', { requestId });
-      const html = Buffer.from(b.result.body, b.result.base64Encoded ? 'base64' : 'utf8').toString('utf8').replace("const UPDATE_REPO = '';", `const UPDATE_REPO = '${repo}';`);
-      return t.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from(html).toString('base64') });
+      const js = Buffer.from(b.result.body, b.result.base64Encoded ? 'base64' : 'utf8').toString('utf8').replace("const UPDATE_REPO = '';", `const UPDATE_REPO = '${repo}';`);
+      return t.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript; charset=utf-8' }], body: Buffer.from(js).toString('base64') });
     }
     return t.call('Fetch.continueRequest', { requestId });
   });
-  await t.call('Fetch.enable', { patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: '*/settings.html', requestStage: 'Response' }] });
+  await t.call('Fetch.enable', { patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: '*/settings-main.js', requestStage: 'Response' }] });
   await t.go(m.base + '/settings.html');
   await t.wait(`document.querySelector('#health')?.children.length > 0`);
   return { m, t, gh, async close() { check('no script errors', !t.errors.length, t.errors.slice(0, 2)); await t.close(); await m.close(); } };
