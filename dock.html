@@ -39,10 +39,16 @@
   #toggle .pause, #toggle.playing .play { display: none; } #toggle.playing .pause { display: block; }
   button { width: 100%; height: 30px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; color: inherit; background: var(--button); border: 1px solid var(--button); border-radius: 4px; }
   button:hover { background: var(--button-hi); border-color: var(--edge-hi); }
-  button:focus-visible, input:focus-visible, .now:focus-visible { outline: 2px solid var(--on-edge); outline-offset: -2px; }
+  button:focus-visible, input:focus-visible, .now:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   button[aria-pressed=true] { background: var(--on); border-color: var(--on-edge); }
   button:active { background: var(--down); border-color: var(--down); }
   button:disabled { background: var(--base); border-color: var(--edge); color: var(--muted); }
+  kbd { margin-left: 5px; padding: 0 3px; font: 600 9px/13px ui-monospace, Consolas, monospace; color: #c3c7d1; border: 1px solid var(--edge-hi); border-radius: 3px; }
+  .sp button { position: relative; } .sp kbd { position: absolute; right: 1px; bottom: 1px; margin: 0; border: 0; line-height: 9px; }
+  #toast kbd, #card kbd { display: block; width: max-content; margin: 2px auto 0; } /* a line of its own: beside the label a combo does not fit */
+  .air button { height: auto; min-height: 30px; } /* both grow together when one has a key; no :has(), OBS 28 does not know it */
+  #toast kbd:last-child, #card kbd:last-child { margin-bottom: 3px; }
+  @media (max-width: 239px) { kbd { display: none; } }
   .check { display: flex; gap: 6px; align-items: center; margin: 6px 0 2px; white-space: nowrap; }
   .check svg { display: none; flex: none; margin: 0; }
   .check input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--edge-hi); border-radius: 4px; background: var(--button) center / 12px no-repeat; }
@@ -58,11 +64,13 @@
   #said.warn, #said.err { position: sticky; bottom: 0; background: var(--base); padding: 4px; z-index: 2; }
   #said { margin: 4px 0; min-height: 2.7em; font-size: 12px; color: var(--muted); } #said.warn { color: var(--warn); } #said.err { color: var(--err); }
   /* the connection is gone: what is shown is the last known, and the buttons cannot reach anything */
-  body.lost .now { opacity: .55; }
+  body.lost :is(.now .art, #title) { opacity: .55; } body.lost #artist { color: #fff; }
   .short { display: none; }
   /* OBS opens a new dock about 80 CSS px wide on a 150 % screen: smaller type and short words */
   @media (max-width: 179px) { .track { grid-template-columns: 32px minmax(0, 1fr); gap: 0 6px; } .art { width: 32px; height: 32px; } .next .art { width: 24px; height: 24px; } .long { display: none; } .short { display: inline; } }
-  @media (max-width: 130px) { .track { grid-template-columns: minmax(0, 1fr); } .art { display: none; } .track .txt { grid-column: 1; } }
+  @media (max-width: 130px) { .track { grid-template-columns: minmax(0, 1fr); } .art { display: none; } .track .txt { grid-column: 1; } #status, #said { overflow-wrap: break-word; hyphens: auto; } }
+  /* from 111 px the track still has room beside the gear; narrower, the gear keeps a line of its own */
+  @media (min-width: 111px) and (max-width: 130px) { .now { flex-basis: 40px; } }
   @media (max-width: 110px) { .check .short { display: none; } .check svg { display: block; } body { padding: 2px; font-size: 11px; } button { padding: 0; } #status, #said { font-size: 10px; } }
 </style>
 </head>
@@ -157,10 +165,24 @@ async function post(url, cmd, refused) {
 const toastHeard = () => !!now && now.toastAgoMs >= 0 && now.toastAgoMs < 6000;
 const cardHeard = () => !!(air && air.card && air.card.obs);
 // one button for each source: it says what a press will do, and is lit while the thing is on screen
-const onAir = { toast: () => toastHeard() && !!air && !!air.toast && air.toast.view === 'full', card: () => cardHeard() && !!air.card.on };
+const onAir = { toast: () => toastHeard() && !!air && !!air.toast && air.toast.view === 'full', card: () => cardHeard() && !!(air.card.on || air.card.waiting) };
 const airWords = { toast: ['тост', 'Тост'], card: ['QR', 'QR'] };
 const name = (b, label, tip = label) => { b.setAttribute('aria-label', label); b.title = tip; };
 function toggleDraw(word, playing) { name($('toggle'), word); $('toggle').classList.toggle('playing', playing); }
+// the first set key of those that would do what the button does
+const keyOf = (...cmds) => { const k = (air && air.toast && air.toast.keys) || {}; return cmds.map((c) => k[c]).find(Boolean) || ''; };
+function keyDraw(b, key) {
+  let e = b.querySelector('kbd');
+  if (!key) return e && e.remove();
+  if (!e) e = b.appendChild(document.createElement('kbd'));
+  if (e.textContent !== key) e.textContent = key;
+  if (b.title && !b.title.includes(`(${key})`)) b.title += ` (${key})`;
+}
+function keysDraw() {
+  for (const sp of ['prev', 'toggle', 'next', 'like']) keyDraw(document.querySelector(`[data-sp="${sp}"]`), keyOf(`sp.${sp}`));
+  for (const k of ['toast', 'card']) keyDraw($(k), keyOf(`${k}.${onAir[k]() ? 'hide' : 'show'}`, `${k}.toggle`));
+  keyDraw($('pin').parentElement, keyOf('toast.pin'));
+}
 function airDraw(known) {
   for (const k of ['toast', 'card']) {
     const b = $(k), on = known && onAir[k](), text = `${on ? 'Спрятать' : 'Показать'} ${airWords[k][0]}`;
@@ -284,7 +306,7 @@ async function tick() {
     music(now);
     const paused = now.hasTrack && !now.playing;
     $('artist').textContent = now.hasTrack ? (paused ? 'Пауза · ' : '') + now.artist : 'Трека нет';
-    toggleDraw(paused ? 'Играть' : 'Пауза', !paused && !!now.hasTrack);
+    toggleDraw(paused || !now.hasTrack ? 'Играть' : 'Пауза', !paused && !!now.hasTrack);
     if (held && (held.v === !!now.pinned || Date.now() > held.until)) held = null;
     $('pin').indeterminate = false; $('pin').checked = held ? held.v : !!now.pinned;
     $('like').setAttribute('aria-pressed', String(!!now.liked));
@@ -292,6 +314,7 @@ async function tick() {
     $('like').title = spice ? 'Лайк' : 'Лайк работает только со Spicetify';
     $('editor').title = 'Открыть редактор в отдельном окне' + (now.version ? ` · TunaToast ${now.version}` : '');
     airDraw(true);
+    keysDraw();
     fullDraw();
     statusDraw();
     look();

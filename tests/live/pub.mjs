@@ -1,4 +1,4 @@
-// what the two test servers (srv.mjs, mock.mjs) may hand out: the pages and their scripts by name, nothing else, and only on loopback
+// what the test server (srv.mjs) may hand out: the pages and their scripts by name, nothing else, and only on loopback
 import { ROOT } from '../out.mjs';
 import { existsSync } from 'node:fs';
 export const HOST = '127.0.0.1';

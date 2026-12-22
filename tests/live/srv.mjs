@@ -27,6 +27,7 @@ http.createServer(async (q, s) => {
     Object.assign(st, patch);
     return s.end('ok');
   }
+  if (p === '/api/now' && st.dead) return q.socket.destroy(); // /mock?{"dead":true}: the server is gone
   if (p === '/api/now') {
     const ua = q.headers['user-agent'] || '';
     if (!polled[ua] || Date.now() - polled[ua] > 10000) add('тост подключился: ' + (ua.match(/Chrome\/\d+/) || ['?'])[0]);

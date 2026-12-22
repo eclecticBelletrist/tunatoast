@@ -437,6 +437,42 @@ if TUNATOAST_TEST then
   TUNATOAST_TEST.only_of = only_of
 end
 
+-- the first combination of each hotkey, for the dock's buttons to say: «Ctrl+F9»
+local function key_label(array)
+  if obs.obs_data_array_count(array) == 0 then
+    return nil
+  end
+  local item = obs.obs_data_array_item(array, 0)
+  local key = obs.obs_data_get_string(item, "key")
+  local text = ""
+  for _, mod in ipairs({ { "control", "Ctrl+" }, { "alt", "Alt+" }, { "shift", "Shift+" }, { "command", "Win+" } }) do
+    if obs.obs_data_get_bool(item, mod[1]) then
+      text = text .. mod[2]
+    end
+  end
+  obs.obs_data_release(item)
+  if key == "" or key == "OBS_KEY_NONE" then
+    return nil
+  end
+  return text .. (key:gsub("^OBS_KEY_", ""):gsub("^NUM", "Num "):gsub("^MOUSE", "Mouse "))
+end
+
+local function keys_json()
+  local out = {}
+  for _, entry in ipairs(COMMANDS) do
+    local hotkey_id = hotkey_ids[entry[1]]
+    if hotkey_id ~= nil then
+      local saved = obs.obs_hotkey_save(hotkey_id)
+      local label = key_label(saved)
+      obs.obs_data_array_release(saved)
+      if label then
+        out[#out + 1] = json_string(entry[3]) .. ":" .. json_string(label)
+      end
+    end
+  end
+  return "{" .. table.concat(out, ",") .. "}"
+end
+
 local function send_state()
   local scene = ""
   local current = obs.obs_frontend_get_current_scene()
@@ -444,8 +480,8 @@ local function send_state()
     scene = obs.obs_source_get_name(current) or ""
     obs.obs_source_release(current)
   end
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s}', json_string(scene),
-    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()))
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"keys":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), keys_json())
   send(STATE_EVENT, state_json)
   if not direct then
     relay()
@@ -507,7 +543,7 @@ local function add_source(name, url, box)
     obs.obs_source_release(current)
     return "Текущий источник не сцена: добавлять некуда."
   end
-  local here = obs.obs_scene_find_source(scene, name) -- an item, borrowed from the scene
+  local here = obs.obs_scene_find_source_recursive(scene, name) -- an item, borrowed from the scene or a group in it
   if here ~= nil then
     local text = is_ours(obs.obs_sceneitem_get_source(here), wants_card) and "«" .. name .. "» уже есть в этой сцене."
       or taken_by_other(name)

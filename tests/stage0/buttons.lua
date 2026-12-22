@@ -58,6 +58,10 @@ obs.timer_add = function(fn) timer = fn end
 local press = {}
 obs.obs_hotkey_register_frontend = function(id, _, fn) press[id] = fn return 1 end
 obs.obs_data_get_array = function() return {} end
+local saved_keys = {}
+obs.obs_hotkey_save = function() return saved_keys end
+obs.obs_data_array_count = function(a) return #a end
+obs.obs_data_array_item = function(a, i) return a[i + 1] end
 obs.obs_hotkey_load = function() end; obs.obs_data_array_release = function() end
 TUNATOAST_TEST = {}
 obslua = obs
@@ -101,6 +105,12 @@ check("where the page can be told directly nothing is written", written == nil)
 obs.proc_handler_call = function() return false end
 timer()
 check("without javascript_event the state is written for the server", written and written.path:find("obs-studio/tunatoast/script.json", 1, true) and written.text:find('"state":{"v":1', 1, true))
+saved_keys = { { key = "OBS_KEY_F9", control = true } }
+timer()
+check("the set hotkeys are told to the page", written.text:find('"toast.toggle":"Ctrl+F9"', 1, true) ~= nil)
+saved_keys = {}
+timer()
+check("no hotkeys: an empty list", written.text:find('"keys":{}', 1, true) ~= nil)
 press.tunatoast_play_next(true); press.tunatoast_play_next(false); press.tunatoast_show(true)
 local n1, n2 = written.text:match('"cmds":%[{"n":(%d+),"cmd":"sp.next".-{"n":(%d+),"cmd":"toast.show"')
 check("and so are the presses, numbered", n1 and tonumber(n2) == tonumber(n1) + 1)

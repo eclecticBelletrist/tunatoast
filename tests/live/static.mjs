@@ -1,5 +1,5 @@
 // the test servers hand out the pages and their scripts, and nothing beside them; a control file outside the list is refused
-// (run against srv.mjs on 8799; the same function serves mock.mjs)
+// (run against srv.mjs on 8799)
 import { OUT, ROOT } from '../out.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { publicFile, HOST } from './pub.mjs';
@@ -18,7 +18,7 @@ for (const f of [`/../${control.slice(1)}`, `/${up}${control}`, `/%2e%2e/%2e%2e/
   check(`a way round: ${f}`, (await raw(f)) === 404, await raw(f));
 check('the pages are the real files', (await (await fetch(BASE + '/qr.js')).text()) === readFileSync(ROOT + '/qr.js', 'utf8'));
 check('loopback only: HOST', HOST === '127.0.0.1', HOST);
-for (const f of ['srv.mjs', 'mock.mjs']) check(`${f} listens on HOST`, /\.listen\([^)]*HOST\)/.test(readFileSync(ROOT + '/tests/live/' + f, 'utf8')));
+for (const f of ['srv.mjs']) check(`${f} listens on HOST`, /\.listen\([^)]*HOST\)/.test(readFileSync(ROOT + '/tests/live/' + f, 'utf8')));
 check('the file list function: a name it does not know', publicFile('/package.json') === null && publicFile('/../x') === null && publicFile('/toast.html')?.endsWith('/toast.html') === true);
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

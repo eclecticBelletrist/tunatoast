@@ -208,20 +208,45 @@ window.TOAST_MIGRATE = (s) => {
 };
 for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
 window.TOAST_DEFAULTS = window.TOAST_PRESETS[0].settings;
+// What a number may be, the same for the toast and the editor (tests/live/ranges.mjs holds it against the editor's controls).
+window.TOAST_RANGES = {
+  width: [200, 760], padding: [4, 36], rotate: [-12, 12], skew: [-20, 20], padX: [0, 60], padY: [0, 60], gap: [0, 60], accentBarW: [1, 24],
+  toastOpacity: [0, 1], bgOpacity: [0, 1], bgAngle: [0, 360], bgSplit: [0, 100], bgMid: [5, 95], bgCenterY: [0, 100], bgRadius: [20, 200],
+  coverBlur: [0, 80], bgSpeed: [0.1, 4], patternOpacity: [0, 1], patternSize: [3, 40], patternSpeed: [0.1, 4], patternAngle: [-180, 180],
+  patternX: [-60, 60], patternY: [-60, 60], borderWidth: [0.5, 12], shadowOpacity: [0, 1], shadowX: [-40, 40], shadowY: [-40, 60],
+  shadowBlur: [0, 80], shadowSpread: [0, 40], shadowInner: [0, 60], shadowInnerOpacity: [0, 1], glowSize: [0, 80], glowSpread: [0, 40],
+  glowStrength: [0, 1], underRotate: [-15, 15], underX: [-40, 40], underY: [-40, 40], underOpacity: [0, 1], underBlur: [0, 20],
+  underScale: [0.8, 1.3], mediaSize: [20, 140], pixelSize: [4, 48], discSpeed: [0, 3], mediaZoom: [1, 3], mediaBright: [0.4, 1.6], mediaX: [-50, 50],
+  mediaY: [-50, 50], mediaSat: [0, 2], mediaGray: [0, 1], mediaShadow: [0, 40], mediaGlow: [0, 40], mediaRadius: [0, 100], liveSpeed: [0.25, 3],
+  mediaStroke: [0.5, 8], lineHeight: [1, 2], maxLines: [1, 4], titleSize: [9, 72], tSpacing: [-10, 50], tStroke: [0.5, 8], artistSize: [9, 72],
+  aSpacing: [-10, 50], aStroke: [0.5, 8], headerSize: [8, 40], headerGap: [0, 24], hSpacing: [-10, 50], progressSize: [1, 12], progressGap: [0, 24],
+  progressOpacity: [0, 1], progressTrack: [0, 1], progressGlow: [0, 24], animDistance: [4, 120], animScale: [0.3, 1], animBlur: [0, 40],
+  enterMs: [100, 1500], exitMs: [100, 1500], idleAmp: [0.2, 2.5], idleSpeed: [0.3, 3], idleFps: [2, 15], idleEvery: [1, 30], showSec: [0, 60],
+  dimOpacity: [0, 1], minPlaySec: [0, 15], resumeSec: [0, 600], remindMin: [0, 30], cardTextScale: [0.5, 1.5], cardPadding: [0, 60],
+  cardRadius: [0, 80], cardRotate: [-15, 15], cardQR: [96, 320], cardShowSec: [0, 120], cardEvery: [0, 60], rTL: [0, 100], rTR: [0, 100],
+  rBR: [0, 100], rBL: [0, 100], tWeight: [100, 900], aWeight: [100, 900], hWeight: [100, 900], hStroke: [0, 8]
+};
+const ZERO_IS_OFF = ['tStroke', 'aStroke', 'hStroke', 'borderWidth', 'mediaStroke', 'shadowInner']; // a removed layer
 // A settings document from outside (the file on disk, a stored copy, an import): only the keys the toast knows, each with the type of its
-// default (a number that is finite, a flag, text, a curve of numbers); anything else takes the default. The ranges and lists of values are
+// default (a number in its range, a flag, text, a colour, a curve of numbers); anything else takes the default. The lists of values are
 // the editor's business. null when the document is not an object at all: the caller keeps what it has.
 window.TOAST_NORMALIZE = (raw) => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const out = {};
   for (const k in window.TOAST_DEFAULTS) {
     const d = window.TOAST_DEFAULTS[k], v = raw[k];
-    if (typeof d === 'number') out[k] = typeof v === 'number' && isFinite(v) ? v : d;
+    if (typeof d === 'number') {
+      const r = window.TOAST_RANGES[k];
+      out[k] = typeof v === 'number' && isFinite(v) && (!r || (v >= r[0] && v <= r[1]) || (v === 0 && ZERO_IS_OFF.includes(k))) ? v : d;
+    }
     else if (typeof d === 'boolean') out[k] = typeof v === 'boolean' ? v : d;
     else if (Array.isArray(d)) out[k] = Array.isArray(v) && v.length === d.length && v.every((n) => typeof n === 'number' && isFinite(n)) ? [...v] : [...d];
     else if (typeof v !== 'string') out[k] = d;
     else if (/Data$/.test(k)) out[k] = v === '' || (v.length <= 700000 && /^data:image\//i.test(v)) ? v : d; // pictures are inside the file, none from the net
-    else if (/^#/.test(d)) out[k] = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ? v : d; // anything else would go into CSS, url() too
+    else if (/^#/.test(d)) { // anything but a colour would go into CSS, url() too; #fff is written out in full
+      const c = /^#[0-9a-f]{3}$/i.test(v) ? v.replace(/[0-9a-f]/gi, '$&$&') : v;
+      out[k] = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) ? c : d;
+    }
     else out[k] = v.length > 2000 ? d : v;
   }
   // the toast used to have a place on a full-screen source (tl … br); now the source is placed in OBS and the page only needs its wall

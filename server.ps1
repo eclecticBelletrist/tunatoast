@@ -965,6 +965,8 @@ while ($true) {
             try { Update-FromSpice } catch { Close-Spice "непонятные данные: $_" }
         } else {
             $State.source = 'windows'; $State.links = $null; $State.liked = $false
+            # Spicetify has only gone quiet: its track address is not Windows' key, and comparing the two would read as a skip
+            if ($ArtKey.StartsWith('spotify:')) { $ArtKey = '' }
             try { Update-State; $lastError = ''; $failures = 0 }
             catch {
                 $State.hasTrack = $false

@@ -75,6 +75,36 @@ try {
   check('a track card without a link is not on screen', await seen() === false && (await c.ev('cardWhy()[0]')) === 'nolink', await c.ev('cardWhy()'));
   await track('C', { links: { track: 'https://open.spotify.com/track/abc' } }); await sleep(1500);
   check('and comes with the link', await seen() === true, await seen());
+
+  await c.key('card.hide'); await setS({ ...base, cardEvery: 0, cardShowSec: 0 }); await sleep(800);
+  await setS({ ...base, cardEvery: 0, cardShowSec: 0, cardSource: 'track' }); await mock({ hasTrack: true, title: 'D', artist: 'x', playing: true, links: null }); await sleep(1500);
+  await c.key('card.show'); await c.key('card.toggle'); await sleep(300);
+  s = await c.st(); check('the hotkey does not switch off a card that waits for a link', s.card === true, s);
+
+  // a pin and a show on request through pause, reload, play and a hidden track
+  await setS({ ...base }); await track('E'); const p = await tab('/toast.html?only=toast');
+  await p.key('toast.pin'); await mock({ playing: false }); await sleep(2500); await p.reload(); await sleep(1500);
+  s = await p.st(); check('a pinned toast comes back after a reload on pause', s.view === 'full', s);
+  await p.key('toast.hide'); await sleep(300); await track('F'); await sleep(1200);
+  s = await p.st(); check('pinned and hidden by hand: the next track brings it back', s.view === 'full', s);
+  await p.key('toast.pin');
+  await setS({ ...base, showMode: 'hotkey', showSec: 6 }); await mock({ playing: false }); await sleep(3000);
+  await p.key('toast.show'); await sleep(800); await mock({ playing: true }); await sleep(1200);
+  s = await p.st(); check('asked for on pause, then play: it stays its time', s.view === 'full', s);
+  await sleep(5000); s = await p.st(); check('and then leaves', s.view === 'hidden', s);
+  await setS({ ...base, hideOnPause: false }); await mock({ playing: false }); await sleep(800); await p.reload(); await sleep(1500);
+  s = await p.st(); check('«always», loaded on pause: on screen', s.view === 'full', s);
+  check('a short colour is written out in full', await p.ev(`TOAST_NORMALIZE({ accent: '#fff' }).accent`) === '#ffffff');
+  check('a number out of range takes the default', await p.ev(`TOAST_NORMALIZE({ titleSize: 90 }).titleSize === TOAST_DEFAULTS.titleSize`) === true);
+
+  // the cover comes a poll after the track, and the server goes away
+  const cover = () => p.ev(`(() => { const c = document.querySelector('.cover'); return c.complete && c.naturalWidth > 0 && c.getAttribute('src').startsWith('/api/art'); })()`);
+  await mock({ cover: '' }); await track('No cover yet'); await sleep(1500);
+  await mock({ cover: '#136,#0cf' }); await sleep(2000);
+  check('a cover that arrives late is taken', await cover() === true, await p.ev(`document.querySelector('.cover').getAttribute('src')`));
+  await mock({ dead: true }); await sleep(1500); s = await p.st(); check('one missed poll: still there', s.view === 'full', s);
+  await sleep(6000); s = await p.st(); check('the server is gone: hidden', s.view === 'hidden', s);
+  await mock({ dead: false }); await sleep(2500); s = await p.st(); check('it is back: shown again', s.view === 'full', s);
 } finally { ch.kill(); }
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

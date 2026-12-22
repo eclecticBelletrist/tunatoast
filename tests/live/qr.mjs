@@ -62,7 +62,7 @@ try {
   // Spotify sources: an example in the preview, nothing live
   await setS({ cardSource: 'track' });
   await sleep(3600);
-  check('a Spotify source with no link now says the card is without QR on air, an example in the preview', await has(/Spotify не отдал ссылку на трек.*без QR.*пример/), await notes());
+  check('a Spotify source with no link now says the card hides on air, an example in the preview', await has(/Spotify не отдал ссылку на трек.*спрячется.*пример/), await notes());
   check('and the size note speaks of the example', await has(/по примеру ссылки/), await notes());
   await mock({ source: 'spicetify', links: { track: 'https://open.spotify.com/track/abc' } });
   await sleep(3600);

@@ -339,7 +339,7 @@
   body.simple .sec.step .sec-head > .i { display: none; }
   .applybar { display: none; position: sticky; bottom: 0; z-index: 6; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); }
   .applybar .primary { width: 100%; }
-  @media (max-width: 1035px) { body.simple .applybar { display: block; } }
+  @media (max-width: 1035px) { .applybar { display: block; } }
   .golink { margin: 4px 0 0; padding: 2px 0; border: 0; background: none; color: #7cc0ff; text-decoration: underline; }
   .note .golink { display: block; }
   .graphbox summary { display: flex; align-items: center; min-height: var(--h); cursor: pointer; color: var(--muted); border-radius: var(--r-s); }
@@ -631,19 +631,19 @@
     .app { grid-template-columns: 1fr; }
     .canvas { padding: 16px; }
     .inspector { overflow: visible; border: 0; }
-    html:has(body.simple) { scroll-padding-bottom: 56px; }
+    html { scroll-padding-bottom: 56px; }
   }
   @media (max-width: 760px) {
     .top { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px 12px; }
     .top .sel { width: auto; flex: 1 1 140px; }
     .top .tail { flex: 1 1 100%; }
-    .stslot { order: 9; flex: 1 0 100%; }
-    #status:focus { left: 0; right: auto; }
+    .stslot { display: none; } /* the bar at the bottom says it */
     #health { flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
     .top .tail { flex-wrap: wrap; justify-content: flex-end; }
     #src-open, #journal-open { font-size: 0; padding: 0 9px; } #src-open svg.i, #journal-open svg.i { margin: 0; }
   }
 dialog.conflict { width: min(520px, calc(100vw - 48px)); padding: 16px 18px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 24px 64px rgb(0 0 0 / .55); }
+body:has(dialog.conflict[open]) :is(#status, .applybar div) { visibility: hidden; } /* the dialog says it */
 dialog.conflict::backdrop { background: rgb(0 0 0 / .5); }
 dialog.conflict h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 dialog.conflict p { margin: 0 0 12px; }
@@ -1310,6 +1310,7 @@ const SECTIONS = [
     { t: 'note', kind: 'head', text: 'Не показывать' },
     { t: 'check', key: 'hideAds', label: 'Рекламу Spotify' },
     { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
+    { t: 'note', kind: 'tip', text: 'Вне эфира и записи прячутся и тост, и карточка QR.', when: (s) => s.onlyLive },
     { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую. Имя целиком; «Игра*» — все, что так начинаются' },
     { t: 'note', kind: 'tip', text: 'Горячие клавиши задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Горячая клавиша и закрепление показывают тост даже на тихих сценах, а «Спрятать» сильнее закрепления: тост не вернётся до следующего трека или явного показа. Лайк работает только со **Spicetify**.' },
   ] },
@@ -1317,11 +1318,11 @@ const SECTIONS = [
     { t: 'cards', key: 'cardSource', cols: 4, cap: 'Куда ведёт QR', groups: [[null, {
       custom: { label: 'Своя', icon: 'link' }, track: { label: 'Трек', icon: 'note' }, album: { label: 'Альбом', icon: 'album' }, artist: { label: 'Исполнитель', icon: 'person' },
     }]] },
-    { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него карточка выйдет без QR. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
+    { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него ссылки нет, и карточка не покажется. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
     { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
     { t: 'note', kind: 'warn', text: 'Ссылка пустая: карточка выйдет **без QR**.', when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).empty },
     { t: 'note', kind: 'warn', text: (s) => { const i = toastQRInfo(s.cardLink); return `Ссылка не поместится в QR: **${i.bytes} байт**, предел **${i.max}**. Кириллица занимает два байта на букву. Карточка выйдет без QR: сократите ссылку.`; }, when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).tooLong },
-    { t: 'note', kind: 'warn', text: (s) => `Сейчас Spotify не отдал ссылку на ${{ track: 'трек', album: 'альбом', artist: 'исполнителя' }[s.cardSource]}: в эфире карточка выйдет **без QR**, пока ссылки нет. В превью показан пример.`, when: (s) => s.cardSource !== 'custom' && LIVE.known && !(LIVE.links && LIVE.links[s.cardSource]) },
+    { t: 'note', kind: 'warn', text: (s) => `Сейчас Spotify не отдал ссылку на ${{ track: 'трек', album: 'альбом', artist: 'исполнителя' }[s.cardSource]}: в эфире карточка **спрячется**, пока ссылки нет. В превью показан пример.`, when: (s) => s.cardSource !== 'custom' && LIVE.known && !(LIVE.links && LIVE.links[s.cardSource]) },
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
     { t: 'text', key: 'cardText', label: 'Подпись', eye: 'cardTextOn' },
     num('cardTextScale', 'Размер текста карточки относительно тоста', 'Текст', 0.5, 1.5, 0.05, '×'),
@@ -1361,11 +1362,12 @@ const frame = document.getElementById('preview');
 const stage = document.getElementById('stage');
 const presetSel = document.getElementById('preset');
 let statusTimer = 0, statusVersion = 0;
-const status = (t, error = false) => {
+const status = (t, error = false, short = '') => {
   const box = document.getElementById('status');
   box.textContent = t;
   if (t.startsWith('Есть несохранённые') && !t.includes('остановлена')) box.dataset.short = 'Не сохранено';
   else if (t.startsWith('Сохранено, ')) box.dataset.short = 'Сохранено';
+  else if (short) box.dataset.short = short;
   else delete box.dataset.short;
   box.tabIndex = t ? 0 : -1; // focus or a click shows the whole text
   box.classList.toggle('err', error);
@@ -2492,18 +2494,16 @@ const ICO = {
 };
 const ico = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICO[n]}</svg>`;
 const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i; // with or without opacity
-// what each setting may hold, read off the controls themselves so the two cannot drift apart
-const ZERO_IS_OFF = ['tStroke', 'aStroke', 'hStroke', 'borderWidth', 'mediaStroke', 'shadowInner']; // a removed layer
+// the lists of values each setting may hold, read off the controls themselves; the numbers are TOAST_RANGES
 let rules = null;
 function settingRules() {
   if (rules) return rules;
-  const nums = {}, lists = {}, seen = new Set();
+  const lists = {}, seen = new Set();
   const allow = (k, values) => { lists[k] = [...new Set([...(lists[k] || []), ...values])]; };
   (function walk(x) {
     if (!x || typeof x !== 'object' || seen.has(x)) return;
     seen.add(x);
-    if (x.t === 'num' && x.key) nums[x.key] = [Math.min(nums[x.key]?.[0] ?? x.min, x.min), Math.max(nums[x.key]?.[1] ?? x.max, x.max)];
-    else if (x.key && x.opts) allow(x.key, Object.keys(x.opts));
+    if (x.key && x.opts && x.t !== 'num') allow(x.key, Object.keys(x.opts));
     else if (x.key && x.groups) for (const [, opts] of x.groups) allow(x.key, Object.keys(opts));
     Object.values(x).forEach(walk);
   })([SECTIONS, STEPS]);
@@ -2514,25 +2514,18 @@ function settingRules() {
   for (const k of ['tShadow', 'aShadow', 'hShadow']) allow(k, ['none', 'soft', 'hard']);
   for (const k of ['tBox', 'aBox']) allow(k, ['none', 'box']);
   for (const k of ['enterCurve', 'exitCurve']) allow(k, [...TOAST_EASINGS.flatMap(([, l]) => l.map(([id]) => id)), 'custom']);
-  for (const k of ['rTL', 'rTR', 'rBR', 'rBL']) nums[k] = [0, 100];
-  for (const k of ['tWeight', 'aWeight', 'hWeight']) nums[k] = [100, 900];
-  for (const k of ['hStroke']) nums[k] ||= [0, 8];
-  // values the built-in templates use and the controls do not offer
-  nums.shadowInner = [0, 60];
   delete lists.animation; // TOAST_MIGRATE knows the names of older versions
-  return (rules = { nums, lists });
+  return (rules = { lists });
 }
 // imported files are untrusted: keep only the keys the toast knows, with the type and the values the editor itself offers
 function cleanSettings(raw) {
   raw = TOAST_NORMALIZE(raw) || {}; // the types are the toast's too: one check for both
-  const { nums, lists } = settingRules();
+  const { lists } = settingRules();
   const o = {};
   for (const k in TOAST_DEFAULTS) {
     const d = TOAST_DEFAULTS[k], v = raw && raw[k];
-    if (typeof d === 'number') {
-      const r = nums[k], ok = typeof v === 'number' && isFinite(v) && (!r || (v >= r[0] && v <= r[1]) || (v === 0 && ZERO_IS_OFF.includes(k)));
-      o[k] = ok ? v : d;
-    } else if (Array.isArray(d)) { // a hand-drawn easing curve: two points
+    if (typeof d === 'number') o[k] = v; // TOAST_NORMALIZE has held it to TOAST_RANGES
+    else if (Array.isArray(d)) { // a hand-drawn easing curve: two points
       o[k] = Array.isArray(v) && v.length === 4 && v.every((n, i) => typeof n === 'number' && n >= (i % 2 ? -.5 : 0) && n <= (i % 2 ? 1.5 : 1)) ? [...v] : d;
     }
     else if (typeof d === 'boolean') o[k] = typeof v === 'boolean' ? v : d;
@@ -2925,7 +2918,7 @@ async function load() {
     // keep only keys the toast knows, so settings from older versions fall back to defaults
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
     refresh(); push();
-    confirmed = clamped(saved) ? text : snap(); draftChanged();
+    fromFile(saved, text); draftChanged();
   } else usePreset(TOAST_PRESETS[0].id);
 }
 
@@ -2959,9 +2952,30 @@ function onAirDiff() {
   else if (S.cardSource === 'custom' && B.cardSource === 'custom' && toastQRText(B.cardLink) !== toastQRText(S.cardLink)) out.push('Изменится ссылка QR на ' + now);
   return out;
 }
+// numbers of the file that neither the toast nor the form takes as written
+function outOfRange(saved) {
+  const off = Object.keys(TOAST_RANGES).filter((k) => typeof saved[k] === 'number' && saved[k] !== S[k]);
+  if (!off.length) return '';
+  const k = off[0], seen = new Set();
+  let label = k;
+  (function walk(x) {
+    if (!x || typeof x !== 'object' || seen.has(x)) return;
+    seen.add(x);
+    if (x.key === k && x.label) label = x.label;
+    Object.values(x).forEach(walk);
+  })([SECTIONS, STEPS]);
+  return `В файле значение вне пределов: «${label}» ${saved[k]}${off.length > 1 ? ` и ещё ${off.length - 1}` : ''}. «Применить» заменит на ${S[k]}`;
+}
+let fileNote = null; // { text, snap }: said instead of «не сохранено» while the form is as it was read
+function fromFile(saved, text) {
+  const note = outOfRange(saved);
+  fileNote = note ? { text: note, snap: snap() } : null;
+  confirmed = note || clamped(saved) ? text : snap();
+}
 function draftChanged() {
   dirty = stopped || snap() !== confirmed;
   if (!loaded && SERVED) return status('Настройки не загрузились. Нажмите «Применить в OBS», чтобы проверить сервер. Черновик останется здесь.', true);
+  if (dirty && !stopped && fileNote?.snap === snap()) return status(fileNote.text, false, 'Значение вне пределов');
   status(dirty ? dirtyStatus() + (stopped ? '. Отправка остановлена до проверки сервера' : '') : '', stopped);
 }
 function dirtyStatus() {
@@ -2983,7 +2997,7 @@ function halt(lost = null) { stopped = true; saveEpoch++; unknownBody = lost; }
 async function reconcile(body) {
   let r, text;
   try { r = await fetch('/api/settings', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); text = await r.text(); }
-  catch (e) { status('Неизвестно, записалось ли: ' + why(e) + '. Нажмите «Применить в OBS» ещё раз', true); return false; }
+  catch (e) { status('Неизвестно, записалось ли: ' + why(e) + '. Нажмите «Применить в OBS» ещё раз', true, 'Повторите «Применить»'); return false; }
   const rev = r.headers.get('X-Rev') || null;
   if (text === body) { unknownBody = null; markSaved(body, rev); return false; } // the write did happen, only its answer was lost
   if (unknownBody !== null && text === unknownBody) { // the lost write did happen; the pressed snapshot is newer than it
@@ -3014,7 +3028,7 @@ async function saveNow(body, epoch) {
         status('Проверяем, применились ли настройки…');
         if (await reconcile(body)) {
           unknownBody = null;
-          status('Сервер не получил изменения. Нажмите «Применить в OBS» ещё раз', true);
+          status('Сервер не получил изменения. Нажмите «Применить в OBS» ещё раз', true, 'Повторите «Применить»');
         }
         return;
       }
@@ -3050,7 +3064,7 @@ async function takeFresh() { // the other window's settings replace the form; th
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
     UNDO.length = 0; REDO.length = 0; updateUndoBtns();
     refresh(); push();
-    loaded = true; settingsRev = rev; confirmed = clamped(saved) ? text : snap(); unknownBody = null; stopped = false; dirty = false;
+    loaded = true; settingsRev = rev; fromFile(saved, text); unknownBody = null; stopped = false; dirty = false;
     status('Загружена свежая версия настроек');
     if (confirmed !== snap()) draftChanged();
     return true;
@@ -3531,7 +3545,9 @@ addEventListener('keydown', (e) => {
     timer = setTimeout(() => show(el), delay);
   };
   document.addEventListener('mouseover', (e) => arm(e, tip.classList.contains('on') ? 0 : 120));
-  document.addEventListener('focusin', (e) => { if (e.target.matches?.(':focus-visible')) arm(e, 150); });
+  let walked = false; // the last key was one that moves between controls
+  addEventListener('keydown', (e) => { walked = e.key === 'Tab' || e.key.startsWith('Arrow'); }, true);
+  document.addEventListener('focusin', (e) => { if (walked && e.target.matches?.(':focus-visible')) arm(e, 150); });
   for (const ev of ['mouseout', 'focusout', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, hide, true);
   addEventListener('scroll', hide, true);
 }
@@ -3731,7 +3747,7 @@ function emptyState(q, rank) {
   const clear = button('ghost', 'Очистить поиск');
   clear.onclick = () => { find.value = ''; search(true); find.focus(); };
   const p = make('p');
-  p.textContent = `В разделах «${names[FOCUS]}» по запросу «${find.value.trim()}» ничего не найдено`;
+  p.textContent = `На вкладке «${names[FOCUS]}» по запросу «${find.value.trim()}» ничего не найдено`;
   nohit.replaceChildren(p, clear);
   if (there) {
     const go = button('ghost', '');
