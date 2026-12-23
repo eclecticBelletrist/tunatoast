@@ -78,7 +78,7 @@ function replayEntries(only, slow = false) {
       if (!playingEntries.size) repeatPreview.removeAttribute('aria-busy');
     };
     playingEntries.set(button, stop);
-    source.classList.toggle('replaying', button.classList.contains('arrow'));
+    source.classList.toggle('replaying', button.classList.contains('travels'));
     button.setAttribute('aria-busy','true');
     repeatPreview.setAttribute('aria-busy','true');
     try {
@@ -122,60 +122,153 @@ function replayBoth(e) { replayEntries(null, e.shiftKey); }
 repeatPreview.onclick = replayBoth;
 for (const button of stage.querySelectorAll('.entry')) button.onclick = e => replayEntries(button, e.shiftKey);
 
-let infoRoom = 60; // what the caption under a frame takes, with the space around it
-const walls = { l:[-1,0,0,'слева'], r:[1,0,180,'справа'], t:[0,-1,90,'сверху'], b:[0,1,-90,'снизу'] };
-function entryControl(el, side, cx, cy, width, height, margin, vertical) {
+const CAPTION = 42; // what the sizes under a frame take, with the space around them
+const walls = { l:[-1,0,'слева'], r:[1,0,'справа'], t:[0,-1,'сверху'], b:[0,1,'снизу'] };
+// A sign for every movement, by the same rules as motion() in toast.html: one line says where the plate goes, one mark what holds it.
+// A slide opens the frame of its source, a shift starts at a bar inside it, a turn has its axis, a door its hinge, dots stay where they are.
+// centred: a tilted toast turns and grows round its middle, not round an edge. w, h: the plate; gap: from its edges to the frame, less than nothing when it sticks out; u: a pixel of the source on the canvas; all in pixels
+function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap, u, onward, centred) {
+  const go = [], out = [], bars = [], dots = [];
+  let soft = '', gate = null;
+  const n = (v) => Math.round(v * 10) / 10, dot = (x, y) => dots.push([n(x), n(y)]), bar = (...p) => bars.push('M' + p.map((q) => q.map(n).join(' ')).join('L'));
+  // an arrow by its points: two make a line, three and four a curve. The line stops inside the head
+  const arrow = (to, ...p) => {
+    const [x, y] = p.at(-1), [cx, cy] = p.at(-2), a = Math.atan2(y - cy, x - cx), end = [x - 5*Math.cos(a), y - 5*Math.sin(a)];
+    to.push({ d: 'M' + p[0].map(n).join(' ') + ['', '', 'L', 'Q', 'C'][p.length] + [...p.slice(1, -1), end].map((q) => q.map(n).join(' ')).join(' '), x: n(x), y: n(y), a: n(a * 180 / Math.PI) });
+  };
+  const sx = side === 'l' ? -1 : side === 'r' ? 1 : 0, up = side === 't', U = (v) => v * u;
+  // out of the plate through its edge: how far from it and how far from the middle of the edge
+  const from = (wall) => { const [ax, ay] = walls[wall]; return (far, off = 0) => ax ? [ax > 0 ? w + far : -far, h/2 + off] : [w/2 + off, ay > 0 ? h + far : -far]; };
+  const roomy = (one, other, need) => gap[one] >= need || gap[one] >= gap[other] ? one : other;
+  const back = { l: 'r', r: 'l', t: 'b', b: 't' };
+  // a corner of the plate, x and y are -1 or 1; far: outwards from it
+  const corner = (x, y, far = 0, fy = far) => [x < 0 ? -far : w + far, y < 0 ? -fy : h + fy];
+  if (A === 'slide' || (A === 'drop' && V === 'fall')) {
+    const wall = A === 'drop' ? 't' : side, p = from(wall), edge = gap[wall], near = Math.max(U(8), edge - U(44));
+    arrow(go, p(Math.max(edge + U(walls[wall][0] ? 22 : 14), near + 14)), p(near));
+    const along = walls[wall][0] ? Math.min(gap.t, gap.b) + h/2 : Math.min(gap.l, gap.r) + w/2, half = Math.min(U(26), along - 3), jamb = Math.min(U(14), edge - 3);
+    if (half > 5 && jamb > 2) {
+      gate = { wall, half };
+      const tick = Math.min(U(16), along - half);
+      for (const q of [-1, 1]) {
+        if (V === 'stretch') bars.push('M' + p(edge, q*(half + tick)).map(n).join(' ') + 'Q' + [...p(edge, q*half), ...p(edge - jamb, q*half)].map(n).join(' '));
+        else bar(p(edge, q*(half + tick)), p(edge, q*half), p(edge - jamb, q*half));
+      }
+    }
+    if (onward) arrow(out, from(back[wall])(U(8)), from(back[wall])(U(A === 'drop' ? 44 : 60)));
+  } else if (A === 'rise') {
+    const p = from(side);
+    arrow(go, p(Math.max(U(31), U(6) + 12)), p(U(6)));
+    const at = Math.max(U(32), U(6) + 13), wide = U(17);
+    if (V === 'stretch') bars.push('M' + p(at - U(4), -wide).map(n).join(' ') + 'Q' + [...p(at + U(5)), ...p(at - U(4), wide)].map(n).join(' ')); else bar(p(at, -wide), p(at, wide));
+    if (V === 'blur') soft = 'bars';
+    if (onward) arrow(out, from(back[side])(U(6)), from(back[side])(Math.max(U(34), U(6) + 13)));
+  } else if (A === 'fade') {
+    if (V === 'fade' || (V !== 'zoom' && animScale >= 1)) for (const x of [-1, 1]) for (const y of [-1, 1]) dot(...corner(x, y, U(10)));
+    else {
+      // it is held at the edge it comes from: the corners across move
+      const ends = centred ? [[-1, -1], [1, 1]] : sx ? [[-sx, -1], [-sx, 1]] : [[-1, up ? 1 : -1], [1, up ? 1 : -1]], far = Math.max(U(40), U(8) + 13), fy = far * .78;
+      ends.forEach(([x, y], i) => {
+        const pair = [corner(x, y, U(8), U(8)), corner(x, y, far, fy)];
+        arrow(onward && i ? out : go, ...(V === 'zoom' ? pair.reverse() : pair));
+      });
+    }
+    if (V !== 'scale') soft = 'go';
+  } else if (A === 'reveal') {
+    // beside the plate, where there is more room; across: along its top or bottom, otherwise along its side
+    const across = V === 'wipe' ? !!sx : V !== 'eyelid', lane = across ? roomy('t', 'b', U(32)) : roomy('l', 'r', U(32)), size = across ? w : h, p = from(lane);
+    const cut = (off) => bar(p(U(4), off), p(U(28), off));
+    if (V === 'wipe') {
+      const q = sx || (up ? -1 : 1), long = Math.max(14, Math.min(U(58), size * .7));
+      cut(q*size/2);
+      arrow(go, p(U(16), q*size/2), p(U(16), q*(size/2 - long)));
+      if (onward) arrow(out, p(U(16), -q*Math.max(size/2 - long, size/2 - U(58))), p(U(16), -q*size/2));
+    } else {
+      const inner = V === 'island' ? U(16) : 0, long = inner + Math.max(13, Math.min(U(40), size/2));
+      if (V !== 'island') cut(0);
+      for (const q of [-1, 1]) {
+        arrow(go, p(U(16), q*inner), p(U(16), q*long));
+        if (V === 'island') bars.push('M' + p(U(3), q*U(4)).map(n).join(' ') + 'Q' + [...p(U(16), q*U(19)), ...p(U(29), q*U(4))].map(n).join(' '));
+      }
+    }
+  } else if (A === 'flip' || (centred && A === 'swing' && V !== 'corner')) {
+    const lying = A === 'flip' && V !== 'y', wall = lying ? roomy(sx < 0 ? 'l' : 'r', sx < 0 ? 'r' : 'l', U(40)) : roomy('b', 't', U(40));
+    // the near side of the turn goes down, up when it comes from above; round the upright axis it goes to the left, a door on the right to the right
+    const way = lying ? (up ? -1 : 1) : A === 'swing' && sx > 0 ? 1 : -1;
+    const turn = (to, at, q) => {
+      const p = from(at), [ax, ay] = walls[at], c = p(U(20)), long = U(lying ? 27 : 28), deep = U(lying ? 17 : 16);
+      bar(p(U(5)), p(U(38)));
+      const point = (along, bulge) => lying ? [c[0] + ax*bulge, c[1] + along] : [c[0] + along, c[1] + bulge];
+      arrow(to, point(-q*long, 0), point(-q*long*.3, deep), point(q*long*.3, deep), point(q*long, 0));
+    };
+    turn(go, wall, way);
+    if (onward) turn(out, back[wall], way);
+  } else if (A === 'swing' && V !== 'corner') {
+    const hinge = sx > 0 ? 1 : -1, lane = gap.t >= U(56) || gap.t >= gap.b ? -1 : 1;
+    const door = (to, x, leaves) => {
+      const at = corner(x, lane, U(11))[0], y = (far) => corner(x, lane, 0, U(far))[1], r = U(44);
+      bar([at, 0], [at, h]); dot(at, 0); dot(at, h);
+      const way = [[at, y(56)], [at, y(14)], [at - x*r, y(12)]];
+      arrow(to, ...(leaves ? way.reverse() : way));
+    };
+    door(go, hinge);
+    if (onward) door(out, -hinge, true);
+  } else if (A === 'swing') {
+    // it hangs by one corner and the end across swings into place, along a circle round that corner
+    const pin = sx < 0 ? -1 : 1, foot = up ? -1 : 1, y = sx ? -1 : 1, way = sx > 0 ? -1 : 1;
+    const swing = (to, held, leaves) => {
+      if (!centred) dot(...corner(held, foot, U(9)));
+      const at = corner(-held, y), rx = -held*w, ry = y === foot && !centred ? 0 : y*h, R = Math.hypot(rx, ry) || 1, out = [rx/R, ry/R], along = [-way*ry/R, way*rx/R], q = leaves ? 1 : -1;
+      const point = (far, on) => [at[0] + out[0]*U(far) + along[0]*U(on)*q, at[1] + out[1]*U(far) + along[1]*U(on)*q];
+      const line = [point(-6, 48), point(12, 26), point(12, 0)];
+      arrow(to, ...(leaves ? line.reverse() : line));
+    };
+    swing(go, pin);
+    if (onward) swing(out, -pin, true);
+  } else if (V === 'sticker') {
+    // larger and tilted at first: the corner away from what holds it comes from outside and below, on the left wall from above
+    const x = sx < 0 ? 1 : -1, y = -x;
+    arrow(go, corner(x, y, U(54), U(32)), corner(x, y, U(28), U(32)), corner(x, y, U(9)));
+    if (onward) arrow(out, corner(x, -y, U(10)), corner(x, -y, -U(6), U(28)), corner(x, -y, -U(34), U(30)));
+  } else {
+    const p = from(up ? 't' : 'b'), over = from(up ? 'b' : 't'), x = sx < 0 ? 1 : -1;
+    arrow(go, p(U(52), x*U(46)), p(U(48), x*U(6)), p(U(12)));
+    if (onward) arrow(out, over(U(12)), over(U(38), -x*U(4)), over(U(54), -x*U(28)));
+  }
+  return { go, out, bars, dots, soft, gate };
+}
+function entryControl(el, side, x, y, w, h, gap, u, box) {
   const button = document.getElementById(el.id + 'Entry');
   const {animation, animVariant} = previewSettings;
   const family = TOAST_ANIMS[animation], variant = family.variants[animVariant];
-  const direction = animation === 'drop' && animVariant === 'fall' ? 't'
-    : ['slide','rise'].includes(animation) || (animation === 'reveal' && animVariant === 'wipe') ? side : null;
-  let icon = ANIM_ICON[animation], label = variant;
-  if (animation === 'fade') icon = {scale:'size', focus:'aFocus', zoom:'aZoom'}[animVariant] || icon;
-  if (animation === 'reveal') icon = {eyelid:'eye', center:'aCenter'}[animVariant] || icon;
-  if (animation === 'drop' && !direction) icon = 'motion';
+  const direction = ['slide','rise'].includes(animation) || (animation === 'reveal' && animVariant === 'wipe');
   const what = el.id === 'toast' ? 'тоста' : 'QR-карточки';
   const name = family.label === variant ? variant : family.label + ' · ' + variant;
-  const hint = name + (direction && animation !== 'drop' ? ' ' + walls[direction][3] : '');
+  const hint = name + (direction ? ' ' + walls[side][2] : '');
   button.dataset.tip = hint + ' · Повторить анимацию ' + what;
   button.setAttribute('aria-label', 'Повторить анимацию ' + what + '. ' + hint);
-  button.classList.toggle('arrow', !!direction);
+  button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
   button.disabled = !el.classList.contains('show') || !el.offsetWidth;
-  let x = cx, y = cy - height/2 - 22;
-  if (direction) {
-    const [ax,ay,angle] = walls[direction];
-    const room = ax ? margin : vertical - (ay > 0 ? infoRoom : 0);
-    const length = Math.max(24, Math.floor(room - 10));
-    x += ax*(width/2 + length/2 + 5);
-    y = cy + ay*(height/2 + length/2 + 5 + (ay > 0 ? infoRoom : 0));
-    button.style.setProperty('--length', length+'px');
-    button.style.setProperty('--angle', angle+'deg');
-    const end = length - 5;
-    label = '';
-    icon = `<svg class="i" aria-hidden="true">
-      <path d="M${end-7} 8H3"/>
-      <path d="M${end} 8l-9-5 1.5 5-1.5 5z" fill="currentColor" stroke="none"/>
-    </svg>`;
-  } else icon = svg(icon);
-  const symbol = direction ? 'arrow' + button.style.getPropertyValue('--length') : animation + '/' + animVariant;
-  if (button.dataset.symbol !== symbol) {
-    button.dataset.symbol = symbol;
-    button.innerHTML = icon;
-    if (label) button.append(document.createTextNode(label));
+  const { go, out, bars, dots, soft, gate } = motionSign(previewSettings, side, w, h, gap, u,
+    el.id === 'toast' && previewSettings.exitTo === 'on', el.id === 'toast' && !!(previewSettings.rotate || previewSettings.skew)); // the card always goes back the way it came
+  const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';
+  const sign = `<svg aria-hidden="true">${lines(bars, soft === 'bars' ? 'soft' : '')}${lines(go, soft === 'go' ? 'soft' : '')}${lines(out, 'out')}`
+    + [...go, ...out].map((a) => `<path class="head" transform="translate(${a.x} ${a.y}) rotate(${a.a})" d="M0 0l-9-5 1.5 5-1.5 5z"/>`).join('')
+    + dots.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="2.2"/>`).join('') + '</svg>';
+  if (button.sign !== sign) button.innerHTML = button.sign = sign;
+  Object.assign(button.style, { left: x+'px', top: y+'px', width: w+'px', height: h+'px' });
+  button.style.setProperty('--reach', u*32 + 'px');
+  // the frame is open where a slide comes in
+  let notch = 'none';
+  if (gate) {
+    const ax = walls[gate.wall][0], W = gap.l + w + gap.r + 2, H = gap.t + h + gap.b + 2, far = 'rb'.includes(gate.wall);
+    const long = ax ? H : W, deep = ax ? W : H, mid = (ax ? h/2 + gap.t : w/2 + gap.l) + 1, a = mid - gate.half, b = mid + gate.half, edge = far ? deep : 0, inner = far ? deep - 4 : 4;
+    notch = `polygon(${[[0, edge], [a, edge], [a, inner], [b, inner], [b, edge], [long, edge], [long, deep - edge], [0, deep - edge]].map((q) => (ax ? q.reverse() : q).map((v) => v + 'px').join(' ')).join()})`;
   }
-  button.style.left = Math.round(x)+'px';
-  button.style.top = Math.round(y)+'px';
-  return family.label + (direction && animation !== 'drop' ? ' ' + walls[direction][3] : '') + (family.label === variant ? '' : ', ' + variant.toLowerCase());
-}
-// under the frame: the size of the source and of what is drawn in it, how it moves and for how long
-function caption(box, name, source, el, z, move) {
-  const s = previewSettings, sec = (ms) => (ms/1000).toLocaleString('ru-RU') + ' с', hold = el.id === 'toast' ? s.showMode !== 'always' && s.showSec : s.cardShowSec;
-  const size = `Источник ${Math.round(source.width)} × ${Math.round(source.height)} · ${name} ${Math.round(el.offsetWidth*z)} × ${Math.round(el.offsetHeight*z)}`;
-  const way = [move, 'вход ' + sec(s.enterMs), hold && 'держится ' + hold + ' с', 'уход ' + sec(s.exitMs)]
-    .filter(Boolean).map((part) => part.replaceAll(' ', '\u00a0')).join('\u00a0· '); // a narrow caption breaks between the parts
-  const [top, below] = box.firstElementChild.children;
-  if (top.textContent !== size) top.textContent = size;
-  if (below.textContent !== way) below.textContent = way;
+  box.style.setProperty('--notch', notch);
+  // the sizes under the frame make way for a sign that comes out there
+  const low = Math.max(...[...go, ...out].map((a) => a.y + 5), ...dots.map((p) => p[1] + 3)) - h - gap.b;
+  box.style.setProperty('--down', Math.round(Math.max(side === 'b' ? 24 : 8, low + 6)) + 'px');
 }
 const stageWindow = stage.parentElement;
 const actualSize = document.getElementById('actualSize');
@@ -210,13 +303,11 @@ function layoutStage() {
   const block = (el, z) => { const b = measureBlock(el); return { width: b.width*z, height: b.height*z, dx: (el.offsetLeft*z)+b.dx*z, dy: (el.offsetTop*z)+b.dy*z }; };
   // with the guides on the whole sources are laid out, without them only what is drawn in them
   const sources = [{ width: boxW, height: boxH, dx: 0, dy: 0 }, { width: CARD_BOX[0], height: CARD_BOX[1], dx: 0, dy: 0 }], zoom = previewSettings.size * big;
-  const [plate, qr] = framed ? sources : [block(toast, zoom), block(card, 1)];
-  const captions = [...stage.querySelectorAll('.bounds > span')], tall = () => Math.max(...captions.map((c) => c.offsetHeight)) + 16;
-  infoRoom = tall();
+  const blocks = [block(toast, zoom), block(card, 1)], [plate, qr] = framed ? sources : blocks;
   const wall = previewSettings.side, cardWall = previewSettings.cardSide;
-  // Reserve both sides of each block, including when both arrows face the gap. Under a frame there is its caption, and an arrow from below
+  // Reserve both sides of each block, for the signs that reach out of a frame. Under it there are the sizes, lower for what comes from below
   const margin = framed ? Math.min(56, Math.max(36, w * .05)) : Math.min(88, Math.max(36, w * .098));
-  const under = (side) => infoRoom + (side === 'b' ? 34 : 0), over = 44;
+  const under = (side) => CAPTION + (side === 'b' ? 18 : 0), over = 30;
   const narrow = matchMedia('(max-width: 1035px)').matches; // the page scrolls there: the stage is as high as its contents ask
   const layout = (column) => {
     const room = narrow || column && framed ? 640 : 480, limit = narrow ? room : Math.min(room, Math.max(180, availH));
@@ -244,7 +335,6 @@ function layoutStage() {
   stage.style.minHeight = full ? Math.ceil(it.height + it.padY) + 'px' : '';
   // on its way to a new height the stage is measured by where it goes, not by where it is
   if (full) { w = stage.clientWidth; h = Math.max(h, stage.offsetHeight); } else w = offsetWidth;
-  stage.style.setProperty('--info', (it.column ? w : w/2) - 16 + 'px');
   const k = full ? 1 : it.scale, middle = it.top + (h - it.top - it.bottom)/2;
   const left = (w - it.width*k - it.padX)/2 + margin, upper = middle - (it.height*k + (it.column ? it.gap : 0))/2;
   function place(source, el, box, block, x, y, side) {
@@ -260,11 +350,14 @@ function layoutStage() {
     source.style.setProperty('--cut', (framed ? long + 24 : long - cut) + 'px');
     const bw = block.width*k, bh = block.height*k;
     Object.assign(box.style, { left: x+'px', top: y+'px', width: bw+'px', height: bh+'px' });
-    const move = entryControl(el, side, x + bw/2, y + bh/2, bw, bh, margin, side === 'b' ? infoRoom + 34 : over);
-    caption(box, first ? 'тост' : 'карточка', sources[+!first], el, first ? zoom : 1, move);
-    // a caption wider than its frame stays on the canvas
-    const info = box.firstElementChild, half = info.offsetWidth/2 + 8, mid = x + bw/2;
-    info.style.left = Math.round(Math.max(half, Math.min(w - half, mid)) - x) + 'px';
+    // the source, and in brackets what is drawn in it
+    const size = (a, b) => Math.round(a) + ' × ' + Math.round(b), z = first ? zoom : 1, area = sources[+!first];
+    // where the plate itself is on the canvas and how far the frame is from it. What a small source cuts off is not seen on air either
+    const b = blocks[+!first], W = area.width*k, H = area.height*k, hold = (v, to) => Math.max(0, Math.min(to, v));
+    const l = hold(b.dx*k, W - 1), t = hold(b.dy*k, H - 1), pw = Math.max(1, hold((b.dx + b.width)*k, W) - l), ph = Math.max(1, hold((b.dy + b.height)*k, H) - t);
+    entryControl(el, side, dx + l, dy + t, pw, ph, { l, t, r: W - l - pw, b: H - t - ph }, Math.max(.5, Math.min(1, k)), box);
+    const label = `${size(area.width, area.height)} (${size(el.offsetWidth*z, el.offsetHeight*z)})`;
+    if (box.firstElementChild.textContent !== label) box.firstElementChild.textContent = label;
   }
   const at = (b) => it.column ? left + (it.width - b.width)*k/2 : middle - b.height*k/2;
   if (it.column) {
@@ -274,7 +367,6 @@ function layoutStage() {
     place(frame, toast, stage.querySelector('#toastBounds'), plate, left, at(plate), wall);
     place(qrFrame, card, stage.querySelector('#cardBounds'), qr, left + plate.width*k + it.gap, at(qr), cardWall);
   }
-  if (framed && tall() !== infoRoom) fitStage(); // the captions took another number of lines
 }
 // the sources, their frames and the stage itself travel to the new places together. Called before the places change
 let glideTurn = 0;

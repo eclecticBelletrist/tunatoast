@@ -55,9 +55,9 @@ check('rest toggles back to full', await ev(`frame.contentWindow.eval('view') ==
 for (const wall of ['l', 'r', 't', 'b']) {
   await ev(`set({ animation: 'slide', animVariant: 'plain', anchor: 'c', side: '${wall}', showMode: 'always' }); send({ type: 'replay' })`); await sleep(2200);
   const q = JSON.parse(await ev(`(() => { const d = document.getElementById('preview').contentDocument, r = d.getElementById('toast').getBoundingClientRect(), w = d.documentElement.clientWidth, h = d.documentElement.clientHeight;
-    return JSON.stringify([document.getElementById('toastEntry').style.getPropertyValue('--angle'), r.left, r.top, w - r.right, h - r.bottom]); })()`));
+    return JSON.stringify([document.querySelector('#toastEntry .head').getAttribute('transform').match(/rotate\\((.*)\\)/)[1], r.left, r.top, w - r.right, h - r.bottom]); })()`));
   const [mark, left, top, right, bottom] = q;
-  check(`from the '${wall}' wall: the wall is marked, the toast stays centered, all inside`, mark === ({ l:'0deg', r:'180deg', t:'90deg', b:'-90deg' })[wall] && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3 && Math.min(left, top, right, bottom) >= -1, JSON.stringify(q));
+  check(`from the '${wall}' wall: the wall is marked, the toast stays centered, all inside`, Math.abs(mark) === Math.abs({ l: 0, r: 180, t: 90, b: -90 }[wall]) && (wall !== 't' || +mark > 0) && (wall !== 'b' || +mark < 0) && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3 && Math.min(left, top, right, bottom) >= -1, JSON.stringify(q));
 }
 check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({}).anchor === 'r' && TOAST_NORMALIZE({ side: 'r', anchor: 'c' }).anchor === 'c'`));
 check('the toast stays at its wall while its place is not chosen apart', await ev(`(() => { set({ anchor: 'r', side: 'r' }); set({ side: 't' }); const follows = S.anchor === 't'; set({ anchor: 'c' }); set({ side: 'l' }); const kept = S.anchor === 'c'; return follows && kept; })()`));

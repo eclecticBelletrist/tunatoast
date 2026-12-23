@@ -206,7 +206,7 @@
   .stage iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: 0 0; color-scheme: normal; pointer-events: none; }
   .bounds { position: absolute; pointer-events: none; }
   /* the frame of a source in OBS: its corners, and a faint line between them */
-  .bounds::before { content: ''; position: absolute; inset: -1px; --i: linear-gradient(var(--ink) 0 0);
+  .bounds::before { content: ''; position: absolute; inset: -1px; clip-path: var(--notch); --i: linear-gradient(var(--ink) 0 0);
     background: var(--i) 0 0 / 16px 2px, var(--i) 0 0 / 2px 16px, var(--i) 100% 0 / 16px 2px, var(--i) 100% 0 / 2px 16px,
       var(--i) 0 100% / 16px 2px, var(--i) 0 100% / 2px 16px, var(--i) 100% 100% / 16px 2px, var(--i) 100% 100% / 2px 16px; background-repeat: no-repeat;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
@@ -216,25 +216,24 @@
     .stage-window:has(> .gliding) { transition-property: height; }
     .gliding iframe { transition-property: transform, clip-path !important; transition-duration: .42s !important; transition-timing-function: cubic-bezier(.4,0,.1,1) !important; }
     .gliding :is(.bounds,.entry) { transition-property: left, top, width, height, opacity, visibility; }
+    .gliding .entry { opacity: 0; } /* the signs come up when everything stands */
   }
-  .bounds > span, .stage .entry { position: absolute; display: inline-flex; align-items: center; justify-content: center;
-    font: inherit; font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; color: var(--on-ink); background: var(--ink); }
-  .bounds > span { z-index: 1; flex-direction: column; gap: 5px; width: max-content; max-width: var(--info); top: calc(100% + 8px); transform: translateX(-50%); padding: 7px 10px; border-radius: var(--r);
+  .bounds > span { position: absolute; display: inline-flex; align-items: center; justify-content: center;
+    font: inherit; font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; z-index: 1; left: 50%; top: calc(100% + var(--down)); transform: translateX(-50%); height: 26px; padding: 0 10px; border-radius: var(--r);
     color: var(--on-cap); background: var(--cap); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
-    line-height: 1.25; white-space: normal; text-align: center; text-wrap: balance;
     font-variant-numeric: tabular-nums; direction: ltr; }
-  .stage .entry { z-index: 2; border: 0; border-radius: var(--r); padding: 0 8px; gap: 5px; min-height: 28px; transform: translate(-50%, -50%); }
-  .stage .entry > * { pointer-events: none; }
-  .stage .entry.arrow { width: var(--length); padding: 0; transform: translate(-50%, -50%) rotate(var(--angle)); }
-  .stage .entry.arrow svg { width: 100%; height: 16px; stroke-width: 1.5; mask-image: linear-gradient(90deg, transparent, black 70%); }
-  .stage .entry.arrow { color: var(--ink); background: transparent; }
+  /* the plate is the button that plays its movement again; the sign of the movement stands round it */
+  .stage .entry { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--ink); }
+  .stage .entry::after { content: ''; position: absolute; inset: calc(var(--reach) * -1); }
+  .entry svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .entry :is(.head,circle) { fill: currentColor; stroke: none; }
+  .entry .out { stroke-dasharray: 3 3; }
+  .entry .soft { stroke-width: 4; filter: blur(1.5px); }
   .stage .entry:focus-visible { z-index: 4; outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (hover: hover) {
-    .stage .entry:enabled:not(.arrow):hover { background: color-mix(in oklab, var(--ink) 86%, var(--on-ink)); }
-    .stage .arrow:hover path:first-child { stroke-width: 2; }
+    .entry:hover path:not(.soft) { stroke-width: 2.25; }
     .grp > button:enabled:hover, .bgpick:hover { background: var(--field); color: var(--fg); }
   }
-  .stage .entry:not(.arrow):is(:active,[aria-busy=true]) { background: color-mix(in oklab, var(--ink) 72%, var(--on-ink)); }
   .stage iframe.replaying { z-index: 3; mask-image: linear-gradient(var(--toward), black calc(var(--cut) - 24px), transparent var(--cut)); }
   .stage .entry[aria-busy=true], #repeatPreview[aria-busy=true] { cursor: default; }
   #repeatPreview[aria-busy=true] { background: var(--field); color: var(--fg); }
@@ -268,11 +267,7 @@
   .bgpick > .sw { position: relative; background: var(--v); cursor: pointer; border: none; padding: 0; display: grid; place-items: center; color: white; }
   .bgpick > .sw svg { color: var(--plus); }
   .bgpick > .sw::before { content: ''; position: absolute; inset: -5px; }
-  .stage.compact .entry:not(.arrow) svg { display: none; }
-  .bounds b { font-weight: 600; }
-  .bounds small { font: inherit; font-weight: 400; opacity: .85; }
   .stage.compact .bounds > span { font-size: .6875rem; padding-inline: 8px; }
-  .stage.compact .entry:not(.arrow) { font-size: .6875rem; padding: 0 4px; }
   @media (max-width: 1150px) and (min-width: 1036px), (max-width: 760px) {
     .grp.trk { flex-basis: 210px; }
     #guides span, #rest span, #pause span { display: none; }

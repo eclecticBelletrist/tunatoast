@@ -9,7 +9,7 @@ add('frames', async () => {
   const look = async () => { await sleep(600); await t.ev(`stopEntries(); 0`); return t.ev(`(() => {
     const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
     const inner = (f, id) => { const a = f.getBoundingClientRect(), k = a.width / f.offsetWidth, b = f.contentDocument.getElementById(id).getBoundingClientRect(); return { x: a.x + b.x * k, y: a.y + b.y * k, w: b.width * k, h: b.height * k }; };
-    return { toast: r(toastBounds), card: r(cardBounds), frame: r(frame), plate: inner(frame, 'toast'), qr: inner(qrFrame, 'card'), stage: r(stage), label: toastBounds.querySelector('b').textContent.split(' · ')[0], box: [+frame.width, +frame.height],
+    return { toast: r(toastBounds), card: r(cardBounds), frame: r(frame), plate: inner(frame, 'toast'), qr: inner(qrFrame, 'card'), stage: r(stage), label: toastBounds.textContent, box: [+frame.width, +frame.height],
       scroll: stageWindow.scrollWidth > stageWindow.clientWidth || stageWindow.scrollHeight > stageWindow.clientHeight };
   })()`); };
   const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
@@ -20,8 +20,6 @@ add('frames', async () => {
   const off = await look();
   await t.ev(`guides.click(); 0`);
   const on = await look();
-  const info = (await t.ev(`toastBounds.textContent`)).replaceAll('\u00a0', ' ');
-  check('the caption tells the sizes and the animation', /тост 400 × \d+/.test(info) && info.includes('Выезд справа, простой') && /вход [\d,]+ с/.test(info) && /уход [\d,]+ с/.test(info), info);
   // the switch, frame by frame: nothing jumps ahead and nothing is thrown back
   const trip = async () => t.ev(`(async () => { stopEntries(); const seen = [], at = () => { const q = (e) => e.getBoundingClientRect(), a = q(frame), c = q(qrFrame); return [a.x, a.y, a.width, c.x, c.y, c.width, q(stageWindow).height]; };
     seen.push(at()); guides.click(); const t0 = performance.now(); while (performance.now() - t0 < 900) { await new Promise(requestAnimationFrame); seen.push(at()); }
@@ -32,18 +30,18 @@ add('frames', async () => {
   }
   await size(1500, 950); await t.ev(`set({ width: 400 }); 0`); await sleep(1500);
   check('without the guides the toast is larger', off.plate.w > on.plate.w * 1.3, [off.plate.w, on.plate.w]);
-  check('the frame is the whole source, in its own proportions', near(on.toast.w, on.frame.w) && near(on.toast.x, on.frame.x) && near(on.toast.w / on.toast.h, 640 / 260, .02) && on.label === 'Источник 640 × 260', on);
+  check('the frame is the whole source, in its own proportions', near(on.toast.w, on.frame.w) && near(on.toast.x, on.frame.x) && near(on.toast.w / on.toast.h, 640 / 260, .02) && /^640 × 260 \(400 × \d+\)$/.test(on.label), on);
   check('the toast stands inside at its edge', within(on.plate, on.toast) && near(on.toast.x + on.toast.w - on.plate.x - on.plate.w, 40 * on.toast.w / 640, 2), on);
   check('side by side, all on the canvas', beside(on) && within(on.toast, on.stage) && within(on.card, on.stage) && !on.scroll, on);
   await t.ev(`LIVE.place = { l: 0, r: 0, t: 0, b: 0, w: 1500, h: 260, turned: false }; fitStage(); 0`);
   const long = await look();
-  check('a source stretched in OBS: its real size, and the card goes under it', long.label === 'Источник 1500 × 260' && long.box[0] === 1500 && above(long) && within(long.toast, long.stage) && within(long.card, long.stage) && !long.scroll, long);
+  check('a source stretched in OBS: its real size, and the card goes under it', long.label.startsWith('1500 × 260 (') && long.box[0] === 1500 && above(long) && within(long.toast, long.stage) && within(long.card, long.stage) && !long.scroll, long);
   await t.ev(`LIVE.place = { l: 0, r: 0, t: 0, b: 0, w: 2560, h: 1440, turned: false }; fitStage(); 0`);
   const full = await look();
   check('a source as large as the frame scales its picture as on air', near(full.plate.w / full.toast.w, 400 * 1440 / 1080 / 2560, .01) && within(full.plate, full.toast), full);
   await t.ev(`confirmed = snap(); LIVE.place = { l: 0, r: 0, t: 0, b: 0, w: 640, h: 260, turned: false }; set({ size: 1.5 }); 0`);
   const grown = await look();
-  check('the size the script gives follows «Размер»', grown.label === 'Источник 960 × 390', grown.label);
+  check('the size the script gives follows «Размер»', grown.label.startsWith('960 × 390 (600 × '), grown.label);
   await t.ev(`LIVE.place = null; set({ size: 1, width: 760 }); 0`); await size(1240, 950);
   const wide = await look();
   check('a long toast: the card goes under it', above(wide) && within(wide.toast, wide.stage) && within(wide.card, wide.stage), wide);
