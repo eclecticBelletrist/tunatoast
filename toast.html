@@ -1784,7 +1784,7 @@ function fitStage() {
   // «Размер» is the toast's alone: it scales the page the same way, on top of the scale of a big source
   const size = ONLY === 'card' || document.documentElement.classList.contains('only-card') ? 1 : S.size;
   const frame = Math.max(innerWidth, innerHeight) >= 1280 && Math.min(innerWidth, innerHeight) >= 720; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
-  const k = (frame && !EMBED ? Math.min(innerWidth, innerHeight) / 1080 : 1) * size, b = document.body.style;
+  const k = (frame ? Math.min(innerWidth, innerHeight) / 1080 : 1) * size, b = document.body.style;
   if (!k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = b.margin = ''; return; }
   // margin: a browser source adds «body { margin: 0px auto }» of its own, which would push a narrowed body aside
   Object.assign(b, { margin: '0', transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });

@@ -55,7 +55,7 @@ const editor=[
   ['Светлый фон','[data-bg=paper].bgb','stage.dataset.bg==="paper"'],
   ['Шахматка','[data-bg=checker].bgb','stage.dataset.bg==="checker"'],
   ['Графит','[data-bg=plan].bgb','stage.dataset.bg==="plan"'],
-  ['Без направляющих','#guides'],['С направляющими','#guides'],
+  ['С направляющими','#guides'],['Без направляющих','#guides'],
   ['Натуральный размер','#actualSize'],['Вписать','#actualSize'],
   ['Палитра','.bgpick > .sw'],['Закрыть','Escape'],
   ['Пример трека','#track>button'],['Длинная строка','#track [data-v="1"]','demoTitle().includes("dancing")'],

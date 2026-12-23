@@ -177,57 +177,71 @@
   .app { display: grid; grid-template-columns: minmax(0, 1fr) 336px; min-height: 0; overflow: hidden; }
 
   /* Preview of one or both OBS sources */
+  /* registered, so that the guides' colour can flow when the backdrop changes */
+  @property --ink { syntax: '<color>'; inherits: true; initial-value: white; }
+  @property --on-ink { syntax: '<color>'; inherits: true; initial-value: black; }
+  @property --cap { syntax: '<color>'; inherits: true; initial-value: black; }
+  @property --on-cap { syntax: '<color>'; inherits: true; initial-value: white; }
   .canvas { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 20px 28px; min-width: 0; min-height: 0; overflow: hidden auto; }
   .stage-window { flex: none; width: 100%; max-width: 1120px; overflow: clip; border-radius: var(--r-l); }
   .stage-window.actual { overflow: auto; }
   .stage { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: var(--r-l); isolation: isolate;
-    --paper: #1c1c1e; --rule: #596c7f; --ink: #95cdff; --tag: #20364b; --hover: #294663; --pressed: #075fa6; background: var(--paper); }
+    /* guides: the backdrop's own tone taken almost to white or to black, one for lines, arrows and sizes */
+    --paper: #1c1c1e; --tone: color-mix(in oklab, var(--paper) 18%, white); --on-tone: #1c1c1e; --cap: #2c2c31; --on-cap: #e8e8ea;
+    /* what is drawn takes the registered pair, all four go straight to their ends together */
+    --ink: var(--tone); --on-ink: var(--on-tone);
+    background: var(--paper); transition: --ink .25s, --on-ink .25s, --cap .25s, --on-cap .25s; }
+  .stage .was { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   .stage[data-bg=plan] { background: radial-gradient(circle, #ffffff17 .75px, transparent 1px) 0 0 / 20px 20px round, var(--paper); }
-  .stage:is([data-bg=paper],[data-bg=checker]) { --paper: #f7f7f8; --rule: #607891; --ink: #085797; --tag: #dceefe; --hover: #c9e6ff; }
+  .stage:is([data-bg=paper],[data-bg=checker]) { --paper: #f7f7f8; --tone: #2b2b30; --on-tone: white; --cap: white; --on-cap: #2b2b30; }
+  .stage:is([data-bg=acid],[data-bg=custom]) { --cap: var(--tone); --on-cap: var(--on-tone); }
   .stage[data-bg=checker] { background: conic-gradient(#fff 0 25%, #d8dae0 0 50%, #fff 0 75%, #d8dae0 0) 0 0 / 32px 32px round; }
-  .stage[data-bg=acid] { background: linear-gradient(120deg, #c6ff00, #00f5d4, #3a5bff, #b517ff, #ff2bd6, #ffb300, #c6ff00) 0 0 / 300% 300%; --rule: white; }
+  .stage[data-bg=acid] { background: linear-gradient(120deg, #c6ff00, #00f5d4, #3a5bff, #b517ff, #ff2bd6, #ffb300, #c6ff00) 0 0 / 300% 300%;
+    --tone: #17171a; --on-tone: white; }
   @keyframes acid { to { background-position: 100% 100%; } }
   @media (prefers-reduced-motion: no-preference) { .stage[data-bg=acid] { animation: acid 7s ease-in-out infinite alternate; } }
-  .stage[data-bg=custom] { background: var(--own-bg); --rule: #ffffffb3; }
-  .stage[data-bg=custom].light { --rule: #000b; }
-  .stage[data-bg=acid] .bounds::before, .stage[data-bg=acid] .bounds::after { box-shadow: 0 0 0 1px #000b; }
+  .stage[data-bg=custom] { background: var(--own-bg); --tone: color-mix(in oklab, var(--own-bg) 8%, white);
+    --on-tone: color-mix(in oklab, var(--own-bg) 25%, black); }
+  .stage[data-bg=custom].light { --tone: color-mix(in oklab, var(--own-bg) 25%, black); --on-tone: white; }
   .stage iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: 0 0; color-scheme: normal; pointer-events: none; }
   .bounds { position: absolute; pointer-events: none; }
-  .bounds::before, .bounds::after { content: ''; position: absolute; }
-  .bounds::before { inset: calc(-1 * var(--outer-y)) 0; border-inline: 1px solid var(--rule);
-    mask-image: linear-gradient(transparent, black var(--outer-y), black calc(100% - var(--outer-y)), transparent); }
-  .bounds::after { inset: 0 calc(-1 * var(--outer-x)); border-block: 1px solid var(--rule);
-    mask-image: linear-gradient(var(--fade-to), transparent, black var(--outer-x), black calc(100% - var(--gutter)), transparent); }
-  #toastBounds::after { --fade-to: to right; right: calc(-1 * var(--gutter)); }
-  #cardBounds::after { --fade-to: to left; left: calc(-1 * var(--gutter)); }
-  .bounds span, .stage .entry { position: absolute; display: inline-flex; align-items: center; justify-content: center;
-    font: inherit; font-size: .75rem; font-weight: 500; line-height: 1.25; white-space: nowrap; color: var(--ink); background: var(--tag); }
-  .bounds span { background: color-mix(in srgb, var(--tag) 45%, var(--paper)); z-index: 1; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); min-height: 22px; padding: 1px 6px 0; border-radius: var(--r-s);
+  /* the frame of a source in OBS: its corners, and a faint line between them */
+  .bounds::before { content: ''; position: absolute; inset: -1px; --i: linear-gradient(var(--ink) 0 0);
+    background: var(--i) 0 0 / 16px 2px, var(--i) 0 0 / 2px 16px, var(--i) 100% 0 / 16px 2px, var(--i) 100% 0 / 2px 16px,
+      var(--i) 0 100% / 16px 2px, var(--i) 0 100% / 2px 16px, var(--i) 100% 100% / 16px 2px, var(--i) 100% 100% / 2px 16px; background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .stage :is(.bounds,.entry) { transition: opacity .2s, visibility .2s; }
+    .stage-window:has(> .gliding), .gliding :is(iframe,.bounds,.entry) { transition: .42s cubic-bezier(.4,0,.1,1); }
+    .stage-window:has(> .gliding) { transition-property: height; }
+    .gliding iframe { transition-property: transform, clip-path !important; transition-duration: .42s !important; transition-timing-function: cubic-bezier(.4,0,.1,1) !important; }
+    .gliding :is(.bounds,.entry) { transition-property: left, top, width, height, opacity, visibility; }
+  }
+  .bounds > span, .stage .entry { position: absolute; display: inline-flex; align-items: center; justify-content: center;
+    font: inherit; font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; color: var(--on-ink); background: var(--ink); }
+  .bounds > span { z-index: 1; flex-direction: column; gap: 5px; width: max-content; max-width: var(--info); top: calc(100% + 8px); transform: translateX(-50%); padding: 7px 10px; border-radius: var(--r);
+    color: var(--on-cap); background: var(--cap); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+    line-height: 1.25; white-space: normal; text-align: center; text-wrap: balance;
     font-variant-numeric: tabular-nums; direction: ltr; }
-  .stage .entry { z-index: 2; border: 0; border-radius: var(--r); padding: 0 8px; gap: 5px; min-height: 28px; transform: translate(-50%, -50%);
-    transition: background-color .12s, color .12s; }
+  .stage .entry { z-index: 2; border: 0; border-radius: var(--r); padding: 0 8px; gap: 5px; min-height: 28px; transform: translate(-50%, -50%); }
   .stage .entry > * { pointer-events: none; }
   .stage .entry.arrow { width: var(--length); padding: 0; transform: translate(-50%, -50%) rotate(var(--angle)); }
-  .stage .entry.arrow svg { width: 100%; height: 16px; }
-  .stage .entry.arrow { background: transparent; }
-  .stage[data-bg=custom] .arrow { color: white; }
-  .stage[data-bg=custom].light .arrow { color: black; }
-  .stage[data-bg=acid] .arrow svg { color: white; filter: drop-shadow(0 1px 1px #000) drop-shadow(0 -1px 1px #000); }
-  .stage .entry:focus-visible { z-index: 4; background: var(--tag); outline: 2px solid var(--ink); outline-offset: -2px; }
+  .stage .entry.arrow svg { width: 100%; height: 16px; stroke-width: 1.5; mask-image: linear-gradient(90deg, transparent, black 70%); }
+  .stage .entry.arrow { color: var(--ink); background: transparent; }
+  .stage .entry:focus-visible { z-index: 4; outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (hover: hover) {
-    .stage .entry:enabled:not(.arrow):hover { background: var(--hover); }
+    .stage .entry:enabled:not(.arrow):hover { background: color-mix(in oklab, var(--ink) 86%, var(--on-ink)); }
     .stage .arrow:hover path:first-child { stroke-width: 2; }
     .grp > button:enabled:hover, .bgpick:hover { background: var(--field); color: var(--fg); }
   }
-  .stage .entry:not(.arrow):is(:active,[aria-busy=true]) { background: var(--pressed); color: white; }
+  .stage .entry:not(.arrow):is(:active,[aria-busy=true]) { background: color-mix(in oklab, var(--ink) 72%, var(--on-ink)); }
   .stage iframe.replaying { z-index: 3; mask-image: linear-gradient(var(--toward), black calc(var(--cut) - 24px), transparent var(--cut)); }
   .stage .entry[aria-busy=true], #repeatPreview[aria-busy=true] { cursor: default; }
   #repeatPreview[aria-busy=true] { background: var(--field); color: var(--fg); }
   #repeatPreview[aria-busy=true] svg { color: #71bdff; }
-  .stage .entry:not(.arrow):focus-visible[aria-busy] { outline-color: white; }
   .stage .entry:disabled { visibility: hidden; }
   .stage.peeking :is(.entry,.bounds) { opacity: 0; pointer-events: none; }
-  .stage.clean :is(.entry,.bounds) { display: none; }
+  .stage.clean :is(.entry,.bounds) { visibility: hidden; opacity: 0; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; max-width: 1120px; }
   .tools .grp { width: 100%; }
   #actualSize { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
@@ -239,10 +253,11 @@
   .grp > button:disabled { opacity: .4; cursor: default; }
   .grp > button[aria-pressed=true] { color: var(--fg); }
   .grp > button[aria-pressed=true] .i { color: var(--sel); }
-  .grp.trk { margin-inline-start: auto; flex: 0 1 302px; }
+  .grp.trk { margin-inline-start: auto; flex: 0 1 390px; }
+  #pause { flex: none; min-width: 120px; justify-content: flex-end; }
   #track { flex: 1; min-width: 0; }
   #track .pop button { color: var(--fg); }
-  .grp > .bgb, .grp > #rest, .grp.trk > button { width: 32px; padding: 0; flex: none; }
+  .grp > .bgb, .grp.trk > #next { width: 32px; padding: 0; flex: none; }
   .grp .sw { width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(150 150 160 / .36); }
   .grp .bgb[aria-pressed=true] .sw, .bgpick.on > .sw { outline: 2px solid var(--sel); outline-offset: 2px; }
   .sw.plan { background: #1c1c1d; }
@@ -254,11 +269,14 @@
   .bgpick > .sw svg { color: var(--plus); }
   .bgpick > .sw::before { content: ''; position: absolute; inset: -5px; }
   .stage.compact .entry:not(.arrow) svg { display: none; }
-  .stage.compact .bounds span { font-size: .6875rem; padding-inline: 4px; }
+  .bounds b { font-weight: 600; }
+  .bounds small { font: inherit; font-weight: 400; opacity: .85; }
+  .stage.compact .bounds > span { font-size: .6875rem; padding-inline: 8px; }
   .stage.compact .entry:not(.arrow) { font-size: .6875rem; padding: 0 4px; }
   @media (max-width: 1150px) and (min-width: 1036px), (max-width: 760px) {
     .grp.trk { flex-basis: 210px; }
-    #guides span { display: none; }
+    #guides span, #rest span, #pause span { display: none; }
+    #pause { min-width: 32px; justify-content: center; }
   }
   @media (max-width: 610px) {
     .tools .grp, .dock .grp { width: 100%; justify-content: center; }
@@ -607,10 +625,10 @@
   .hnd { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1.5px var(--sel); touch-action: none; }
   .hnd:nth-of-type(odd) { cursor: nwse-resize; }
   .hnd:nth-of-type(even) { cursor: nesw-resize; }
-  .ctools { display: flex; align-items: center; gap: 2px; }
+  .ctools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 2px; }
   .ctools .icon-btn[aria-pressed=true], .soft[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: var(--on-ring); }
   .ctools .div { width: 1px; height: 16px; background: var(--edge); margin: 0 6px; }
-  .soft { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; margin-inline-start: auto; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+  .soft { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; white-space: nowrap; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 
   @media (hover: hover) {
     .num:hover:not(:focus-within), .sel:hover, .clr:hover, .txtin:hover, .pick > button:hover { border-color: var(--control-line); }

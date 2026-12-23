@@ -1,3 +1,5 @@
+loadToastFont('Golos Text'); // the editor's own font: before, it came only with the list of fonts and changed the look midway
+
 // ---- Просто / Всё: the simple mode keeps three sections and the main controls in them
 // opened from the dock in OBS: «Просто», whatever was chosen last time (the choice stays)
 const FROM_DOCK = new URLSearchParams(location.search).has('dock');
@@ -26,7 +28,7 @@ const STEPS = [
   { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
   [{ t: 'flip', label: 'Обложка', read: (s) => s.media === 'cover', write: (on) => ({ media: on ? 'cover' : 'none' }) },
    { t: 'flip', label: 'Полоса прогресса', read: (s) => s.progress !== 'none', write: (on) => ({ progress: !on ? 'none' : baseOf().settings.progress !== 'none' ? baseOf().settings.progress : 'inline' }) }],
-  num('width', 'Ширина', 'width', 200, 760, 4, 'px'),
+  num('width', 'Ширина', 'width', 200, 760, 4, 'px', { word: 'Ширина' }),
   { t: 'font', key: 'tFont', also: ['aFont'], cap: 'Шрифт названия и исполнителя' },
   [num('titleSize', 'Размер названия', 'Название', 9, 72, 1, 'px'), num('artistSize', 'Размер исполнителя', 'Исполнитель', 9, 72, 1, 'px')],
   [{ t: 'color', key: 'textColor', label: 'Цвет названия' }, { t: 'color', key: 'subColor', label: 'Цвет исполнителя' }],

@@ -240,9 +240,9 @@ function note(text, undo, stay, label = 'Отменить') {
   const b = snack.querySelector('button'); b.hidden = !undo; b.textContent = label; b.onclick = () => { undo(); snack.hidden = true; };
   if (!stay) snackTimer = setTimeout(() => { snack.hidden = true; }, 7000);
 }
-let hoverTimer = 0, hoverShown = false;
+let hoverShown = false;
 function endTryOn() {
-  clearTimeout(hoverTimer);
+  clearTimeout(tryTimer);
   if (hoverShown) { hoverShown = false; swapLook(); }
 }
 drawer.addEventListener('mouseleave', endTryOn);
@@ -253,13 +253,12 @@ function pcard(p, mine) {
   b.innerHTML = styleIcon(p.settings, .8) + '<span class="nm"></span>'; b.lastChild.textContent = p.name;
   // the tip repeats the name only when the card cuts it
   b.onpointerover = () => { const nm = b.querySelector('.nm'); delete b.dataset.tip; if (nm && nm.scrollWidth > nm.clientWidth) b.title = p.name; else b.removeAttribute('title'); };
-  b.onclick = () => { clearTimeout(hoverTimer); hoverShown = false; usePreset(p.id); closeDrawer(); };
-  b.onfocus = () => { b.onpointerover(); b.onmouseenter(); };
-  b.onmouseenter = () => { // a look to try: the preview takes it after a pause, the settings stay as they are
-    clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) })); }, 350);
-  };
-  b.onmouseleave = b.onblur = () => clearTimeout(hoverTimer);
+  b.onclick = () => { clearTimeout(tryTimer); hoverShown = false; usePreset(p.id); closeDrawer(); };
+  // a look to try: the preview takes it after a pause, the settings stay as they are
+  const look = () => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) })); };
+  tryOnHover(b, look, 350);
+  b.onfocus = () => { b.onpointerover(); tryLater(look, 350); };
+  b.onblur = () => clearTimeout(tryTimer);
   w.append(b);
   if (mine) {
     const acts = document.createElement('span'); acts.className = 'acts'; acts.id = `acts-${p.id}`; acts.setAttribute('popover', '');
@@ -460,18 +459,20 @@ function usePreset(id) {
   swapLook();
 }
 // Swap the two samples together when trying a template.
-let swapTimer = 0;
-function swapLook(show = () => push()) {
-  clearTimeout(swapTimer);
+let swapTurn = 0;
+async function swapLook(show = () => push()) {
+  const turn = ++swapTurn;
   stopEntries();
   for (const f of [frame, qrFrame]) {
     f.style.transition = reducedMotion.matches ? '' : 'opacity .14s ease-out';
     f.style.opacity = reducedMotion.matches ? '' : '0';
   }
   if (reducedMotion.matches) return show();
-  swapTimer = setTimeout(() => {
-    show();
-    for (const f of [frame, qrFrame]) f.style.opacity = '';
-  }, 160);
+  // the fade starts with the next frame, not now: wait for its end itself (a hidden tab draws no frames, so not forever)
+  const fades = [frame, qrFrame].flatMap((f) => f.getAnimations()).filter((a) => a.transitionProperty === 'opacity');
+  await Promise.race([Promise.allSettled(fades.map((a) => a.finished)), new Promise((r) => setTimeout(r, 400))]);
+  if (turn !== swapTurn) return;
+  show();
+  for (const f of [frame, qrFrame]) f.style.opacity = '';
 }
 

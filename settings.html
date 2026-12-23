@@ -24,7 +24,7 @@
   <section class="canvas">
     <div class="tools" id="tools">
       <div class="grp" role="group" aria-label="Вид предпросмотра">
-        <button id="guides" data-i="guides" aria-label="Направляющие" aria-pressed="true" title="Показать или скрыть разметку. Удерживайте пробел для чистого просмотра"><span>Направляющие</span></button>
+        <button id="guides" data-i="guides" aria-label="Направляющие" aria-pressed="false" title="Источники в пропорциях OBS: размеры, место внутри, откуда и за сколько выезжают"><span>Направляющие</span></button>
         <button id="actualSize" aria-label="Масштаб 1:1" aria-pressed="false" title="Показать в натуральную величину">1:1</button>
         <button data-bg="plan" class="bgb" aria-pressed="true" title="Графитовый фон" aria-label="Графитовый фон"><i class="sw plan"></i></button>
         <button data-bg="paper" class="bgb" aria-pressed="false" title="Светлый фон" aria-label="Светлый фон"><i class="sw paper"></i></button>
@@ -34,9 +34,9 @@
       </div>
     </div>
     <div class="stage-window">
-    <div class="stage" id="stage" data-bg="plan">
-      <div class="bounds" id="toastBounds"><span></span></div>
-      <div class="bounds" id="cardBounds"><span></span></div>
+    <div class="stage clean" id="stage" data-bg="plan">
+      <div class="bounds" id="toastBounds"><span><b></b><small></small></span></div>
+      <div class="bounds" id="cardBounds"><span><b></b><small></small></span></div>
       <iframe id="qrPreview" width="640" height="520" src="toast.html?demo&embed" tabindex="-1" title="Превью QR-карточки"></iframe>
       <iframe width="640" height="260" id="preview" src="toast.html?demo&embed" tabindex="-1" title="Превью тоста"></iframe>
       <button type="button" class="entry" id="toastEntry" disabled aria-label="Повторить анимацию тоста"></button>
@@ -46,8 +46,8 @@
     <div class="dock" id="dock">
       <p class="dcap" id="dcap" role="status" hidden></p>
       <div class="grp" role="group" aria-label="Анимация">
-        <button id="repeatPreview" data-i="again" title="Повторить для обоих объектов. Shift + нажатие — скорость 0,25×">Повторить анимацию</button>
-        <button id="rest" data-i="rest" disabled aria-label="В покое" aria-pressed="false" title="Показать свёрнутый или приглушённый тост"></button>
+        <button id="repeatPreview" data-i="again" title="Повторить анимацию тоста и карточки. Shift + нажатие — скорость 0,25×">Повторить анимацию</button>
+        <button id="rest" data-i="rest" disabled aria-pressed="false" title="Каким тост остаётся между показами: свёрнутым или приглушённым"><span>Между показами</span></button>
       </div>
       <div class="grp trk" role="group" aria-label="Пример трека в превью">
         <button id="pause" data-i="pause" aria-pressed="false" title="Поставить на паузу: бегунок встаёт, волна затихает, плашка может спрятаться" aria-label="Пауза"></button>

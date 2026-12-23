@@ -67,7 +67,7 @@ try {
   const ui={};
   const steps=[
     ['simple'],['paper','[data-bg=paper]'],['checker','[data-bg=checker]'],['graphite','[data-bg=plan]'],
-    ['no-guides','#guides'],['guides','#guides'],['actual','#actualSize'],['fit','#actualSize'],
+    ['guides','#guides'],['no-guides','#guides'],['actual','#actualSize'],['fit','#actualSize'],
     ['expert','[data-expert="1"]'],['qr','[data-focus=card]'],['toast','[data-focus=toast]'],
     ['tracks','#track>button'],['long','#track .pop button:nth-of-type(2)'],
     ['narrow',null,960,640],['small',null,320,568],['restored',null,1440,900]

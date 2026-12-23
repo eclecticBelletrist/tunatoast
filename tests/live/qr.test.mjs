@@ -45,24 +45,23 @@ try {
   await setS({ cardLink: 'Я'.repeat(334) });
   check('Cyrillic over the limit: the note says 668 bytes', await has(/668 байт/), await notes());
   await setS({ cardLink: '    ' });
-  check('spaces alone: asks for the link and no size note', (await has(/Впишите ссылку/)) && !(await has(/px на модуль/)), await notes());
+  check('spaces alone: asks for the link and says nothing of the size', (await has(/Впишите ссылку/)) && !(await has(/трудно прочитать/)), await notes());
   await setS({ cardLink: ascii(40) });
   check('a fitting link: no warning', !(await has(/не поместится/)) && !(await has(/Впишите ссылку/)), await notes());
 
   await setS({ cardLink: ascii(60), cardStyle: 'capsule', cardQR: 96, cardTitleOn: true, cardTitle: 'Заходи', cardTextOn: true, cardText: 'x' });
   const n1 = await notes();
-  check('the real side is shown: 58 px for the capsule with text at 96', n1.some((n) => /58 px/.test(n) && /px на модуль/.test(n)), n1);
-  check('a dense QR in a small frame is called small and nothing is changed by itself', n1.some((n) => /Мелковато/.test(n)) && (await ev(`S.cardQR`)) === 96, n1);
+  check('the capsule with text says that the QR comes out smaller', n1.some((n) => /меньше выбранного/.test(n)), n1);
+  check('a dense QR in a small frame is called small and nothing is changed by itself', n1.some((n) => /трудно прочитать/.test(n)) && (await ev(`S.cardQR`)) === 96, n1);
   await setS({ cardQR: 320, cardStyle: 'toast' });
   const n2 = await notes();
-  check('a big size: shown, no warning', n2.some((n) => /320 px/.test(n)) && !n2.some((n) => /Мелковато/.test(n)), n2);
-  check('the density is per module with the quiet zone', n2.some((n) => /\(\d+ модулей и поле\)/.test(n)), n2);
+  check('a big size: no warning', !n2.some((n) => /трудно прочитать|меньше выбранного/.test(n)), n2);
+  check('no measurements in the notes', ![...n1, ...n2].some((n) => /\d px|модул/.test(n)), [n1, n2]);
 
   // Spotify sources: an example in the preview, nothing live
   await setS({ cardSource: 'track' });
   await sleep(3600);
   check('a Spotify source with no link now says the card hides on air, an example in the preview', await has(/Spotify не отдал ссылку на трек.*спрячется.*пример/), await notes());
-  check('and the size note speaks of the example', await has(/по примеру ссылки/), await notes());
   await mock({ source: 'spicetify', links: { track: 'https://open.spotify.com/track/abc' } });
   await sleep(3600);
   check('when the link is there the note goes', !(await has(/Spotify не отдал ссылку/)), await notes());

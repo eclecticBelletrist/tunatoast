@@ -226,11 +226,10 @@ const LIVE = { known: false, links: null };
 // The example link of the preview stands in for a Spotify source. Measured (tests/qr, ZXing-C++ on 90 frames at 1080p and brought down to 720p): from 3.5 px a module 36 of 36 are read in both;
 // 2.5 to 3.5: all at 1080p, 10 of 12 at 720p; under 2.5 px even 1080p loses frames. Dots lose earlier than squares.
 const SAMPLE_LINK = 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC';
-function qrDensity(s) {
+function qrSmall(s) {
   const link = s.cardSource === 'custom' ? s.cardLink : SAMPLE_LINK, info = toastQRInfo(link);
-  if (info.empty || info.tooLong) return null;
-  const side = toastQRSide(s), per = side / (info.modules + 4);
-  return { side, modules: info.modules, bytes: info.bytes, per: per.toFixed(1).replace('.', ','), low: per < 3.5, sample: s.cardSource !== 'custom' };
+  // measured: under 3.5 px for a module (with the quiet zone) phones fail more and more often
+  return !info.empty && !info.tooLong && toastQRSide(s) / (info.modules + 4) < 3.5;
 }
 const luminance = (h) => { const n = parseInt(h.slice(1), 16), f = (v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
     return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
@@ -324,15 +323,15 @@ const SECTIONS = [
     { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: { c: 'Центр', ...WALLS } },
     { t: 'note', text: 'В середине сцены попробуйте «Сдвиг» с проявлением. Для проезда через весь экран задайте браузеру в OBS размер сцены и выберите противоположные края для выезда и положения.', when: (s) => s.animation === 'slide' },
     { t: 'corners' },
-    { t: 'seg', key: 'fit', label: 'Как считать ширину', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
+    { t: 'seg', key: 'fit', label: 'Ширина', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
       off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
-    [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px', { word: 'Ширина' }), num('padding', 'Поля', 'padding', 4, 36, 1, 'px', { word: 'Поля' })],
+    [num('width', 'Ширина (при «по содержимому» — наибольшая)', 'width', 200, 760, 4, 'px'), num('padding', 'Поля', 'padding', 4, 36, 1, 'px', { word: 'Поля' })],
     [num('rotate', 'Поворот', 'rotate', -12, 12, 0.5, '°', { word: 'Поворот' }), num('skew', 'Наклон', 'skew', -20, 20, 0.5, '°', { word: 'Наклон' })],
     [num('padX', 'Поля слева и справа, 0 — как общие', 'По ширине', 0, 60, 1, 'px', { zero: 'как все' }), num('padY', 'Поля сверху и снизу, 0 — как общие', 'По высоте', 0, 60, 1, 'px', { zero: 'как все' })],
     num('gap', 'Зазор между картинкой и текстом, 0 — по полям', 'Зазор', 0, 60, 1, 'px', { zero: 'авто' }),
     { t: 'seg', key: 'accentBar', label: 'Полоса акцента', cap: 'Полоса акцента на краю', opts: { none: 'Нет', left: 'Слева', top: 'Сверху', right: 'Справа', bottom: 'Снизу' } },
     num('accentBarW', 'Толщина полосы', 'Толщина', 1, 24, 1, 'px', { when: (s) => s.accentBar !== 'none' }),
-    pct('toastOpacity', 'Непрозрачность всей плашки, вместе с текстом: 100% — видна полностью', { cap: 'Непрозрачность всего', word: 'Непрозрачность' }),
+    pct('toastOpacity', 'Непрозрачность всей плашки, вместе с текстом: 100% — видна полностью', { word: 'Непрозрачность всего' }),
   ] },
   { title: 'Заливка', icon: 'fill', rows: [
     // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
@@ -552,14 +551,14 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'eye', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране', 'Длительность', 0, 60, 1, 'с', { zero: '∞', when: (s) => s.showMode !== 'always' }),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране', 'Длительность', 0, 60, 1, 'с', { zero: 'всегда', when: (s) => s.showMode !== 'always' }),
      pct('dimOpacity', 'Яркость притушенного: 100% — как обычная плашка', { when: (s) => s.showMode === 'dim' })],
-    { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе (через 2 с, чтобы не мигать при переключении)' },
+    { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
-    [num('minPlaySec', 'Новый трек: показывать, когда отыграет столько (пролистывание не мигает)', 'После', 0, 15, 0.5, 'с', { when: (s) => s.showMode !== 'hotkey' }),
-     num('resumeSec', 'После паузы: показывать, если она была дольше', 'Пауза >', 0, 600, 5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
-    [num('remindMin', 'Напоминать каждые, 0 — нет', 'Раз в', 0, 30, 1, 'мин', { zero: 'нет', when: (s) => s.showMode !== 'always' }),
-     { t: 'check', key: 'remindMid', label: 'На середине трека от 2 минут', when: (s) => s.showMode !== 'always' }],
+    [num('minPlaySec', 'Новый трек: показывать, когда отыграет столько (пролистывание не мигает)', 'Ждать после смены', 0, 15, 0.5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
+    [num('resumeSec', 'После паузы: показывать, если она была дольше', 'Если пауза дольше', 0, 600, 5, 'с', { when: (s) => s.showMode !== 'hotkey' })],
+    [num('remindMin', 'Показывать тост ещё раз, пока играет тот же трек, 0 — нет', 'Напоминать каждые', 0, 30, 1, 'мин', { zero: 'нет', when: (s) => s.showMode !== 'always' })],
+    [{ t: 'check', key: 'remindMid', label: 'На середине трека от 2 минут', when: (s) => s.showMode !== 'always' }],
     { t: 'check', key: 'onLive', when: (s) => s.showMode !== 'hotkey', label: 'Когда начинается эфир или запись' },
     { t: 'check', key: 'onScene', when: (s) => s.showMode !== 'hotkey', label: 'Когда сцена с тостом выходит в эфир' },
     { t: 'note', kind: 'head', text: 'Не показывать' },
@@ -600,14 +599,13 @@ const SECTIONS = [
     [{ t: 'cards', key: 'cardLayout', cols: 2, cap: 'Расположение', when: (s) => s.cardStyle === 'toast', groups: [[null, { stack: { label: 'Столбиком', html: QRM(true, true, true) }, side: { label: 'В строку', html: QRM(false, true, true) } }]] },
      { t: 'cards', key: 'cardQRStyle', cols: 2, cap: 'Узор QR', groups: [[null, { square: { label: 'Квадраты', html: QRS(false) }, dots: { label: 'Точки', html: QRS(true) } }]] }],
     num('cardQR', 'Размер QR', 'Размер QR', 96, 320, 4, 'px'),
-    { t: 'note', text: (s) => `В капсуле с текстом QR занимает 60% от выбранного размера — **${toastQRSide(s)} px**.`, when: (s) => toastQRSide(s) !== s.cardQR },
-    { t: 'note', text: (s) => { const d = qrDensity(s); return d ? `В кадре QR **${d.side} px**, это ${d.per} px на модуль (${d.modules} модулей и поле)${d.sample ? ' по примеру ссылки' : ''}. Источник в OBS масштабирует и это.` : ''; }, when: (s) => !!qrDensity(s) },
-    { t: 'note', kind: 'warn', text: (s) => { const d = qrDensity(s); return d ? `Мелковато: ${d.per} px на модуль, а надёжно читается от 3,5 (замер: чем ниже, тем чаще не читается, особенно с точками и при уменьшении сцены). Увеличьте размер QR или сократите ссылку (${d.bytes} байт). Размер сцен в OBS не меняется.` : ''; }, when: (s) => { const d = qrDensity(s); return !!d && d.low; } },    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
+    { t: 'note', text: 'В капсуле с текстом QR выходит меньше выбранного размера.', when: (s) => toastQRSide(s) !== s.cardQR },
+    { t: 'note', kind: 'warn', text: 'Телефону будет трудно прочитать QR: **увеличьте размер** или сократите ссылку.', when: qrSmall },
+    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
     { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
-    [num('cardShowSec', 'Сколько висит. ∞ при «Каждые: нет»: всегда, пока не спрячете клавишей или пультом', 'Висит', 0, 120, 1, 'с', { zero: '∞' }),
+    [num('cardShowSec', 'Сколько висит, 0 — пока не спрячете клавишей или пультом', 'Висит', 0, 120, 1, 'с', { zero: 'всегда' }),
      num('cardEvery', 'Показывать саму каждые, 0 — только по горячей клавише', 'Каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
     { t: 'note', text: 'После первого показа карточка останется на экране. Для повторов укажите длительность в секундах.', when: (s) => s.cardEvery > 0 && !s.cardShowSec },
-    { t: 'note', text: 'В отдельном источнике ручное скрытие действует до перезагрузки источника.', when: (s) => !s.cardEvery && !s.cardShowSec },
     { t: 'note', text: 'Горячая клавиша в OBS: «TunaToast: карточка с QR, показать или спрятать». Анимация появления общая с тостом.' },
   ] },
 ];

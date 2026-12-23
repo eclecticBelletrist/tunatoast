@@ -57,9 +57,20 @@ function send(msg) {
   frame.contentWindow.postMessage(msg.type === 'view' ? { type: 'view', value: 'toast' } : msg, '*');
   qrFrame.contentWindow.postMessage(msg.type === 'view' ? { type: 'view', value: 'card' } : msg, '*');
 }
-function push() { send({ type: 'settings', settings: S }); send({ type: 'view' }); fitStage(); }
+function push() { clearTimeout(tryTimer); send({ type: 'settings', settings: S }); send({ type: 'view' }); fitStage(); }
 // try a value on the preview without keeping it
 function tryOn(extra) { send({ type: 'settings', settings: { ...S, ...extra } }); }
+
+// A look to try under the pointer: only when the mouse itself moves onto it (a wheel scrolls options under a still one).
+// A heavy one may wait for the mouse to stay; push() puts the real settings back and drops a try that waits
+let tryTimer = 0, mouseAt = '', mouseMoved = false;
+document.addEventListener('pointermove', (e) => { const at = e.screenX + ',' + e.screenY; mouseMoved = at !== mouseAt; mouseAt = at; }, true);
+function tryLater(fn, ms) { clearTimeout(tryTimer); tryTimer = setTimeout(fn, ms); }
+function tryOnHover(b, fn, ms = 0) {
+  let on = false;
+  b.addEventListener('pointermove', () => { if (mouseMoved && !on) { on = true; if (ms) tryLater(fn, ms); else fn(); } });
+  b.addEventListener('pointerleave', () => { if (on) clearTimeout(tryTimer); on = false; });
+}
 
 // changing how the card arrives or leaves plays the exit and the entrance once
 const MOTION_KEYS = ['side', 'cardSide', 'animation', 'animVariant', 'enterMs', 'exitMs', 'animDistance', 'animScale', 'animBlur', 'stagger',
@@ -277,7 +288,8 @@ const CONTROL = {
       const b = button(null);
       b.dataset.v = v;
       b.append(make('span', null, label));
-      b.onmouseenter = b.onfocus = () => { if (!b.classList.contains('na')) tryOn({ [c.key]: typed(c.key, v) }); };
+      b.onfocus = () => { if (!b.classList.contains('na')) tryOn({ [c.key]: typed(c.key, v) }); };
+      tryOnHover(b, b.onfocus);
       b.onclick = () => { if (b.classList.contains('na')) return; close(); set1(c.key, typed(c.key, v)); };
       list.append(b);
     }
@@ -338,7 +350,7 @@ const CONTROL = {
       const b = button(null);
       b.textContent = label;
       b.onclick = () => set(values);
-      b.onmouseenter = () => tryOn(values);
+      tryOnHover(b, () => tryOn(values));
       box.append(b);
       return [b, values];
     });
@@ -364,7 +376,7 @@ const CONTROL = {
         b.append(pv, o.label);
         const pick = () => (c.pick ? c.pick(v, S) : { [c.key]: v });
         b.onclick = () => { if (!b.classList.contains('na')) set(pick()); };
-        if (c.hover !== false) b.onmouseenter = () => { if (!b.classList.contains('na')) tryOn(pick()); };
+        if (c.hover !== false) tryOnHover(b, () => { if (!b.classList.contains('na')) tryOn(pick()); });
         b._o = o;
         grid.append(b);
         buttons.push(b);
@@ -627,7 +639,8 @@ const CONTROL = {
         b.append(make('span', null, font.name), make('span', 'm', 'Сейчас играет'));
         b.lastChild.style.fontFamily = 'inherit';
         const both = (v) => Object.fromEntries([c.key, ...(c.also || [])].map((k) => [k, v]));
-        b.onmouseenter = b.onfocus = () => tryOn(both(font.name));
+        b.onfocus = () => tryOn(both(font.name));
+        tryOnHover(b, b.onfocus);
         b.onclick = () => { close(); set(both(font.name)); };
         list.append(b);
       }
@@ -658,7 +671,8 @@ const CONTROL = {
         b.dataset.w = w;
         b.style.font = `${w} 16px '${font}', 'Golos Text', sans-serif`;
         b.append(make('span', null, WEIGHT_NAMES[w] || w), make('span', 'm', String(w)));
-        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: w });
+        b.onfocus = () => tryOn({ [c.key]: w });
+        tryOnHover(b, b.onfocus);
         b.onclick = () => { close(); set1(c.key, w); };
         b.setAttribute('aria-pressed', w === S[c.key]);
         return b;
@@ -697,7 +711,8 @@ const CONTROL = {
         b.append(make('span', null, label), ball);
         if (note) b.title = note;
         ball.dataset.curve = id;
-        b.onmouseenter = b.onfocus = () => tryOn({ [c.key]: id });
+        b.onfocus = () => tryOn({ [c.key]: id });
+        tryOnHover(b, b.onfocus);
         b.onclick = () => { close(); set1(c.key, id); };
         list.append(b);
         items.push(b);
@@ -885,7 +900,7 @@ const CONTROL = {
     const round = button('icon-btn', svg('round'), 'Скруглённые углы');
     const cut = button('icon-btn', svg('cut'), 'Срезанные углы');
     const link = button('icon-btn', svg('link'), 'Все углы одинаковые');
-    const soft = button('soft', svg('soft') + '<span>Мягкая связь</span>', 'Мягкая связь: обложка повторяет углы плашки');
+    const soft = button('soft', svg('soft') + '<span>Скруглять обложку как плашку</span>');
     round.onclick = () => set1('corner', 'round');
     cut.onclick = () => set1('corner', 'cut');
     link.onclick = () => set(S.cornersSplit ? { cornersSplit: false, rTR: S.rTL, rBR: S.rTL, rBL: S.rTL } : { cornersSplit: true });
@@ -933,7 +948,7 @@ const CONTROL = {
 };
 
 // ---- building the inspector
-const CAPS = { position: 'Где на экране', margin: 'Отступ от края', width: 'Ширина', tFont: 'Шрифт', accent: 'Акцентный цвет', bgColor: 'Цвет заливки',
+const CAPS = { position: 'Где на экране', margin: 'Отступ от края', tFont: 'Шрифт', accent: 'Акцентный цвет', bgColor: 'Цвет заливки',
   cardLink: 'Ссылка для QR', cardTitle: 'Заголовок карточки', cardText: 'Подпись', dimOpacity: 'Яркость притушенного' };
 // the template a setting can go back to: the one in use, else the last one picked, else the first
 const baseOf = () => { const all = ALL(); return (all.find((p) => p.id === S.preset) || all.find((p) => p.id === LASTBASE) || all[0]); };
@@ -1033,7 +1048,7 @@ function section(sec) {
   }
   if (layers.length) {
     const add = button('icon-btn add', svg('plus'), 'Добавить');
-    const rm = button('icon-btn', svg('minus'), 'Убрать');
+    const rm = button('icon-btn', svg('minus'), 'Убрать: ' + sec.title.toLowerCase());
     head.append(add);
     add.onclick = () => {
       const missing = layers.filter((l) => !l.has(S));
@@ -1058,7 +1073,7 @@ function section(sec) {
       add.hidden = on === layers.length;
       rm.hidden = !toggle || !on;
       const missing = layers.filter((l) => !l.has(S));
-      add.title = missing.length === 1 ? 'Добавить: ' + missing[0].name.toLowerCase() : 'Добавить';
+      add.title = 'Добавить: ' + missing.map((l) => l.name.toLowerCase()).join(', ');
       add.setAttribute('aria-label', add.title);
       el.classList.toggle('empty', !sec.rows && !on);
     } });
