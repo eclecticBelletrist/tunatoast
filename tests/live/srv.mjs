@@ -36,7 +36,7 @@ http.createServer(async (q, s) => {
     if (st.nowFail) { s.statusCode = 500; return s.end('oops'); }
     const pos = st.playing ? st.positionMs + (Date.now() - setAt) : st.positionMs;
     s.setHeader('content-type', 'application/json');
-    return s.end(JSON.stringify({ ...st, pinned: !!toast?.pinned, toasts: toasts(), positionMs: Math.min(pos, st.durationMs) }));
+    return s.end(JSON.stringify({ ...st, pinned: !!toast?.pinned, place: toast?.obs ? toast.place : null, toasts: toasts(), positionMs: Math.min(pos, st.durationMs) }));
   }
   // {"control":{…},"controlCode":202}: server.ps1's answer; {"controlLag":ms}; {"controlDrop":true} cuts the connection after reading the command
   if (p === '/api/control') {

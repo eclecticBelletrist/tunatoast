@@ -59,10 +59,11 @@ function replayEntries(only, slow = false) {
     const out = easing('ease-exit'), into = easing('ease-enter');
     const opacity = css.opacity;
     const animations = [];
-    function sequence(node, visible, hidden, leave = out, arrive = into, delay = 0, fadeOut = exit, fadeIn = enter) {
+    // gone: where it leaves to, when that is not where it comes from
+    function sequence(node, visible, hidden, leave = out, arrive = into, delay = 0, fadeOut = exit, fadeIn = enter, gone = hidden) {
       const start = exit + 500 + delay, total = Math.max(duration, start + fadeIn);
       animations.push(node.animate([
-        { ...visible, easing: leave }, { ...hidden, offset: fadeOut/total },
+        { ...visible, easing: leave }, { ...gone, offset: fadeOut/total },
         { ...hidden, offset: start/total, easing: arrive }, { ...visible, offset: (start+fadeIn)/total }, visible
       ], { duration: total, fill: 'forwards' }));
     }
@@ -93,14 +94,17 @@ function replayEntries(only, slow = false) {
         }
       }
       if (!reduced && previewSettings.animation === 'reveal') {
-        sequence(target, {clipPath: prop('clip')}, {clipPath: prop('clip-from')});
+        sequence(target, {clipPath: prop('clip')}, {clipPath: prop('clip-from')}, out, into, 0, exit, enter, {clipPath: prop('clip-to') || prop('clip-from')});
       } else if (!reduced) {
         const base = prop('base') + ' ';
-        sequence(target, {transform: base + prop('pose'), filter: prop('fx')},
-          {transform: base + prop('from'), filter: prop('fx-from')});
+        const origin = prop('origin');
+        sequence(target, {transform: base + prop('pose'), filter: prop('fx'), transformOrigin: prop('origin-to') || origin},
+          {transform: base + prop('from'), filter: prop('fx-from'), transformOrigin: origin}, out, into, 0, exit, enter,
+          {transform: base + (prop('to') || prop('from')), filter: prop('fx-from'), transformOrigin: prop('origin-to') || origin});
       }
-      if (reduced || prop('o-from') === '0') {
-        sequence(target, {opacity}, {opacity: 0}, 'ease-in', 'ease-out', 0, exit, reduced ? enter : enter * .6);
+      const faint = reduced ? '0' : prop('o-from'), gone = reduced ? '0' : prop('o-to') || faint;
+      if (faint === '0' || gone === '0') {
+        sequence(target, {opacity}, {opacity: faint === '0' ? 0 : opacity}, reduced ? 'ease-in' : prop('ease-gone') || 'ease-in', 'ease-out', 0, exit, reduced ? enter : enter * .6, {opacity: gone === '0' ? 0 : opacity});
       }
       sequence(target, {visibility:'visible'}, {visibility:'hidden'}, 'linear', 'linear');
       if (!reduced && target.classList.contains('stagger')) {
@@ -251,7 +255,8 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
 }
 function entryControl(el, side, x, y, w, h, gap, u, box) {
   const button = document.getElementById(el.id + 'Entry');
-  const {animation, animVariant} = previewSettings;
+  const own = el.id !== 'toast', short = !own && softNow(previewSettings); // in the middle of the frame «Авто» plays a short move instead
+  const {animation, animVariant} = short ? {animation: 'rise', animVariant: 'fade'} : previewSettings;
   const family = TOAST_ANIMS[animation], variant = family.variants[animVariant];
   const direction = ['slide','rise'].includes(animation) || (animation === 'reveal' && animVariant === 'wipe');
   const what = el.id === 'toast' ? 'тоста' : 'QR-карточки';
@@ -260,8 +265,8 @@ function entryControl(el, side, x, y, w, h, gap, u, box) {
   button.setAttribute('aria-label', 'Повторить анимацию ' + what + '. ' + hint);
   button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
   button.disabled = !el.classList.contains('show') || !el.offsetWidth;
-  const { go, out, bars, dots, faint, gate } = motionSign(previewSettings, side, w, h, gap, u,
-    el.id === 'toast' && previewSettings.exitTo === 'on', el.id === 'toast' && !!(previewSettings.rotate || previewSettings.skew)); // the card always goes back the way it came
+  const { go, out, bars, dots, faint, gate } = motionSign({ ...previewSettings, animation, animVariant }, side, w, h, gap, u,
+    !own && LIVE.aim.on, !own && !!(previewSettings.rotate || previewSettings.skew)); // the card always goes back the way it came
   const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';
   const way = !faint ? lines(go, '') : go.map((a, i) => { const id = el.id + 'Way' + i, full = Math.max(.2, Math.min(.7, 1 - 12 / Math.hypot(a.x - a.from[0], a.y - a.from[1]))); // whole before the head, also in a short one
     return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.from[0]}" y1="${a.from[1]}" x2="${a.x}" y2="${a.y}"><stop stop-color="currentColor" stop-opacity="0"/><stop offset="${full.toFixed(2)}" stop-color="currentColor"/></linearGradient><path stroke="url(#${id})" d="${a.d}"/>`; }).join('');
@@ -317,7 +322,7 @@ function layoutStage() {
   // with the guides on the whole sources are laid out, without them only what is drawn in them
   const sources = [{ width: boxW, height: boxH, dx: 0, dy: 0 }, { width: CARD_BOX[0], height: CARD_BOX[1], dx: 0, dy: 0 }], zoom = previewSettings.size * big;
   const blocks = [block(toast, zoom), block(card, 1)], [plate, qr] = framed ? sources : blocks;
-  const wall = previewSettings.side, cardWall = previewSettings.cardSide;
+  const wall = LIVE.aim.wall, cardWall = previewSettings.cardSide;
   // Reserve both sides of each block, for the signs that reach out of a frame. Under it there are the sizes, lower for what comes from below
   const margin = framed ? Math.min(56, Math.max(36, w * .05)) : Math.min(88, Math.max(36, w * .098));
   const under = (side) => CAPTION + (side === 'b' ? 18 : 0), over = 30;
@@ -501,6 +506,10 @@ addEventListener('message', (e) => {
   pause.innerHTML = svg(m.playing ? 'pause' : 'play') + `<span>${pause.title}</span>`;
   restButton.setAttribute('aria-pressed', String(m.view === 'mini' || m.view === 'dim'));
   showSample(m.track);
+  if (JSON.stringify([m.aim, m.place]) !== JSON.stringify([LIVE.aim, LIVE.place])) {
+    LIVE.aim = m.aim; LIVE.place = m.place;
+    if (loaded) { refresh(); fitStage(); } // the load itself does both
+  }
 });
 frame.addEventListener('load', () => send({ type: 'ask' }));
 

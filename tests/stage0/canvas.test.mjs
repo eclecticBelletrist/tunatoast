@@ -59,8 +59,28 @@ for (const wall of ['l', 'r', 't', 'b']) {
   const [mark, left, top, right, bottom] = q;
   check(`from the '${wall}' wall: the wall is marked, the toast stays centered, all inside`, Math.abs(mark) === Math.abs({ l: 0, r: 180, t: 90, b: -90 }[wall]) && (wall !== 't' || +mark > 0) && (wall !== 'b' || +mark < 0) && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3 && Math.min(left, top, right, bottom) >= -1, JSON.stringify(q));
 }
-check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({}).anchor === 'r' && TOAST_NORMALIZE({ side: 'r', anchor: 'c' }).anchor === 'c'`));
+check('old sources keep the original edge', await ev(`TOAST_NORMALIZE({side:'l'}).anchor === 'l' && TOAST_NORMALIZE({ size: 1 }).side === 'r' && TOAST_NORMALIZE({ position: 'bl' }).side === 'l' && TOAST_NORMALIZE({}).side === 'auto' && TOAST_NORMALIZE({ side: 'r', anchor: 'c' }).anchor === 'c'`));
 check('the toast stays at its wall while its place is not chosen apart', await ev(`(() => { set({ anchor: 'r', side: 'r' }); set({ side: 't' }); const follows = S.anchor === 't'; set({ anchor: 'c' }); set({ side: 'l' }); const kept = S.anchor === 'c'; return follows && kept; })()`));
+// «Авто»: the sign and the words of the editor follow the place that the toast in OBS reported
+const placed = async (p) => { await ev(`send({ type: 'place', value: ${JSON.stringify(p)} })`); await sleep(400);
+  return JSON.parse(await ev(`JSON.stringify([+document.querySelector('#toastEntry .head').getAttribute('transform').match(/rotate\\((.*)\\)/)[1], sideNow(S), document.getElementById('toastEntry').getAttribute('aria-label'), S.anchor])`)); };
+await ev(`set({ animation: 'slide', animVariant: 'plain', anchor: 'r', side: 'r' }); set({ side: 'auto' })`); await sleep(400);
+let au = JSON.parse(await ev(`JSON.stringify([S.anchor, sideNow(S)])`));
+check('«Авто» with nothing known: said so', au[0] === 'auto' && /Добавьте тост в сцену/.test(au[1]), JSON.stringify(au));
+au = await placed({ l: 0, r: 1280, t: 400, b: 420, turned: false });
+check('«Авто» at the left edge', au[0] === 0 && /Слева/.test(au[1]) && /левого края/.test(au[1]) && /Выезд/.test(au[2]), JSON.stringify(au));
+au = await placed({ l: 600, r: 640, t: 700, b: 60, turned: false });
+check('«Авто» away from the edges: a short move, and why', au[0] === -90 && /До края далеко/.test(au[1]) && /Сдвиг/.test(au[2]), JSON.stringify(au));
+await ev(`stopEntries(); set({ side: 'r', anchor: 'l', exitTo: 'on' })`); await sleep(500);
+const way = JSON.parse(await ev(`(() => { stopEntries(); replayEntries(document.getElementById('toastEntry'));
+  const a = frame.contentDocument.getElementById('toast').getAnimations().map((x) => x.effect.getKeyframes?.()).find((k) => k?.[1]?.transform);
+  stopEntries(); return JSON.stringify([a[1].transform, a[2].transform]); })()`));
+check('the replay of «Дальше по ходу» leaves by the other edge', /-100%/.test(way[0]) && !/-/.test(way[1].split(')')[0]), way.join(' | '));
+const map = JSON.parse(await ev(`(() => { set({ side: 'auto', anchor: 'auto' }); send({ type: 'place', value: { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260, turned: false } });
+  return new Promise((r) => setTimeout(() => { const b = [...document.querySelectorAll('.frame-map')].find((x) => x.offsetParent), s = b.querySelector('.source'), f = b.querySelector('.screen');
+    r(JSON.stringify([s.offsetLeft / f.clientWidth, s.offsetTop / f.clientHeight, b.querySelector('.wall.on')?.dataset.w, !document.querySelector('#toastEntry .out'), S.exitCurve])); }, 400)); })()`));
+check('the little frame shows the source where OBS has it, and the way out is drawn', Math.abs(map[0] - 2 / 3) < .02 && Math.abs(map[1] - .76) < .03 && map[2] === 'r' && map[3] === false, JSON.stringify(map));
+await ev(`set({ exitTo: 'back' })`);
 await ev(`set({ size: 1.5, anchor: 'r', side: 'r' })`); await sleep(2800);
 const grown = await ev(`(() => { const d = frame.contentDocument, r = d.getElementById('toast').getBoundingClientRect();
   return JSON.stringify([frame.width, frame.height, r.width / S.width, d.documentElement.clientWidth - r.right, qrFrame.contentDocument.body.style.transform]); })()`);

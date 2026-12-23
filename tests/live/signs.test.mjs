@@ -22,7 +22,7 @@ const PROBE = `(() => {
   // null when the sign tells the truth, otherwise what is wrong
   window.lies = (id) => {
     const el = (id === 'toast' ? frame : qrFrame).contentDocument.getElementById(id), css = getComputedStyle(el), get = (k) => css.getPropertyValue('--' + k).trim(), b = document.getElementById(id + 'Entry');
-    const { go, out } = parse(b), A = previewSettings.animation, V = previewSettings.animVariant, bad = [];
+    const { go, out } = parse(b), short = id === 'toast' && softNow(previewSettings), A = short ? 'rise' : previewSettings.animation, V = short ? 'fade' : previewSettings.animVariant, bad = [];
     const compare = (heads, far, origin, clip, leaving) => {
       if (A === 'reveal') {
         // the edges that are cut off open, or close when it leaves by its own way
@@ -98,10 +98,8 @@ add('truth', async () => {
   const t = await open();
   check('every animation has its sign', await t.ev('MOVES.length') === 21, await t.ev('MOVES.length'));
   none('each arrow goes the way the plate goes: 21 animations, 4 sides, the toast and the card', await t.walk(EVERY, 'lies'));
-  if (await t.ev(`'exitTo' in TOAST_DEFAULTS`)) {
-    none('and on the way out, when it leaves onward', await t.walk(EVERY + `.map((s) => ({ ...s, exitTo: 'on' }))`, 'lies'));
-    await t.ev(`set({ exitTo: 'back' }); 0`);
-  }
+  none('and on the way out, when it leaves onward', await t.walk(EVERY + `.map((s) => ({ ...s, exitTo: 'on' }))`, 'lies'));
+  await t.ev(`set({ exitTo: 'back' }); 0`);
   for (const [name, tilt] of [['turned', '{ rotate: 8, skew: 0 }'], ['skewed', '{ rotate: 0, skew: -15 }'], ['turned and skewed to the ends', '{ rotate: -12, skew: 20 }']])
     none('the same for a toast ' + name, await t.walk(EVERY + `.map((s) => ({ ...s, ...${tilt} }))`, 'lies'));
   await t.ev(`set({ rotate: 0, skew: 0 }); 0`);
@@ -110,6 +108,23 @@ add('truth', async () => {
   // two movements that look different have different signs
   const same = await t.ev(`(async () => { const by = {}; set({ side: 'r', cardSide: 'r', anchor: 'r' }); for (const [animation, animVariant] of MOVES) { set({ animation, animVariant }); await settle(); (by[toastEntry.querySelector('svg').innerHTML] ||= []).push(animation + '/' + animVariant); } return Object.values(by).filter((l) => l.length > 1).map(String); })()`);
   check('no two animations share a sign', !same.length, same);
+  check('no script errors', t.errors.length === 0, t.errors);
+});
+// «Авто»: OBS tells where the source stands, and the sign follows the side that comes of it
+add('auto', async () => {
+  const t = await open();
+  const PLACES = { 'at the left edge': ['l', { l: 0, r: 1280, t: 400, b: 420 }], 'at the right edge': ['r', { l: 1280, r: 0, t: 400, b: 420 }], 'at the top': ['t', { l: 600, r: 680, t: 0, b: 820 }], 'at the bottom': ['b', { l: 600, r: 680, t: 820, b: 0 }],
+    'in a corner': ['r', { l: 1280, r: 0, t: 820, b: 0 }], 'in the middle': ['b', { l: 640, r: 640, t: 500, b: 320 }, true], 'turned': ['r', { l: 900, r: 380, t: 400, b: 420, turned: true }, true], 'past the edge': ['r', { l: 1340, r: -60, t: 400, b: 420 }] };
+  await t.ev(`set({ side: 'auto', anchor: 'auto' }); 0`);
+  for (const [name, [wall, gaps, short = false]] of Object.entries(PLACES)) {
+    await t.ev(`send({ type: 'place', value: ${JSON.stringify({ turned: false, ...gaps, w: 640, h: 260 })} }); 0`);
+    check(name + ': the side is known', await t.until(`LIVE.aim.wall === '${wall}' && LIVE.aim.soft === ${short} && LIVE.place?.l === ${gaps.l}`), await t.ev(`JSON.stringify([LIVE.aim, LIVE.place])`));
+    const each = `['back', 'on'].flatMap((exitTo) => MOVES.map(([animation, animVariant]) => ({ exitTo, animation, animVariant })))`;
+    none(name + ': every sign is true', await t.walk(each, 'lies'));
+    none(name + ': and stands well', await t.walk(each, 'astray'));
+    const gate = await t.ev(`(async () => { set({ exitTo: 'back', animation: 'slide', animVariant: 'plain' }); await settle(); return toastBounds.style.getPropertyValue('--notch') !== 'none'; })()`);
+    check(name + (short ? ': a slide becomes a shift, the frame stays shut' : ': a slide opens the frame'), gate !== short, gate);
+  }
   check('no script errors', t.errors.length === 0, t.errors);
 });
 add('sizes', async () => {

@@ -134,7 +134,7 @@ try {
   await key('ArrowDown'); await key('End'); await key('Tab'); await sleep(300);
   check('Tab cancels the font preview', await g.ev(`fontBtn.nextElementSibling.hidden && frame.contentWindow.eval('S.tFont') === S.tFont`) === true);
   const legacy = await g.ev(`(() => {
-    set({idle:'flip', cardIdle:'flip', animation:'drop', animVariant:'fall'});
+    set({idle:'flip', cardIdle:'flip', animation:'flip', animVariant:'y'});
     const field = key => FIELDS.find(f => f.c.key === key).node;
     const flips = ['idle', 'cardIdle'].map(k => field(k).querySelector('[data-v="flip"]'));
     const before = flips.every(b => !b.hidden) && field('idleAmp').querySelector('input').disabled;

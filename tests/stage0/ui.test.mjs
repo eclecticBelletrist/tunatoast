@@ -21,7 +21,7 @@ await fetch(B + '/api/settings', { method: 'POST', body: '{}' });
 await fetch(B + '/mock?' + encodeURIComponent(JSON.stringify({ hasTrack: true, playing: true, title: 'Song', artist: 'Band', durationMs: 200000, positionMs: 1000, player: 'Spotify.exe', version: '1.0.0', toastAgoMs: 500 })));
 // the editor: «Просто» and «Всё»
 await call('Page.navigate', { url: B + '/settings.html' });
-for (let i = 0; i < 40; i++) { await sleep(300); if (await ev("document.querySelectorAll('.sec').length > 5")) break; }
+for (let i = 0; i < 40; i++) { await sleep(300); if (await ev("loaded && document.querySelectorAll('.sec').length > 5")) break; }
 await sleep(800);
 const secs = "[...document.querySelectorAll('.sec')].filter(e => !e.hidden && e.offsetParent !== null).map(e => e.querySelector('h2').textContent)";
 let simple = await ev(secs); console.log('simple sections:', JSON.stringify(simple));

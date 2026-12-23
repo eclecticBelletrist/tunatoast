@@ -450,7 +450,26 @@
   .seg { display: flex; flex-wrap: wrap; gap: 2px; min-height: var(--h); padding: 2px; background: var(--field); border-radius: var(--r); }
   .seg button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-width: max-content; min-height: var(--h-s); padding: 0 6px; border: 0; border-radius: var(--r-s);
                 background: none; color: var(--muted); white-space: nowrap; }
+  .seg button:first-child:nth-last-child(6), .seg button:first-child:nth-last-child(6) ~ button { flex-basis: 30%; } /* six words: two rows of three */
   .seg button[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: var(--on-ring); }
+  /* the frame of OBS in small: where the source stands and which edge the toast comes from */
+  .frame-map { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .frame-map .screen { position: relative; overflow: hidden; border-radius: var(--r); background: var(--scene); box-shadow: inset 0 0 0 1px var(--edge); }
+  .frame-map .source { position: absolute; overflow: hidden; border-radius: 2px; }
+  .frame-map .source::after { content: ''; position: absolute; inset: 0; border: 1px dashed #ffffff4d; border-radius: 2px; }
+  .frame-map .plate { position: absolute; display: flex; align-items: center; gap: 3px; padding: 2px; border-radius: 3px; background: #f3f3f5; }
+  .frame-map .plate::before { content: ''; flex: none; height: 100%; aspect-ratio: 1; border-radius: 2px; background: var(--sel); }
+  .frame-map .plate::after { content: ''; flex: 1; height: 2px; margin-inline-end: 4px; border-radius: 1px; background: #8a8a94; }
+  .frame-map .wall { position: absolute; padding: 0; border: 0; background: none; }
+  .frame-map .wall::after { content: ''; position: absolute; border-radius: 2px; background: #4aa8ff; opacity: 0; transition: opacity .12s; }
+  .frame-map .wall[data-w=l] { inset: 18px auto 18px 0; width: 22px; } .frame-map .wall[data-w=l]::after { inset: 0 auto 0 0; width: 3px; }
+  .frame-map .wall[data-w=r] { inset: 18px 0 18px auto; width: 22px; } .frame-map .wall[data-w=r]::after { inset: 0 0 0 auto; width: 3px; }
+  .frame-map .wall[data-w=t] { inset: 0 22px auto; height: 18px; } .frame-map .wall[data-w=t]::after { inset: 0 0 auto; height: 3px; }
+  .frame-map .wall[data-w=b] { inset: auto 22px 0; height: 18px; } .frame-map .wall[data-w=b]::after { inset: auto 0 0; height: 3px; }
+  .frame-map .wall.on::after { opacity: 1; }
+  @media (hover: hover) { .frame-map .wall:enabled:not(.on):hover::after { opacity: .5; } }
+  .frame-map p { margin: 0; color: var(--muted); }
+  .frame-map p b { display: block; color: var(--fg); font-weight: 600; }
   .flags { display: flex; gap: 2px; }
   .flags .icon-btn { width: var(--h); height: var(--h); }
   .flags .icon-btn[aria-pressed=true] { background: var(--field-hi); color: var(--fg); box-shadow: var(--on-ring); }

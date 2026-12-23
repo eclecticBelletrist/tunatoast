@@ -7,8 +7,9 @@ The buttons below the description add the toast to the current scene and open it
 
 Hotkeys (Settings > Hotkeys, search "TunaToast") send commands straight into every browser source whose
 address contains "toast.html", through the browser source's own javascript_event call: no websocket,
-password or network involved. Every two seconds the script also tells the page which scene is on air and
-whether OBS is streaming or recording, so the toast can react to scenes and to going live.
+password or network involved. Every two seconds the script also tells the page which scene is on air,
+whether OBS is streaming or recording and where in the frame the toast stands, so the toast can react to
+scenes and to going live and come in from the nearest edge.
 
 Needs OBS 28 or newer.
 ]]
@@ -474,6 +475,94 @@ local function keys_json()
   return "{" .. table.concat(out, ",") .. "}"
 end
 
+-- ---------------------------------------------------------------- where the toast stands in the frame, for «Авто» of the entrance side
+-- in Studio Mode the program shows a copy of the scene («Duplicate Scene»), which is not among the scenes
+local function program_scene()
+  if not obs.obs_frontend_preview_program_mode_active() then
+    return nil
+  end
+  local transition = obs.obs_get_output_source(0)
+  if transition == nil then
+    return nil
+  end
+  local source = obs.obs_transition_get_active_source(transition)
+  obs.obs_source_release(transition)
+  return source
+end
+
+-- An item's matrix, and one seen through another: a point of a group or a nested scene, in the frame
+local function map_of(get, item)
+  local m = obs.matrix4()
+  get(item, m)
+  return { a = m.x.x, b = m.x.y, c = m.y.x, d = m.y.y, x = m.t.x, y = m.t.y }
+end
+local IN_FRAME = { a = 1, b = 0, c = 0, d = 1, x = 0, y = 0 }
+local function through(o, m)
+  return { a = o.a * m.a + o.c * m.b, b = o.b * m.a + o.d * m.b, c = o.a * m.c + o.c * m.d, d = o.b * m.c + o.d * m.d,
+    x = o.a * m.x + o.c * m.y + o.x, y = o.b * m.x + o.d * m.y + o.y }
+end
+
+-- the boxes of the toast's sources that can be seen, as the unit square mapped into the frame
+local function boxes_in(list, outer, found)
+  for _, item in ipairs(list or {}) do
+    if obs.obs_sceneitem_visible(item) then
+      local source = obs.obs_sceneitem_get_source(item)
+      local inner
+      if obs.obs_sceneitem_is_group(item) then
+        inner = obs.obs_sceneitem_group_enum_items(item)
+      else
+        local scene = obs.obs_scene_from_source(source)
+        inner = scene ~= nil and obs.obs_scene_enum_items(scene) or nil
+      end
+      if inner then
+        boxes_in(inner, through(outer, map_of(obs.obs_sceneitem_get_draw_transform, item)), found)
+        obs.sceneitem_list_release(inner)
+      elseif is_toast(source) and only_of(url_of(source)) ~= "card" then
+        local box = through(outer, map_of(obs.obs_sceneitem_get_box_transform, item))
+        box.width = obs.obs_source_get_width(source)
+        found[#found + 1] = box
+      end
+    end
+  end
+  return found
+end
+
+local function toast_box(source)
+  local scene = source ~= nil and obs.obs_scene_from_source(source) or nil
+  local list = scene ~= nil and obs.obs_scene_enum_items(scene) or nil
+  local found = boxes_in(list, IN_FRAME, {})
+  if list then
+    obs.sceneitem_list_release(list)
+  end
+  if source ~= nil then
+    obs.obs_source_release(source)
+  end
+  return found[1], #found > 1
+end
+
+-- The gaps between the source and the edges of the frame, in the source's own pixels; below zero it sticks out; w and h are its size. «turned»: its
+-- sides are not the frame's (rotated, mirrored, or there are two of it), so no edge counts as touched. null: not in the scene.
+local function place_json()
+  local box, several = toast_box(program_scene() or obs.obs_frontend_get_current_scene())
+  if box == nil and obs.obs_frontend_preview_program_mode_active() then -- being set up in the preview
+    box, several = toast_box(obs.obs_frontend_get_current_preview_scene())
+  end
+  local ovi = obs.obs_video_info()
+  if box == nil or box.width == 0 or not obs.obs_get_video_info(ovi) then
+    return "null"
+  end
+  local k = math.sqrt(box.a * box.a + box.b * box.b) / box.width
+  if k == 0 then
+    return "null"
+  end
+  local left, right = box.x + math.min(0, box.a) + math.min(0, box.c), box.x + math.max(0, box.a) + math.max(0, box.c)
+  local top, bottom = box.y + math.min(0, box.b) + math.min(0, box.d), box.y + math.max(0, box.b) + math.max(0, box.d)
+  local turned = several or box.a < 0 or box.d < 0 or math.abs(box.b) > 0.5 or math.abs(box.c) > 0.5
+  return string.format('{"l":%.0f,"r":%.0f,"t":%.0f,"b":%.0f,"w":%.0f,"h":%.0f,"turned":%s}', left / k, (ovi.base_width - right) / k,
+    top / k, (ovi.base_height - bottom) / k, (right - left) / k, (bottom - top) / k, tostring(turned))
+end
+
+local told_place
 local function send_state()
   local scene = ""
   local current = obs.obs_frontend_get_current_scene()
@@ -481,11 +570,21 @@ local function send_state()
     scene = obs.obs_source_get_name(current) or ""
     obs.obs_source_release(current)
   end
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"keys":%s}', json_string(scene),
-    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), keys_json())
+  told_place = place_json()
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"place":%s,"keys":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), told_place, keys_json())
   send(STATE_EVENT, state_json)
   if not direct then
     relay()
+  end
+end
+
+-- A scene that comes on air has the toast elsewhere, and a source is dragged: the page must know before the toast enters.
+-- One look takes about a tenth of a millisecond
+local FOLLOW_MS = 100
+local function follow()
+  if place_json() ~= told_place then
+    send_state()
   end
 end
 
@@ -542,7 +641,8 @@ end
 -- A frame that changed size stays at its edges of the canvas: the half it is in is the side it is held by
 -- what to change on one item, as a function: everything is worked out before anything moves, so a place met twice
 -- moves once
-local function hold(item, w, h, nw, nh, canvas_w, canvas_h)
+-- outer: the group the item is in. OBS fits a group around its items, so moving the item inside moves the group's edge
+local function hold(item, w, h, nw, nh, canvas_w, canvas_h, outer)
   local W, H, W2, H2, bounds
   if obs.obs_sceneitem_get_bounds_type(item) ~= obs.OBS_BOUNDS_NONE then -- fitted into bounds: they grow instead
     bounds = obs.vec2()
@@ -569,10 +669,10 @@ local function hold(item, w, h, nw, nh, canvas_w, canvas_h)
   local pos = obs.vec2()
   obs.obs_sceneitem_get_pos(item, pos)
   local align = obs.obs_sceneitem_get_alignment(item)
-  local function keep(point, old, new, low, high, canvas) -- point: where the alignment puts the item
+  local function keep(point, old, new, low, high, canvas, scale, shift) -- point: where the alignment puts the item
     local a = bit.band(align, low) ~= 0 and 0 or bit.band(align, high) ~= 0 and 1 or 0.5
     local start = point - a * old
-    local off = start + old / 2 - canvas / 2
+    local off = shift + scale * (start + old / 2) - canvas / 2
     if math.abs(off) <= canvas / 20 then -- put in the middle by hand: it stays there
       start = start + (old - new) / 2
     elseif off > 0 then
@@ -580,26 +680,12 @@ local function hold(item, w, h, nw, nh, canvas_w, canvas_h)
     end
     return start + a * new
   end
-  pos.x = keep(pos.x, W, W2, 1, 2, canvas_w) -- OBS_ALIGN_LEFT, OBS_ALIGN_RIGHT
-  pos.y = keep(pos.y, H, H2, 4, 8, canvas_h) -- OBS_ALIGN_TOP, OBS_ALIGN_BOTTOM
+  pos.x = keep(pos.x, W, W2, 1, 2, canvas_w, outer.a, outer.x) -- OBS_ALIGN_LEFT, OBS_ALIGN_RIGHT
+  pos.y = keep(pos.y, H, H2, 4, 8, canvas_h, outer.d, outer.y) -- OBS_ALIGN_TOP, OBS_ALIGN_BOTTOM
   return function()
     set_bounds()
     obs.obs_sceneitem_set_pos(item, pos)
   end
-end
-
--- in Studio Mode the program shows a copy of the scene («Duplicate Scene»), which is not among the scenes
-local function program_scene()
-  if not obs.obs_frontend_preview_program_mode_active() then
-    return nil
-  end
-  local transition = obs.obs_get_output_source(0)
-  if transition == nil then
-    return nil
-  end
-  local source = obs.obs_transition_get_active_source(transition)
-  obs.obs_source_release(transition)
-  return source
 end
 
 -- every place the source stands at, in every scene and group, and in the copy on air
@@ -609,16 +695,16 @@ local function hold_everywhere(name, w, h, nw, nh)
     return
   end
   local moves, lists = {}, {}
-  local function walk(list)
+  local function walk(list, outer)
     if list == nil then
       return
     end
     lists[#lists + 1] = list
     for _, item in ipairs(list) do
       if obs.obs_sceneitem_is_group(item) then
-        walk(obs.obs_sceneitem_group_enum_items(item))
+        walk(obs.obs_sceneitem_group_enum_items(item), map_of(obs.obs_sceneitem_get_draw_transform, item))
       elseif obs.obs_source_get_name(obs.obs_sceneitem_get_source(item)) == name then
-        moves[#moves + 1] = hold(item, w, h, nw, nh, ovi.base_width, ovi.base_height)
+        moves[#moves + 1] = hold(item, w, h, nw, nh, ovi.base_width, ovi.base_height, outer or IN_FRAME)
       end
     end
   end
@@ -938,6 +1024,7 @@ function script_load(settings)
     obs.obs_data_array_release(saved)
   end
   obs.timer_add(tick, STATE_MS)
+  obs.timer_add(follow, FOLLOW_MS)
 end
 
 function script_unload()

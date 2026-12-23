@@ -221,7 +221,7 @@ const MODE_HELP = {
   hotkey: 'Сам не появляется: только по горячей клавише «Тост: показать» и по напоминаниям ниже, если они включены.',
 };
 // what the server says is playing now: the links Spicetify gives (known: the first answer has come)
-const LIVE = { known: false, links: null };
+const LIVE = { known: false, links: null, place: null, aim: { wall: 'r', soft: false, on: false } }; // place: the source in the frame, as OBS has it; aim: what the preview makes of it
 // side of the QR in the frame and how many pixels a module gets, quiet zone of two modules a side included; null: there is nothing to draw.
 // The example link of the preview stands in for a Spotify source. Measured (tests/qr, ZXing-C++ on 90 frames at 1080p and brought down to 720p): from 3.5 px a module 36 of 36 are read in both;
 // 2.5 to 3.5: all at 1080p, 10 of 12 at 720p; under 2.5 px even 1080p loses frames. Dots lose earlier than squares.
@@ -310,18 +310,34 @@ const QRS = (dots) => `<svg class="mini" viewBox="0 0 48 26" aria-hidden="true">
   [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => (r + c) % 2 === 0 || (r === 1 && c === 1) ? (dots ? `<circle cx="${17 + c * 7}" cy="${6.5 + r * 6.5}" r="2.4" fill="${FG}"/>` : `<rect x="${14.8 + c * 7}" y="${4.3 + r * 6.5}" width="4.4" height="4.4" fill="${FG}"/>`) : '')).join('') + '</svg>';
 
 const sideUnavailable = (s) => {
-  const fixed = (s.animation === 'drop' && s.animVariant === 'fall') ||
-    (s.animation === 'reveal' && s.animVariant !== 'wipe') ||
+  const fixed = (s.animation === 'reveal' && s.animVariant !== 'wipe') ||
     (s.animation === 'flip' && s.animVariant === 'y') ||
     (s.animation === 'fade' && s.animVariant === 'fade');
   return fixed ? 'Для этого эффекта сторона не влияет на движение' : '';
 };
 const WALLS = { l: 'Слева', r: 'Справа', t: 'Сверху', b: 'Снизу' };
+const isFall = (s) => s.animation === 'drop' && s.animVariant === 'fall';
+const softNow = (s) => LIVE.aim.soft && (s.animation === 'slide' || isFall(s)); // in the middle of the frame: a short move with a fade
+const fromEdge = (s) => (s.animation === 'slide' || isFall(s)) && !LIVE.aim.soft; // it comes from behind the edge; the others start beside their place
+// the caption of the little frame: what happens now, and why. Our own words only: it goes in as markup
+const sideNow = (s) => {
+  if (sideUnavailable(s)) return '<b>На месте</b>Сторона на эту анимацию не влияет.';
+  const wall = isFall(s) ? 't' : LIVE.aim.wall, edge = { l: 'левого', r: 'правого', t: 'верхнего', b: 'нижнего' }[wall];
+  if (s.side === 'auto' && !LIVE.place) return `<b>${WALLS[wall]}</b>Добавьте тост в сцену, и здесь появится его место.`;
+  if (softNow(s)) return '<b>На месте</b>До края далеко. Придвиньте источник, и тост будет выезжать.';
+  if (s.side === 'auto' && LIVE.aim.soft) return `<b>${WALLS[wall]}</b>Это ближайший к источнику край кадра.`;
+  if (s.side === 'auto') return `<b>${WALLS[wall]}</b>Источник у ${edge} края. Сдвинете его, сменится и сторона.`;
+  const p = LIVE.place;
+  if (p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)) return `<b>${WALLS[wall]}</b>Источник не у ${edge} края, тост обрежет. С «Авто» такого не будет.`;
+  return `<b>${WALLS[wall]}</b>Всегда, где бы ни стоял источник.`;
+};
+// the ways in that have a way on; the rest open from the middle or only fade
+const goesOn = (s) => !(s.animation === 'fade' && s.animVariant === 'fade') && !(s.animation === 'reveal' && s.animVariant !== 'wipe');
 const SECTIONS = [
   { title: 'Плашка', icon: 'frame', rows: [
-    { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: WALLS },
-    { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: { c: 'Центр', ...WALLS } },
-    { t: 'note', text: 'В середине сцены попробуйте «Сдвиг» с проявлением. Для проезда через весь экран задайте браузеру в OBS размер сцены и выберите противоположные края для выезда и положения.', when: (s) => s.animation === 'slide' },
+    { t: 'frame' },
+    { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: { auto: 'Авто', ...WALLS } },
+    { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: { auto: 'Авто', c: 'Центр', ...WALLS }, when: (s) => s.side !== 'auto' || s.anchor !== 'auto' },
     { t: 'corners' },
     { t: 'seg', key: 'fit', label: 'Ширина', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
       off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
@@ -523,6 +539,9 @@ const SECTIONS = [
     { t: 'cards', key: 'animation', cols: 4, hover: false, groups: [[null, ANIM_CARDS]],
       pick: (v) => ({ animation: v, animVariant: Object.keys(TOAST_ANIMS[v].variants)[0], ...curveFor(v, Object.keys(TOAST_ANIMS[v].variants)[0]) }) },
     { t: 'variant' },
+    { t: 'seg', key: 'exitTo', label: 'Куда уходит', opts: { back: 'Обратно', on: 'Дальше по ходу' }, when: goesOn,
+      // dissolving wants a soft curve, flying off a sharp one; a curve chosen by hand stays
+      brings: (v, s) => (['emph-accel', 'in-out-sine'].includes(s.exitCurve) ? { exitCurve: v === 'on' ? 'in-out-sine' : 'emph-accel' } : {}) },
     [num('animDistance', 'Расстояние подъёма', 'dy', 4, 120, 2, 'px', { when: (s) => s.animation === 'rise' }),
      num('animScale', 'Начальный масштаб', 'size', 0.3, 1, 0.01, '%', { scale: 100, when: (s) => s.animation === 'fade' && ['scale', 'focus'].includes(s.animVariant) }),
      num('animBlur', 'Начальное размытие', 'blur', 0, 40, 1, 'px', { when: (s) => (s.animation === 'fade' && ['focus', 'zoom'].includes(s.animVariant)) || (s.animation === 'rise' && s.animVariant === 'blur') })],

@@ -73,13 +73,13 @@ function tryOnHover(b, fn, ms = 0) {
 }
 
 // changing how the card arrives or leaves plays the exit and the entrance once
-const MOTION_KEYS = ['side', 'cardSide', 'animation', 'animVariant', 'enterMs', 'exitMs', 'animDistance', 'animScale', 'animBlur', 'stagger',
+const MOTION_KEYS = ['side', 'cardSide', 'exitTo', 'animation', 'animVariant', 'enterMs', 'exitMs', 'animDistance', 'animScale', 'animBlur', 'stagger',
   'enterCurve', 'exitCurve', 'enterBezier', 'exitBezier'];
 let cycleTimer = 0;
 function cycle(keys) {
   clearTimeout(cycleTimer);
   if (reducedMotion.matches) return;
-  const only = keys.every(k => k === 'side') ? 'toastEntry' : keys.every(k => k === 'cardSide') ? 'cardEntry' : '';
+  const only = keys.every(k => k === 'side' || k === 'exitTo') ? 'toastEntry' : keys.every(k => k === 'cardSide') ? 'cardEntry' : '';
   cycleTimer = setTimeout(() => replayEntries(only && document.getElementById(only)), 350);
 }
 // undo: a copy of the settings before each change; quick changes of one control make a single step
@@ -318,7 +318,7 @@ const CONTROL = {
       const b = button(null, icon ? svg(icon) : '', c.iconOnly ? label : null);
       if (!c.iconOnly) b.append(label);
       b.dataset.v = v;
-      b.onclick = () => { if (!b.classList.contains('na')) set1(c.key, typed(c.key, v)); };
+      b.onclick = () => { if (!b.classList.contains('na')) set({ [c.key]: typed(c.key, v), ...c.brings?.(v, S) }); };
       box.append(b);
     }
     return [box, () => {
@@ -859,6 +859,53 @@ const CONTROL = {
     return [box, () => {
       const src = S[c.key];
       if (pic.firstChild?.src !== src) pic.replaceChildren(...(src ? [Object.assign(make('img'), { src, alt: '' })] : []));
+    }];
+  },
+  // the frame of OBS in small: the source where it stands in the scene, the edge the toast comes from, and the movement itself
+  frame() {
+    const box = make('div', 'frame-map'), screen = make('div', 'screen'), source = make('div', 'source'), plate = make('div', 'plate'), text = make('p');
+    source.append(plate);
+    screen.append(source);
+    const edges = Object.keys(WALLS).map((w) => { // for the mouse: the same choice as the words below, which the keyboard has
+      const b = button('wall');
+      b.dataset.w = w; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
+      b.onclick = () => set1('side', w);
+      screen.append(b);
+      return b;
+    });
+    box.append(screen, text);
+    const W = 176;
+    let shown = '', running = null;
+    const play = () => {
+      running?.cancel();
+      if (reducedMotion.matches || sideUnavailable(S)) return;
+      const { wall: side, on } = LIVE.aim, wall = isFall(S) ? 't' : side, soft = !fromEdge(S), x = wall === 'l' ? -1 : wall === 'r' ? 1 : 0, y = wall === 't' ? -1 : wall === 'b' ? 1 : 0;
+      const at = (n, o) => ({ transform: `translate(${x * n}px, ${y * n}px)`, opacity: o });
+      const far = soft ? 10 : (x ? plate.offsetWidth : plate.offsetHeight) + 14, hidden = at(far, soft ? 0 : 1), rest = at(0, 1);
+      running = plate.animate([
+        { ...hidden, easing: 'cubic-bezier(.2, .8, .2, 1)' }, { ...rest, offset: .2 }, { ...rest, offset: .55, easing: 'ease-in' },
+        { ...(on ? at(-16, 0) : hidden), offset: .7 }, { ...at(0, 0), offset: .701 }, { ...at(0, 0), offset: .85, easing: 'ease-out' }, rest,
+      ], 3000);
+    };
+    screen.onpointerenter = () => { if (running?.playState !== 'running') play(); };
+    return [box, () => {
+      const p = LIVE.place, [w, h] = toastBox(S), { wall, at } = LIVE.aim, none = !!sideUnavailable(S);
+      const size = p?.w ? [p.w, p.h] : [w, h];
+      const full = p ? [p.l + size[0] + p.r, p.t + size[1] + p.b] : [1920, 1080], k = W / full[0];
+      // nothing in the scene yet: an example by the chosen side
+      const [left, top] = p ? [p.l, p.t] : [wall === 'l' ? 0 : wall === 'r' ? full[0] - w : (full[0] - w) / 2, wall === 't' ? 0 : wall === 'b' ? full[1] - h : full[1] - h - 90];
+      Object.assign(screen.style, { height: full[1] * k + 'px' });
+      Object.assign(source.style, { left: left * k + 'px', top: top * k + 'px', width: size[0] * k + 'px', height: size[1] * k + 'px' });
+      const pw = Math.min(size[0], S.width * S.size) * k, ph = Math.min(size[1], 84 * S.size) * k, pad = 24 * S.size * k;
+      const free = [size[0] * k - pw, size[1] * k - ph];
+      Object.assign(plate.style, { width: pw + 'px', height: ph + 'px',
+        left: (at === 'l' ? Math.min(pad, free[0]) : at === 'r' ? Math.max(0, free[0] - pad) : free[0] / 2) + 'px',
+        top: (at === 't' ? Math.min(pad, free[1]) : at === 'b' ? Math.max(0, free[1] - pad) : free[1] / 2) + 'px' });
+      for (const b of edges) b.classList.toggle('on', !none && !softNow(S) && b.dataset.w === wall);
+      text.innerHTML = sideNow(S);
+      const now = [LIVE.aim, S.animation, S.animVariant, S.side].map((v) => JSON.stringify(v)).join();
+      if (shown && shown !== now) play();
+      shown = now;
     }];
   },
   // a sketch of the plate: drag a corner, or type its value; the cover inside shows the soft link

@@ -21,8 +21,8 @@ const simple = () => !EXPERT;
 const STEPS = [
   { title: '1. Шаблон', fixed: true, when: simple, rows: [{ t: 'note', text: 'Задаёт весь вид сразу.' }] },
   { title: '2. Откуда выезжает', fixed: true, when: simple, rows: [
-  { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: WALLS },
-  { t: 'note', text: 'Где тост стоит на экране, задаётся в OBS: перетащите источник мышью.' },
+  { t: 'frame' },
+  { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: { auto: 'Авто', ...WALLS } },
   ] },
   { title: '4. Внешний вид', fixed: true, when: simple, rows: [
   { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
@@ -245,6 +245,7 @@ async function health() {
     const toastOk = ago >= 0 && ago < 6000;
     const had = !!(LIVE.links && LIVE.links[S.cardSource]), was = LIVE.known;
     LIVE.known = true; LIVE.links = now.links || null;
+    if (now.place) send({ type: 'place', value: now.place }); // the preview answers with what «Авто» makes of it
     if (loaded && (!was || had !== !!(LIVE.links && LIVE.links[S.cardSource]))) refresh(); // the notes about the link follow what plays (before the settings are in, the load does it)
     if (lamps.down) { lamps.down.remove(); delete lamps.down; }
     lamp(h, 'player', spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Запустите Spotify',

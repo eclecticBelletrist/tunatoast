@@ -441,4 +441,85 @@ add('dock show', { settings: { ...quick, showSec: 1 }, track: { playing: false }
   await samples('is a usual showing', 1);
 });
 
+// «Авто»: the side by the place of the source in the frame, told by the OBS script
+const at = (l, r, t, b, turned = false) => (s) => s.each((x) => x.emit('tunaToast:script', { scene: 'Игра', streaming: s.air || false, place: { l, r, t, b, turned } }));
+add('auto side', { settings: { ...quick, side: 'auto', anchor: 'auto', animation: 'slide', animVariant: 'plain', showSec: 0 }, only: 'toast' }, async (s) => {
+  const show = [key('toast.hide'), wait(250), key('toast.show')];
+  // from: where it starts, as a sign on each axis (0: does not move) and whether it fades
+  const aim = async (label, want) => { await sleep(150); const got = await s.t.ev(`(() => { const [x, y] = el.style.getPropertyValue('--from').match(/translate\\((.*?), (.*?)\\) scale/).slice(1);
+    const sign = (v) => (v === '0px' ? 0 : v.includes('-') ? -1 : 1);
+    return [el.className.match(/side-(.)/)[1], sign(x), sign(y), +el.style.getPropertyValue('--o-from')].join(); })()`); s.check(label, got === want, got); };
+  await aim('nothing known: from the right', 'r,1,0,1');
+  await s.run([['at the left edge, on screen', [live(false), at(0, 1280, 400, 420)], full]]);
+  await aim('it does not jump while it is up', 'r,1,0,1');
+  await s.run([['put away', key('toast.hide'), hidden]]);
+  await aim('and leaves by the new side from where it stood', 'r,-1,0,1');
+  await s.run([['shown again', [wait(250), key('toast.show')], full]]);
+  await aim('then it stands and enters at the left', 'l,-1,0,1');
+  for (const [label, place, want] of [
+    ['a corner: from the side', at(0, 1280, 820, 0), 'l,-1,0,1'],
+    ['the bottom', at(600, 680, 820, 0), 'b,0,1,1'],
+    ['the top, within two pixels', at(600, 680, 2, 818), 't,0,-1,1'],
+    ['a gap of 30: a short move with a fade', at(30, 1250, 400, 420), 'l,-1,0,0'],
+    ['rotated at the right edge: the same', at(1280, 0, 400, 420, true), 'r,1,0,0'],
+    ['a strip from edge to edge: as before, the right', at(0, 0, 820, 0), 'r,1,0,1'],
+    ['pulled out by less than the margin: at its edge', at(-30, 1310, 400, 420), 'l,-1,0,1'],
+    ['pulled out by more: the plate stays in the picture', at(-200, 1480, 400, 420), 'r,-1,0,1'],
+  ]) { await s.run([[null, [place, ...show]]]); await aim(label, want); }
+  await s.run([[null, [set({ animation: 'drop', animVariant: 'fall' }), at(1280, 0, 820, 0), ...show]]]);
+  await aim('a fall away from the top is a short move', 'r,1,0,0');
+  await s.run([[null, [set({ side: 'l', anchor: 'l' }), at(500, 780, 400, 420), ...show]]]);
+  await aim('a side chosen by hand is literal in the middle of the picture', 'l,-1,0,1');
+});
+
+// «Дальше по ходу»: in by one edge, out by the other, in by the first again
+add('passing through', { settings: { ...quick, enterMs: 300, exitMs: 300, side: 'r', anchor: 'l', exitTo: 'on', animation: 'slide', animVariant: 'plain', showSec: 0 }, only: 'toast' }, async (s) => {
+  // positions of the plate's left edge while it moves, sampled by the page itself
+  const path = async (cmd) => JSON.parse(await s.t.ev(`(async () => { const xs = []; dispatchEvent(new CustomEvent('tunaToast:command', { detail: { cmd: '${cmd}' } }));
+    const t = performance.now(); while (performance.now() - t < 450) { await new Promise((r) => setTimeout(r, 15)); if (getComputedStyle(el).visibility === 'visible') xs.push(Math.round(el.getBoundingClientRect().left)); }
+    return JSON.stringify(xs); })()`));
+  const monotone = (xs) => xs.every((v, i) => !i || v <= xs[i - 1] + 1);
+  await s.run([['up at the left', wait(500), full]]);
+  for (const round of [1, 2]) {
+    const out = await path('toast.hide'); s.check(`${round}: leaves to the left`, monotone(out) && out.at(-1) < 0, out.join());
+    await s.t.wait(`getComputedStyle(el).visibility === 'hidden'`);
+    const into = await path('toast.show'); s.check(`${round}: enters from the right`, monotone(into) && into[0] > 300 && into.at(-1) >= 0 && into.at(-1) < 100, into.join());
+  }
+  // called back on its way out: from where it is, not from the start
+  await s.t.key('toast.hide'); await sleep(150);
+  const back = await path('toast.show'); s.check('called back: returns from where it was', Math.max(...back) < 100, back.join());
+  await s.run([[null, [set({ side: 'auto', anchor: 'auto' }), at(1280, 0, 820, 0), key('toast.hide'), wait(400), key('toast.show'), wait(400)]]]);
+  const out = await path('toast.hide'); s.check('«Авто»: goes on a little and dissolves, no wide source needed', monotone(out) && out[0] - out.at(-1) > 40 && out.at(-1) > 0 && await s.t.ev(`getComputedStyle(el).getPropertyValue('--o-from').trim()`) === '0', out.join());
+});
+
+// the source comes on air in a scene where it stands elsewhere: the script says so a moment later
+add('auto side, a new scene', { settings: { ...quick, side: 'auto', anchor: 'auto', animation: 'slide', animVariant: 'plain', showMode: 'always' }, only: 'toast' }, async (s) => {
+  const active = (on) => (s) => s.t.emit('obsSourceActiveChanged', { active: on });
+  const side = async (label, want) => { const got = await s.t.ev(`el.className.match(/side-(.)/)[1] + el.classList.contains('show')`); s.check(label, got === want, got); };
+  await s.run([['up at the right', at(1280, 0, 820, 0), full], [null, [active(false), active(true)]]]);
+  await side('waits out of sight', 'rfalse');
+  await s.run([[null, [at(0, 1280, 820, 0), wait(300)]]]);
+  await side('enters at the left', 'ltrue');
+  await s.run([[null, [active(true), active(false)]]]);
+  await side('gone again at once: not left hidden', 'ltrue');
+});
+
+// the source is dragged while the sample is up: it enters again from the new side, once it rests
+add('auto side, dragged', { settings: { ...quick, side: 'auto', anchor: 'auto', animation: 'slide' }, track: { hasTrack: false }, only: 'toast' }, async (s) => {
+  const sampled = (s) => s.t.emit('tunaToast:command', { cmd: 'toast.sample', id: 'd' + Math.random() });
+  await s.t.ev(`window.__in = 0; let on = false; new MutationObserver(() => { const now = el.classList.contains('show'); if (now && !on) __in++; on = now; })
+    .observe(el, { attributes: true, attributeFilter: ['class'] }); 1`);
+  const entered = async (label, n) => { const got = await s.t.ev(`__in + el.className.match(/side-(.)/)[1]`); s.check(label, got === n, got); };
+  await s.run([['sample at the right', [live(false), at(1280, 0, 820, 0), sampled], full]]);
+  for (const x of [900, 600, 300, 0]) await s.run([[null, [at(x, 1280 - x, 820, 0), wait(200)]]]);
+  await entered('nothing while it moves', '1r');
+  await s.run([['still up', wait(1000), full]]);
+  await entered('once more, from the left', '2l');
+  await s.run([['moved along the same edge', [at(0, 1280, 500, 320), wait(1000)], full]]);
+  await entered('the way in is the same: no entrance', '2l');
+  s.air = true;
+  await s.run([['on air', [at(1280, 0, 820, 0), wait(1000)], full]]);
+  await entered('nothing moves in front of viewers', '2l');
+});
+
 await run(br);

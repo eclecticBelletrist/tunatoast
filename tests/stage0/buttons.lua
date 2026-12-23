@@ -68,8 +68,17 @@ obs.obs_sceneitem_get_rot = function(i) return i.rot or 0 end
 obs.obs_sceneitem_get_pos = function(i, v) v.x, v.y = i.pos.x, i.pos.y end
 obs.obs_sceneitem_get_alignment = function(i) return i.align or 5 end
 obs.obs_sceneitem_group_enum_items = function(i) return i.group.items end
-local later
-obs.timer_add = function(fn, ms) if ms == 3000 then later = fn else timer = fn end end
+local later, follow
+obs.timer_add = function(fn, ms) if ms == 3000 then later = fn elseif ms == 100 then follow = fn else timer = fn end end
+-- an item's matrix is worked out from its place and size; «map» gives one directly: { xx, xy, yx, yy, tx, ty }
+obs.matrix4 = function() return { x = {}, y = {}, t = {} } end
+local function fill(m, v) m.x.x, m.x.y, m.y.x, m.y.y, m.t.x, m.t.y = v[1], v[2], v[3], v[4], v[5], v[6] end
+obs.obs_source_get_width = function(s) return s.settings and s.settings.width or 0 end
+obs.obs_sceneitem_get_box_transform = function(i, m)
+  local s, k = i.source.settings, i.scale or 1
+  fill(m, i.map or { (s.width or 0) * k, 0, 0, (s.height or 0) * k, i.pos and i.pos.x or 0, i.pos and i.pos.y or 0 })
+end
+obs.obs_sceneitem_get_draw_transform = function(i, m) fill(m, i.map or { 1, 0, 0, 1, 0, 0 }) end
 obs.remove_current_callback = function() later = nil end
 obs.obs_source_showing = function(src) return src.hidden ~= true end
 local press = {}
@@ -134,6 +143,11 @@ saved = nil
 added(); items[1].pos = { x = 625, y = 820 }
 saved = '{"size":1.5}'; timer()
 check("a source near the middle grows both ways", items[1].pos.x == 465 and items[1].pos.y == 690)
+-- in a group its place in the frame decides, not the one in the group: the item moves and OBS moves the group with it
+added(); items[1].pos = { x = 0, y = 0 }
+items = { { group = { items = { items[1] } }, source = { name = "g" }, map = { 1, 0, 0, 1, 1280, 820 } } }
+saved = '{"size":1.5}'; timer()
+check("in a group at the bottom right: it grows up and to the left", items[1].group.items[1].pos.x == -320 and items[1].group.items[1].pos.y == -130)
 -- Studio Mode: the program shows a copy of the scene, its items move too
 local program = {}
 obs.obs_get_output_source = function() return { transition = true } end
@@ -146,9 +160,37 @@ studio, saved = true, '{"size":1.5}'; timer()
 check("Studio Mode without a copy: moved once", items[1].pos.x == 960 and items[1].pos.y == 690)
 studio, saved = false, nil
 
--- the sample button
+-- where the toast stands, told to the page: the gaps to the edges of the frame, in the source's pixels
 local cmds = {}
 obs.calldata_set_string = function(_, k, v) if k == "jsonString" then cmds[#cmds + 1] = v end end
+local function place(what, l, r, t, b, turned, w, h)
+  follow()
+  local want = string.format('"place":{"l":%d,"r":%d,"t":%d,"b":%d,"w":%d,"h":%d,"turned":%s}', l, r, t, b, w or 640, h or 260, tostring(turned or false))
+  check(what, cmds[#cmds] ~= nil and cmds[#cmds]:find(want, 1, true) ~= nil)
+end
+added(); place("place: at the right and the bottom", 1280, 0, 820, 0)
+local before = #cmds; follow()
+check("place: nothing is sent while it stands still", #cmds == before)
+items[1].pos = { x = -60, y = 400 }; place("place: out of the frame is below zero", -60, 1340, 400, 420)
+items[1].pos, items[1].scale = { x = 1600, y = 950 }, 0.5; place("place: scaled, in the source's own pixels", 3200, 0, 1900, 0)
+items[1].map = { 600, 200, -80, 240, 500, 300 }; place("place: rotated, no side is the frame's", 425, 830, 304, 344, true, 688, 445)
+items[1].map = { -640, 0, 0, 260, 640, 0 }; place("place: mirrored", 0, 1280, 0, 820, true)
+items[1].map = nil; items[1].scale = 1; items[1].pos = { x = 0, y = 0 }; items[2] = { source = sources[1], pos = { x = 1280, y = 0 } }
+place("place: twice in one scene", 0, 1280, 0, 820, true)
+items[2].visible = false; place("place: a hidden one does not count", 0, 1280, 0, 820)
+local child = items[1]
+items = { { group = { items = { child } }, source = { name = "g" }, map = { 1, 0, 0, 1, 1280, 820 } } }; place("place: inside a group", 1280, 0, 820, 0)
+items = { { source = { name = "nested", items = { child } }, map = { 0.5, 0, 0, 0.5, 960, 0 } } }; place("place: inside a nested scene drawn at half size", 1920, 1280, 0, 1900)
+items = {}; follow()
+check("place: not in the scene", cmds[#cmds]:find('"place":null', 1, true) ~= nil)
+-- Studio Mode: what is on air counts, not what is being edited; what is only in the preview counts when the program has none
+added(); items[1].pos = { x = 0, y = 0 }; program = { { source = sources[1], pos = { x = 1280, y = 820 } } }; studio = true
+place("place: Studio Mode, the program's", 1280, 0, 820, 0)
+program = {}; place("place: Studio Mode, only in the preview", 0, 1280, 0, 820)
+studio = false
+
+-- the sample button
+cmds = {}
 sources, items = {}, {}; buttons.sample()
 check("no toast source: the button says to add one", said.text:find("сначала", 1, true) ~= nil)
 buttons.add(); cmds = {}; buttons.sample()
@@ -169,7 +211,7 @@ check("on air: nothing is shown unasked after adding", later == nil)
 obs.obs_frontend_streaming_active = function() return false end
 canvas = { 1280, 720 }
 studio, previewed = true, 0; items, sources = {}, {}; buttons.add()
-check("Studio Mode: added to the preview scene", previewed == 1 and #items == 1)
+check("Studio Mode: added to the preview scene", previewed >= 1 and #items == 1)
 studio = false
 local told = 0
 obs.proc_handler_call = function() told = told + 1 end
@@ -219,7 +261,7 @@ buttons.addcard(); refused("TunaToast QR", "the card name with a look-alike quer
 fresh(); sources = { { name = "TunaToast", id = "image_source", settings = {} } }; items = { { source = sources[1] } }
 buttons.add(); check("a foreign source of that name already in this scene is not called ours", said.text:find("занят", 1, true) ~= nil and not said.text:find("уже есть", 1, true) and items[1].scale == nil and #items == 1)
 fresh(); studio = true; sources = { { name = "TunaToast", id = "image_source", settings = {} } }
-buttons.add(); refused("TunaToast", "Studio Mode"); check("Studio Mode: the preview scene was the one looked at", previewed == 1)
+buttons.add(); refused("TunaToast", "Studio Mode"); check("Studio Mode: the preview scene was the one looked at", previewed >= 1)
 fresh(); sources = { { name = "TunaToast", settings = { url = B }, updates = 0 } }
 buttons.add(); check("our shared source from another scene is added", #items == 1 and #sources == 1 and items[1].source == sources[1] and items[1].scale == 1)
 buttons.add(); check("pressed again: it is there already", #items == 1 and said.text:find("уже есть", 1, true) ~= nil)

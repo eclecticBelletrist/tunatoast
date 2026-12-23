@@ -21,7 +21,7 @@
   .toast {
     position: absolute; box-sizing: border-box; width: var(--width); isolation: isolate;
     transition: --c1 .9s, --c2 .9s, --c3 .9s,
-      opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit),
+      opacity var(--exit) var(--ease-gone, ease-in), transform var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit),
       filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
     opacity: var(--o-from); transform: var(--from); clip-path: var(--clip-from); filter: var(--fx-from);
     transform-origin: var(--origin); visibility: hidden;
@@ -479,49 +479,101 @@ function disc() {
   return kinds[S.discType] || kinds.label; // a hand-edited name must not stop the toast
 }
 
+// ---- the entrance side «Авто»: the edge of the frame the source stands at, or the nearest one
+// place: the gaps between the source and the edges of the frame, in the source's pixels, from the OBS script (see place_json() there).
+// Without the script, or while it does not say, the side is the right one.
+let place = null;
+const OPPOSITE = { l: 'r', r: 'l', t: 'b', b: 't' };
+const atEdge = (w) => !place.turned && place[w] <= 2;
+function autoWall() {
+  if (!place) return 'r';
+  const only = (w) => atEdge(w) && !atEdge(OPPOSITE[w]); // a strip from edge to edge does not say which
+  return ['r', 'l'].find(only) || (atEdge('l') ? 'r' : ['b', 't'].find(only)) || ['r', 'l', 'b', 't'].reduce((a, b) => (place[b] < place[a] ? b : a));
+}
+// What the toast does now. wall: where it comes from; at: where it stands in the source; soft: its way in would be cut in the middle of
+// the picture, so a short move with a fade is played instead. A side chosen by hand is taken literally, never softened.
+function aimed() {
+  const auto = S.side === 'auto', wall = auto ? autoWall() : S.side;
+  let at = S.anchor === 'auto' ? wall : S.anchor;
+  // the source sticks out past the edge by more than the plate's margin: the plate was put in place standing at the other side
+  if (auto && S.anchor === 'auto' && place && !place.turned && place[wall] < -stagePad() * stageScale) at = OPPOSITE[wall];
+  return { wall, at, soft: auto && !!place && !atEdge(S.animation === 'drop' ? 't' : wall), on: S.exitTo === 'on' };
+}
+let aim = { wall: 'r', at: 'r', soft: false, on: false };
+let passed = false; // it left onward: the hidden pose is that one until the next entrance
+const sameAim = (a, b) => a.wall === b.wall && a.at === b.at && a.soft === b.soft && a.on === b.on;
+// Takes the new aim. stay: the plate is on screen, it leaves by the new side but does not jump inside the source
+function reaim(stay) {
+  const next = aimed();
+  if (stay) next.at = aim.at;
+  const pass = !!stay && next.on;
+  if (sameAim(next, aim) && (pass === passed || getComputedStyle(el).visibility === 'visible' && !stay)) return; // called back on its way out: it returns from there
+  passed = pass;
+  el.classList.replace(`side-${aim.at}`, `side-${next.at}`);
+  aim = next;
+  if (!stay) el.style.transition = 'none'; // hidden: the new start is taken at once, not travelled to
+  setMotion();
+  if (!stay) { void el.offsetWidth; el.style.transition = ''; }
+}
+
 // Entrance and exit. Both ends use the same list of transform functions, so they interpolate
 // one by one instead of through a matrix. A family (S.animation) and its variant (S.animVariant) pick the start pose.
-function motion(fx, wall = S.side, skew = S.skew, rot = S.rotate, anchor = S.anchor) {
+function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim.at, soft = aim.soft) {
   const away = wall === 't' ? -1 : 1;                        // up to a top wall, down otherwise
   const side = wall === 'l' ? -1 : wall === 'r' ? 1 : 0;    // toward a side wall; 0 for a top or bottom one
   const T = ({ x = '0px', y = '0px', sx = 1, sy = 1, rx = 0, ry = 0, rz = 0 } = {}) =>
     `translate(${x}, ${y}) scale(${sx}, ${sy}) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rz}deg) skewX(${skew}deg) rotate(${rot}deg)`;
   const k = S.animScale, E = '-300px', gap = 64;
-  const A = S.animation, V = S.animVariant;
+  let A = S.animation, V = S.animVariant;
+  if (soft && (A === 'slide' || (A === 'drop' && V === 'fall'))) { A = 'rise'; V = ''; }
   const open = `inset(${E} ${E} ${E} ${E} round 0px)`;
   const edge = wall === 't' ? 'top' : 'bottom';
   // The QR card stays against its wall. The toast can travel across the whole source.
   const span = side ? document.body.clientWidth : document.body.clientHeight;
-  const opposite = { l: 'r', r: 'l', t: 'b', b: 't' }[wall];
-  const distance = anchor === wall ? gap : anchor === opposite ? span + gap : span / 2 + gap;
-  const percent = anchor === wall ? 100 : anchor === opposite ? 0 : 50;
-  const off = { [side ? 'x' : 'y']: `calc(${(side || away) * percent}% + ${(side || away) * distance}px)` };
+  const past = (w, sign) => { // out of the source by its wall w
+    const distance = anchor === w ? gap : anchor === OPPOSITE[w] ? span + gap : span / 2 + gap;
+    const percent = anchor === w ? 100 : anchor === OPPOSITE[w] ? 0 : 50;
+    return { [side ? 'x' : 'y']: `calc(${sign * percent}% + ${sign * distance}px)` };
+  };
+  const off = past(wall, side || away);
   // cartoon squash and stretch: long and thin along the way
   const thin = side ? { sx: 1.7, sy: 0.55 } : { sx: 0.55, sy: 1.7 };
+  // to: where it goes when it leaves onward, the same movement carried on instead of played back. It dissolves on the way: past the plate
+  // is the picture, not an edge to hide behind. Only a plate that has crossed the source slides out whole
+  const crossed = anchor === OPPOSITE[wall];
+  const room = side ? span - S.width - 2 * stagePad() : span - el.offsetHeight - stagePad();
+  const drift = Math.max(side ? 60 : 36, Math.min(side ? 140 : 80, room));
+  const onward = { [side ? 'x' : 'y']: -(side || away) * drift + 'px' };
+  let to = null, oTo = 0, clipTo = open, originTo = '';
   let from = {}, o = 0, clip = open, blur = 0, origin = side ? `${side < 0 ? 'left' : 'right'} center` : `center ${edge}`;
-  if (A === 'slide') { from = V === 'stretch' ? { ...off, ...thin } : off; o = V === 'fade' ? 0 : 1; }
-  else if (A === 'rise') {
+  if (A === 'slide') { from = V === 'stretch' ? { ...off, ...thin } : off; o = V === 'fade' ? 0 : 1;
+    to = crossed ? { ...from, ...past(OPPOSITE[wall], -(side || away)) } : V === 'stretch' ? { ...onward, ...(side ? { sx: 1.25, sy: 0.8 } : { sx: 0.8, sy: 1.25 }) } : onward;
+    if (crossed) oTo = o;
+  } else if (A === 'rise') {
     from = side ? { x: side * S.animDistance + 'px' } : { y: away * S.animDistance + 'px' };
     if (V === 'stretch') from = { ...from, sx: 0.82, sy: 1.3 };
     if (V === 'blur') blur = S.animBlur;
+    to = { ...from, ...(side ? { x: -side * S.animDistance + 'px' } : { y: -away * S.animDistance + 'px' }) };
   } else if (A === 'fade') {
     if (V === 'scale') from = { sx: k, sy: k };
     if (V === 'focus') { from = { sx: k, sy: k }; blur = S.animBlur; }
     if (V === 'zoom') { from = { sx: 1.6, sy: 1.6 }; blur = Math.max(2, S.animBlur / 2); }
+    if (V !== 'fade') { const s = V === 'zoom' ? 0.7 : Math.min(1.25, 2 - k); to = { sx: s, sy: s }; }
   } else if (A === 'reveal') {
     o = 1;
-    const wipe = side > 0 ? `inset(${E} ${E} ${E} 100% round 0px)` : side < 0 ? `inset(${E} 100% ${E} ${E} round 0px)`
-      : away > 0 ? `inset(100% ${E} ${E} ${E} round 0px)` : `inset(${E} ${E} 100% ${E} round 0px)`;
+    const cut = { r: `inset(${E} ${E} ${E} 100% round 0px)`, l: `inset(${E} 100% ${E} ${E} round 0px)`, b: `inset(100% ${E} ${E} ${E} round 0px)`, t: `inset(${E} ${E} 100% ${E} round 0px)` };
+    const wipe = cut[wall];
+    if (V === 'wipe') { to = {}; oTo = 1; clipTo = cut[OPPOSITE[wall]]; }
     clip = { wipe, center: `inset(${E} 50% ${E} 50% round 0px)`, island: `inset(${E} 50% ${E} 50% round 999px)`,
       eyelid: `inset(50% ${E} 50% ${E} round 0px)` }[V] || wipe;
-  } else if (A === 'flip') { from = V === 'y' ? { ry: 90 } : { rx: away * 90 }; origin = 'center'; }
+  } else if (A === 'flip') { from = V === 'y' ? { ry: 90 } : { rx: away * 90 }; to = V === 'y' ? { ry: -90 } : { rx: away * -90 }; origin = 'center'; }
   else if (A === 'swing') {
-    if (V === 'corner') { from = { rz: side > 0 ? 38 : -38, y: away * 30 + 'px' }; origin = `${side < 0 ? 'left' : 'right'} ${edge}`; }
-    else { from = { ry: side > 0 ? -92 : 92 }; origin = `${side > 0 ? 'right' : 'left'} center`; } // a door on the hinge by the screen edge
+    if (V === 'corner') { from = { rz: side > 0 ? 38 : -38, y: away * 30 + 'px' }; origin = `${side < 0 ? 'left' : 'right'} ${edge}`; to = { ...from, rz: -from.rz }; originTo = `${side < 0 ? 'right' : 'left'} ${edge}`; }
+    else { from = { ry: side > 0 ? -92 : 92 }; origin = `${side > 0 ? 'right' : 'left'} center`; to = { ry: -from.ry }; originTo = `${side > 0 ? 'left' : 'right'} center`; } // a door on the hinge by the screen edge
   } else if (A === 'drop') {
-    if (V === 'sticker') from = { sx: 1.35, sy: 1.35, rz: -7 };
-    else if (V === 'toss') from = { x: `${-side * 36 || -36}px`, y: away * 90 + 'px', sx: 0.9, sy: 0.9, rz: 9 };
-    else { from = { y: '-1100px', rz: 4 }; o = 1; }
+    if (V === 'sticker') { from = { sx: 1.35, sy: 1.35, rz: -7 }; to = { sx: 0.8, sy: 0.8, rz: 5 }; }
+    else if (V === 'toss') { from = { x: `${-side * 36 || -36}px`, y: away * 90 + 'px', sx: 0.9, sy: 0.9, rz: 9 }; to = { ...from, x: `${side * 36 || 36}px`, y: away * -90 + 'px', rz: -9 }; }
+    else { from = { y: '-1100px', rz: 4 }; o = 1; to = { y: '80px', rz: -3 }; }
   }
   return {
     '--from': T(from), '--pose': T(), '--origin': origin,
@@ -529,6 +581,8 @@ function motion(fx, wall = S.side, skew = S.skew, rot = S.rotate, anchor = S.anc
     '--fx': `blur(0px) ${fx}`, '--fx-from': `blur(${blur}px) ${fx}`,
     '--ease-enter': toastEasing(S.enterCurve, S.enterBezier), '--ease-exit': toastEasing(S.exitCurve, S.exitBezier),
     '--enter': S.enterMs + 'ms', '--exit': S.exitMs + 'ms',
+    ...(aim.on && to ? { '--to': T(to), '--o-to': oTo, '--clip-to': clipTo, '--origin-to': originTo || origin }
+      : { '--to': T(from), '--o-to': o, '--clip-to': clip, '--origin-to': origin }),
   };
 }
 
@@ -606,6 +660,14 @@ function patternInk() {
 }
 // Everything that depends on the cover palette as well as on the settings.
 let FX = '';
+function setMotion() {
+  const vars = motion(FX);
+  // A rotated or skewed resting pose must not pivot when the entrance wall changes.
+  if (S.rotate || S.skew) vars['--origin'] = vars['--origin-to'] = 'center';
+  if (passed) for (const [k, end] of [['--from', '--to'], ['--o-from', '--o-to'], ['--clip-from', '--clip-to'], ['--origin', '--origin-to']]) vars[k] = vars[end];
+  vars['--ease-gone'] = aim.on ? vars['--ease-exit'] : 'ease-in'; // onward it fades by the way it has gone, or the movement would not be seen
+  for (const k in vars) el.style.setProperty(k, vars[k]);
+}
 function paint() {
   const fx = [];
   if (S.shadow) {
@@ -619,9 +681,8 @@ function paint() {
   if (S.patternSource === 'cover') $('.pattern').style.setProperty('--pat-bg', toastPattern(S.pattern, patternInk(), S.patternSize).bg);
   el.style.setProperty('--sd-c', rgba(S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor), 1));
   FX = fx.join(' ');
-  const vars = motion(FX);
-  // A rotated or skewed resting pose must not pivot when the entrance wall changes.
-  if (S.rotate || S.skew) vars['--origin'] = 'center';
+  setMotion();
+  const vars = {};
   PAL.forEach((c, i) => { vars[`--c${i + 1}`] = rgba(c, 1); });
   vars['--pc'] = rgba(S.bg === 'none' ? PAL[0] : legible(PAL, plateRGB()), 1);
   const ink = toastInk();
@@ -720,9 +781,9 @@ function applySettings(next) {
   const candidate = TOAST_NORMALIZE(next);
   if (!candidate) { log('настройки не подошли (это не набор параметров): оставлен прежний вид', 'warn'); return; }
   const before = S;
-  S = candidate;
+  S = candidate; aim = aimed();
   try { paintSettings(); }
-  catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; paintSettings(); }
+  catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; aim = aimed(); paintSettings(); }
 }
 function paintSettings() {
   fitStage(); // «Размер» changes how much room the text has
@@ -791,7 +852,7 @@ function paintSettings() {
   $('.media').className = `media m-${S.media} cs-${S.coverStyle}`;
   const keep = ['show', 'paused', 'nodur', 'mini', 'dim', 'morph'].filter((c) => el.classList.contains(c));
   idleStyle();
-  el.className = ['toast', `side-${S.anchor}`, ...keep, S.fit === 'hug' && S.text !== 'ticker' ? 'hug' : '', S.stagger ? 'stagger' : '', S.calm ? 'calm' : '', S.text !== 'ticker' && S.textFit !== 'marquee' ? 'tf-' + S.textFit : '', S.headerPos === 'below' ? 'hp-below' : '', S.idle !== 'none' ? 'idle-' + S.idle : ''].join(' ').trim();
+  el.className = ['toast', `side-${aim.at}`, ...keep, S.fit === 'hug' && S.text !== 'ticker' ? 'hug' : '', S.stagger ? 'stagger' : '', S.calm ? 'calm' : '', S.text !== 'ticker' && S.textFit !== 'marquee' ? 'tf-' + S.textFit : '', S.headerPos === 'below' ? 'hp-below' : '', S.idle !== 'none' ? 'idle-' + S.idle : ''].join(' ').trim();
 
   const label = S.header === 'custom' ? S.headerText : HEADERS[S.header];
   $('.label').textContent = label;
@@ -1057,7 +1118,7 @@ function fitHeight() {
     b.style.removeProperty('--artist-size');
     b.style.removeProperty('--title-size');
   }
-  const available = document.body.clientHeight - (['t', 'b'].includes(S.anchor) ? stagePad() : 0) - 8;
+  const available = document.body.clientHeight - (['t', 'b'].includes(aim.at) ? stagePad() : 0) - 8;
   const tilt = Math.abs(Math.sin(S.rotate * Math.PI / 180));
   const need = () => el.offsetHeight + el.offsetWidth * tilt;
   let cut = false;
@@ -1157,7 +1218,7 @@ function report() {
   if (EMBED || DEMO) return;
   const off = offscene();
   const mine = ONLY === 'card' ? { card: { on: !off && cardOn && !noLink(), waiting: !off && cardOn && noLink(), why: off ? OFFSCENE : cardWhy(), obs: !!window.obsstudio } } : { state: {
-    page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
+    place, page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
     why: off ? OFFSCENE : toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
@@ -1233,7 +1294,7 @@ function morph(toMini) {
   }, S.enterMs + 80);
 }
 
-function reportState() { if (EMBED) parent.postMessage({ type: 'state', view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
+function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
 // the preview frames what is on the stage: tell it whenever the toast or the card changes size
 if (EMBED) { const ro = new ResizeObserver(() => reportState()); ro.observe($('#toast')); ro.observe($('#card')); }
 function present(next, why, replay = false) {
@@ -1243,10 +1304,12 @@ function present(next, why, replay = false) {
   clearTimeout(morphTimer);
   if (next === 'hidden') {
     replayTimers.forEach(clearTimeout); // a sample put away stays away
+    reaim(true);
     el.classList.remove('show', 'dim', 'morph');
   } else if (prev === 'hidden' || (replay && prev === next)) {
     // enter: straight into the target form, with the entrance restarted
     el.classList.remove('show', 'dim', 'morph');
+    if (prev === 'hidden') reaim();
     el.classList.toggle('mini', next === 'mini');
     el.style.width = next === 'mini' ? miniWidth() + 'px' : '';
     void el.offsetWidth;
@@ -1402,17 +1465,46 @@ addEventListener('obsStreamingStarted', () => { streaming = true; liveFrom('OBS'
 addEventListener('obsStreamingStopped', () => { streaming = false; liveFrom('OBS'); });
 addEventListener('obsRecordingStarted', () => { recording = true; liveFrom('OBS'); });
 addEventListener('obsRecordingStopped', () => { recording = false; liveFrom('OBS'); });
+let arriveTimer = 0;
 addEventListener('obsSourceActiveChanged', (e) => {
   const on = !!(e.detail && e.detail.active);
   sourceActive = on;
   log(on ? 'источник с тостом вышел в эфир' : 'источник с тостом ушёл из эфира');
-  if (on && S.onScene && S.showMode !== 'hotkey' && cur && cur.playing) announce('сцена с тостом в эфире');
+  clearTimeout(arriveTimer);
+  const arrive = () => { if (on && S.onScene && S.showMode !== 'hotkey' && cur && cur.playing) announce('сцена с тостом в эфире'); };
+  if (!on || S.side !== 'auto') {
+    if (view !== 'hidden') el.classList.add('show'); // it went before it could enter: a preview may still show it
+    arrive(); return;
+  }
+  // OBS shows the source before the script can tell where it stands in this scene (through the server it takes half a second more):
+  // the toast waits out of sight and enters from the right side
+  el.style.transition = 'none'; el.classList.remove('show'); void el.offsetWidth; el.style.transition = '';
+  arriveTimer = setTimeout(() => {
+    if (view !== 'hidden') { reaim(); el.classList.add('show'); }
+    arrive();
+  }, byRelay ? 700 : 150);
 });
-// the hotkeys script reports every 2 s: the scene on air and whether OBS streams or records
+// Gaps from the script. None (the scene on air has no toast): the last ones stay, for a toast that is fading out with its scene
+function setPlace(p) {
+  if (!p || !['l', 'r', 't', 'b'].every((w) => Number.isFinite(p[w]))) return;
+  if (place && JSON.stringify(p) === JSON.stringify(place)) return;
+  place = p;
+  if (EMBED) { aim = aimed(); paintSettings(); reportState(); return; } // the editor's preview stands still
+  // the source is being dragged during a sample: once it rests, the toast enters again if the way in is another
+  if (Date.now() > sampleUntil || live === true) return;
+  clearTimeout(dragTimer);
+  dragTimer = setTimeout(() => {
+    if (view === 'hidden' || live === true || sameAim(aimed(), aim)) return;
+    enterAgain(0);
+    holdSample();
+  }, 500);
+}
+// the hotkeys script reports every 2 s, and at once when the toast has moved: the scene on air and whether OBS streams or records
 function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт OBS на связи');
   scriptSeen = Date.now();
   keys = d.keys || {};
+  setPlace(d.place);
   setScene(d.scene, 'скрипт');
   streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
 }
@@ -1422,11 +1514,11 @@ addEventListener('tunaToast:script', (e) => scriptState(e.detail || {}));
 // for six seconds, and a page that opens meanwhile must not run them. Each press id runs once, whatever the counter does (a reloaded script
 // starts it again). A press without a stamp (an older script) goes by the counter, the first look only learning it.
 const pageStart = Date.now(), seenPress = new Set();
-let scriptN = -1;
+let scriptN = -1, byRelay = false;
 function relayed(r) {
   if (!window.obsstudio) return;
   const cmds = r && r.cmds ? [].concat(r.cmds) : [];
-  if (r && r.state) scriptState(r.state);
+  if (r && r.state) { byRelay = true; scriptState(r.state); }
   for (const c of cmds) {
     if (typeof c.t === 'number') {
       const key = c.id || 'n' + c.n;
@@ -1447,25 +1539,34 @@ if (window.obsstudio) {
 const SAMPLE = 'sample';
 const SAMPLE_MS = 15000; // long enough to drag the source into place
 const REPLAY_MS = 3000; // off air it enters three times: whoever pressed was looking at the OBS window, not at the frame
-let sampleTimer = 0;
-function sample(again) {
+let sampleTimer = 0, sampleUntil = 0, dragTimer = 0;
+// the sample stays its time from now on; the mode's own rest comes after it
+function holdSample() {
   const ms = Math.max(SAMPLE_MS, S.showSec * 1000);
-  if (!cur) onTrack({ key: SAMPLE, title: 'Название трека', artist: 'Исполнитель', cover: '', durationMs: 180000, positionMs: 60000, playing: true });
-  clearTimeout(playTimer); playTimer = 0; unannounced = null; // a track waiting out «Отыграет» would enter a second time
-  announce('пример', true);
-  if (S.showSec > 0 && !pinned) { // the mode's own rest comes after the sample's time, not the usual one
+  sampleUntil = Date.now() + ms;
+  if (S.showSec > 0 && !pinned) {
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => { lower(); sync('пример кончился'); }, ms);
   }
-  replayTimers.forEach(clearTimeout);
-  const key = cur.key;
-  // present() cannot restart an entrance that has finished: the transition picks up where it stands. So out, then in
-  replayTimers = again && live !== true ? [1, 2].flatMap((n) => [
-    setTimeout(() => { if (live !== true && cur && cur.key === key) el.classList.remove('show'); }, n * REPLAY_MS - S.exitMs - 150),
-    setTimeout(() => el.classList.add('show'), n * REPLAY_MS), // put away meanwhile: present() has cleared this
-  ]) : [];
   clearTimeout(sampleTimer);
   sampleTimer = setTimeout(() => { if (cur && cur.key === SAMPLE) onTrack(null); }, ms + S.enterMs);
+}
+// present() cannot restart an entrance that has finished: the transition picks up where it stands. So out, then in, each time given
+// (ms from now until it leaves). Put away meanwhile: present() has cleared these
+function enterAgain(...times) {
+  replayTimers.forEach(clearTimeout);
+  const key = cur.key;
+  replayTimers = times.flatMap((ms) => [
+    setTimeout(() => { if (live !== true && cur && cur.key === key) { reaim(true); el.classList.remove('show'); } }, ms),
+    setTimeout(() => { if (!el.classList.contains('show')) reaim(); el.classList.add('show'); }, ms + S.exitMs + 150),
+  ]);
+}
+function sample(again) {
+  if (!cur) onTrack({ key: SAMPLE, title: 'Название трека', artist: 'Исполнитель', cover: '', durationMs: 180000, positionMs: 60000, playing: true });
+  clearTimeout(playTimer); playTimer = 0; unannounced = null; // a track waiting out «Отыграет» would enter a second time
+  announce('пример', true);
+  holdSample();
+  enterAgain(...(again && live !== true ? [1, 2].map((n) => n * REPLAY_MS - S.exitMs - 150) : []));
 }
 
 function command(cmd, from, id, again) {
@@ -1585,7 +1686,7 @@ function renderCard() {
   if (st === 'ticket') ccut = 'none';
   const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
   // the entrance of the toast, toward the card's own corner
-  const inh = S.cardInherit, mv = motion(FX, S.cardSide, inh ? S.skew : 0, 0, S.cardSide);
+  const inh = S.cardInherit, mv = motion(FX, S.cardSide, inh ? S.skew : 0, 0, S.cardSide, false);
   for (const k of ['--from', '--pose', '--origin', '--clip', '--clip-from', '--o-from', '--fx', '--fx-from']) card.style.setProperty(k, mv[k]);
   card.style.setProperty('--pat-bg', $('.pattern').style.getPropertyValue('--pat-bg'));
   const ci = cardInk(unders);
@@ -1780,11 +1881,13 @@ new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilt
 
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
 // a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
+let stageScale = 1;
 function fitStage() {
   // «Размер» is the toast's alone: it scales the page the same way, on top of the scale of a big source
   const size = ONLY === 'card' || document.documentElement.classList.contains('only-card') ? 1 : S.size;
   const frame = Math.max(innerWidth, innerHeight) >= 1280 && Math.min(innerWidth, innerHeight) >= 720; // smaller is a box of one block, drawn as is: the streamer scales it in OBS
   const k = (frame ? Math.min(innerWidth, innerHeight) / 1080 : 1) * size, b = document.body.style;
+  stageScale = k || 1;
   if (!k || Math.abs(k - 1) < 0.01) { b.transform = b.width = b.height = b.margin = ''; return; }
   // margin: a browser source adds «body { margin: 0px auto }» of its own, which would push a narrowed body aside
   Object.assign(b, { margin: '0', transformOrigin: '0 0', transform: `scale(${k})`, width: innerWidth / k + 'px', height: innerHeight / k + 'px' });
@@ -1869,6 +1972,7 @@ window.addEventListener('message', (e) => {
     lower();
     scenario = m.type === 'scenario';
   }
+  if (m.type === 'place') setPlace(m.value);
   if (m.type === 'settings') { applySettings(m.settings); requestAnimationFrame(reportState); }
   if (m.type === 'replay' && cur) { if (!cur.playing) cur.playing = true; announce('кнопка «Показать»', true); }
   if (m.type === 'next') demoNext();
