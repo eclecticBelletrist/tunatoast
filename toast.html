@@ -492,14 +492,16 @@ function autoWall() {
 }
 // What the toast does now. wall: where it comes from; at: where it stands in the source; soft: its way in would be cut in the middle of
 // the picture, so a short move with a fade is played instead. A side chosen by hand is taken literally, never softened.
-function aimed() {
-  const auto = S.side === 'auto', wall = auto ? autoWall() : S.side;
-  let at = S.anchor === 'auto' ? wall : S.anchor;
+function aimed(side = S.side, anchor = S.anchor) {
+  const auto = side === 'auto', wall = auto ? autoWall() : side;
+  let at = anchor === 'auto' ? wall : anchor;
   // the source sticks out past the edge by more than the plate's margin: the plate was put in place standing at the other side
-  if (auto && S.anchor === 'auto' && place && !place.turned && place[wall] < -stagePad() * stageScale) at = OPPOSITE[wall];
+  if (auto && anchor === 'auto' && place && !place.turned && place[wall] < -stagePad() * stageScale) at = OPPOSITE[wall];
   return { wall, at, soft: auto && !!place && !atEdge(S.animation === 'drop' ? 't' : wall), on: S.exitTo === 'on' };
 }
 let aim = { wall: 'r', at: 'r', soft: false, on: false };
+const cardAimed = () => aimed(S.cardSide, 'auto'); // the card has one choice for both: it stands at the wall it comes from
+let cardAim = { wall: 'r', at: 'r', soft: false, on: false };
 let passed = false; // it left onward: the hidden pose is that one until the next entrance
 const sameAim = (a, b) => a.wall === b.wall && a.at === b.at && a.soft === b.soft && a.on === b.on;
 // Takes the new aim. stay: the plate is on screen, it leaves by the new side but does not jump inside the source
@@ -781,9 +783,9 @@ function applySettings(next) {
   const candidate = TOAST_NORMALIZE(next);
   if (!candidate) { log('настройки не подошли (это не набор параметров): оставлен прежний вид', 'warn'); return; }
   const before = S;
-  S = candidate; aim = aimed();
+  S = candidate; aim = aimed(); cardAim = cardAimed();
   try { paintSettings(); }
-  catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; aim = aimed(); paintSettings(); }
+  catch (e) { log(`настройки не применились (${e.message}): оставлен прежний вид`, 'warn'); S = before; aim = aimed(); cardAim = cardAimed(); paintSettings(); }
 }
 function paintSettings() {
   fitStage(); // «Размер» changes how much room the text has
@@ -1217,7 +1219,7 @@ const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several
 function report() {
   if (EMBED || DEMO) return;
   const off = offscene();
-  const mine = ONLY === 'card' ? { card: { on: !off && cardOn && !noLink(), waiting: !off && cardOn && noLink(), why: off ? OFFSCENE : cardWhy(), obs: !!window.obsstudio } } : { state: {
+  const mine = ONLY === 'card' ? { card: { on: !off && cardOn && !noLink(), waiting: !off && cardOn && noLink(), why: off ? OFFSCENE : cardWhy(), place, obs: !!window.obsstudio } } : { state: {
     place, page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
     why: off ? OFFSCENE : toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
@@ -1294,7 +1296,7 @@ function morph(toMini) {
   }, S.enterMs + 80);
 }
 
-function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
+function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, cardAim, cardSize: [card.offsetWidth, card.offsetHeight], place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
 // the preview frames what is on the stage: tell it whenever the toast or the card changes size
 if (EMBED) { const ro = new ResizeObserver(() => reportState()); ro.observe($('#toast')); ro.observe($('#card')); }
 function present(next, why, replay = false) {
@@ -1471,6 +1473,11 @@ addEventListener('obsSourceActiveChanged', (e) => {
   sourceActive = on;
   log(on ? 'источник с тостом вышел в эфир' : 'источник с тостом ушёл из эфира');
   clearTimeout(arriveTimer);
+  if (ONLY === 'card') { // as the toast below: out of sight until the script has told where it stands in this scene
+    if (!cardOn || S.cardSide !== 'auto') return;
+    if (on) { cardOut(); arriveTimer = setTimeout(() => { if (cardOn) cardIn(); }, byRelay ? 700 : 150); } else cardIn();
+    return;
+  }
   const arrive = () => { if (on && S.onScene && S.showMode !== 'hotkey' && cur && cur.playing) announce('сцена с тостом в эфире'); };
   if (!on || S.side !== 'auto') {
     if (view !== 'hidden') el.classList.add('show'); // it went before it could enter: a preview may still show it
@@ -1485,11 +1492,13 @@ addEventListener('obsSourceActiveChanged', (e) => {
   }, byRelay ? 700 : 150);
 });
 // Gaps from the script. None (the scene on air has no toast): the last ones stay, for a toast that is fading out with its scene
-function setPlace(p) {
+function setPlace(p, moved) {
   if (!p || !['l', 'r', 't', 'b'].every((w) => Number.isFinite(p[w]))) return;
   if (place && JSON.stringify(p) === JSON.stringify(place)) return;
+  const first = !place;
   place = p;
-  if (EMBED) { aim = aimed(); paintSettings(); reportState(); return; } // the editor's preview stands still
+  if (EMBED) { aim = aimed(); cardAim = cardAimed(); paintSettings(); reportState(); return; } // the editor's preview stands still
+  if (ONLY === 'card') { if (startWait) startCard(); return followPlace(first || moved); }
   // the source is being dragged during a sample: once it rests, the toast enters again if the way in is another
   if (Date.now() > sampleUntil || live === true) return;
   clearTimeout(dragTimer);
@@ -1504,7 +1513,7 @@ function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт OBS на связи');
   scriptSeen = Date.now();
   keys = d.keys || {};
-  setPlace(d.place);
+  setPlace(ONLY === 'card' ? d.cardPlace : d.place, !!d.scene && d.scene !== scene);
   setScene(d.scene, 'скрипт');
   streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
 }
@@ -1651,9 +1660,12 @@ let cardMuted = false; // a card that stays up was put away by a quiet scene: br
 const cardStays = () => ONLY === 'card' && !S.cardEvery && !S.cardShowSec; // «висит: ∞» and no schedule
 // A source of its own for the card begins only once the first usable settings are in: before them the built-in plan (a card that stays) would be
 // taken for the user's, and a schedule that arrives later could no longer take it away. With a schedule the card waits for its first interval.
-let cardStarted = false;
+let cardStarted = false, startWait = 0;
 function startCard() {
   if (ONLY !== 'card' || cardStarted) return;
+  if (window.obsstudio && S.cardSide === 'auto' && !place && !startWait) { startWait = setTimeout(startCard, 2500); return; } // the script tells the place within two seconds
+  if (startWait && !place && Date.now() - pageStart < 2500) return;
+  clearTimeout(startWait);
   cardStarted = true;
   if (cardStays()) { if (blocked()) cardMuted = true; else cardShow('источник карточки'); }
 }
@@ -1686,7 +1698,7 @@ function renderCard() {
   if (st === 'ticket') ccut = 'none';
   const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
   // the entrance of the toast, toward the card's own corner
-  const inh = S.cardInherit, mv = motion(FX, S.cardSide, inh ? S.skew : 0, 0, S.cardSide, false);
+  const inh = S.cardInherit, mv = motion(FX, cardAim.wall, inh ? S.skew : 0, 0, cardAim.at, cardAim.soft);
   for (const k of ['--from', '--pose', '--origin', '--clip', '--clip-from', '--o-from', '--fx', '--fx-from']) card.style.setProperty(k, mv[k]);
   card.style.setProperty('--pat-bg', $('.pattern').style.getPropertyValue('--pat-bg'));
   const ci = cardInk(unders);
@@ -1707,10 +1719,10 @@ function renderCard() {
     '--card-bg': cbg, '--card-r': crad + 'px', '--card-cut': ccut,
     '--card-pad': (S.cardPadding > 0 ? S.cardPadding : st === 'capsule' ? Math.round(S.padding * .7) : st === 'brackets' ? S.padding + 12 : S.padding) + 'px', '--card-rot': crot + 'deg',
     '--card-line': cline, '--card-inset': cinset,
-    '--card-origin': { l: 'left center', r: 'right center', t: 'center top', b: 'center bottom' }[S.cardSide],
+    '--card-origin': { l: 'left center', r: 'right center', t: 'center top', b: 'center bottom' }[cardAim.at],
     '--qr': toastQRSide(S) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
   }).forEach(([k, x]) => card.style.setProperty(k, x));
-  card.className = `card side-${S.cardSide} ${layout} cs-${st}` + (cardOn && !noLink() ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
+  card.className = `card side-${cardAim.at} ${layout} cs-${st}` + (cardOn && !noLink() ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
   cardIdle();
   card.querySelector('.cpat').className = 'cpat' + (S.pattern === 'halftone' ? ' fade' : '');
   card.querySelector('.ct').classList.toggle('boxed', S.tBox === 'box'); card.querySelector('.cs').classList.toggle('boxed', S.aBox === 'box');
@@ -1772,8 +1784,28 @@ function followLink() {
   else if (cardLink() + '|' + S.cardQRStyle !== cardKey) renderCard();
   else card.classList.toggle('show', cardOn);
 }
+// out of sight at once, and in again by the side of the place it has now
+function cardOut() { card.style.transition = 'none'; card.classList.remove('show'); void card.offsetWidth; card.style.transition = ''; }
+function cardIn() {
+  if (!sameAim(cardAimed(), cardAim)) {
+    const on = cardOn;
+    cardAim = cardAimed(); cardOn = false; card.style.transition = 'none'; renderCard(); void card.offsetWidth; card.style.transition = ''; cardOn = on;
+  }
+  card.classList.toggle('show', cardOn && !noLink());
+}
+// Its source has moved. A card out of sight takes the new side when it comes; one that hangs there leaves and comes back once the source rests.
+// now: another scene, or the first word of the script. Without it viewers see no moves of a card on air
+function followPlace(now) {
+  clearTimeout(dragTimer);
+  dragTimer = setTimeout(() => {
+    if (!cardOn || (live === true && !now) || sameAim(cardAimed(), cardAim)) return;
+    card.classList.remove('show');
+    dragTimer = setTimeout(() => { if (cardOn) cardIn(); }, S.exitMs + 50);
+  }, now ? 0 : 500);
+}
 function cardShow(why) {
   if (ONLY === 'toast') return; // the card lives in its own source
+  if (!cardOn && !sameAim(cardAimed(), cardAim)) cardIn(); // still out of sight: only takes its side
   cardOn = true; cardLast = Date.now();
   card.classList.remove('show'); void card.offsetWidth; card.classList.toggle('show', !noLink());
   clearTimeout(cardTimer);

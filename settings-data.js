@@ -221,7 +221,7 @@ const MODE_HELP = {
   hotkey: 'Сам не появляется: только по горячей клавише «Тост: показать» и по напоминаниям ниже, если они включены.',
 };
 // what the server says is playing now: the links Spicetify gives (known: the first answer has come)
-const LIVE = { known: false, links: null, place: null, aim: { wall: 'r', soft: false, on: false } }; // place: the source in the frame, as OBS has it; aim: what the preview makes of it
+const LIVE = { known: false, links: null, place: null, aim: { wall: 'r', at: 'r', soft: false, on: false }, card: { place: null, size: [170, 197], aim: { wall: 'r', at: 'r', soft: false, on: false } } }; // place: the source in the frame, as OBS has it; aim: what the preview makes of it; card: the same of the card's source, and the size of the card itself
 // side of the QR in the frame and how many pixels a module gets, quiet zone of two modules a side included; null: there is nothing to draw.
 // The example link of the preview stands in for a Spotify source. Measured (tests/qr, ZXing-C++ on 90 frames at 1080p and brought down to 720p): from 3.5 px a module 36 of 36 are read in both;
 // 2.5 to 3.5: all at 1080p, 10 of 12 at 720p; under 2.5 px even 1080p loses frames. Dots lose earlier than squares.
@@ -317,18 +317,18 @@ const sideUnavailable = (s) => {
 };
 const WALLS = { l: 'Слева', r: 'Справа', t: 'Сверху', b: 'Снизу' };
 const isFall = (s) => s.animation === 'drop' && s.animVariant === 'fall';
-const softNow = (s) => LIVE.aim.soft && (s.animation === 'slide' || isFall(s)); // in the middle of the frame: a short move with a fade
-const fromEdge = (s) => (s.animation === 'slide' || isFall(s)) && !LIVE.aim.soft; // it comes from behind the edge; the others start beside their place
+const softNow = (s, of = LIVE) => of.aim.soft && (s.animation === 'slide' || isFall(s)); // in the middle of the frame: a short move with a fade
+const fromEdge = (s, of = LIVE) => (s.animation === 'slide' || isFall(s)) && !of.aim.soft; // it comes from behind the edge; the others start beside their place
 // the caption of the little frame: what happens now, and why. Our own words only: it goes in as markup
-const sideNow = (s) => {
-  if (sideUnavailable(s)) return '<b>На месте</b>Сторона на эту анимацию не влияет.';
-  const wall = isFall(s) ? 't' : LIVE.aim.wall, edge = { l: 'левого', r: 'правого', t: 'верхнего', b: 'нижнего' }[wall];
-  if (s.side === 'auto' && !LIVE.place) return `<b>${WALLS[wall]}</b>Добавьте тост в сцену, и здесь появится его место.`;
-  if (softNow(s)) return '<b>На месте</b>До края далеко. Придвиньте источник, и тост будет выезжать.';
-  if (s.side === 'auto' && LIVE.aim.soft) return `<b>${WALLS[wall]}</b>Это ближайший к источнику край кадра.`;
-  if (s.side === 'auto') return `<b>${WALLS[wall]}</b>Источник у ${edge} края. Сдвинете его, сменится и сторона.`;
-  const p = LIVE.place;
-  if (p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)) return `<b>${WALLS[wall]}</b>Источник не у ${edge} края, тост обрежет. С «Авто» такого не будет.`;
+const sideNow = (s, card) => {
+  const of = card ? LIVE.card : LIVE, p = of.place, side = card ? s.cardSide : s.side, it = card ? 'карточк' : 'тост';
+  if (sideUnavailable(s) && !card) return '<b>На месте</b>Сторона на эту анимацию не влияет.';
+  const wall = isFall(s) ? 't' : of.aim.wall, edge = { l: 'левого', r: 'правого', t: 'верхнего', b: 'нижнего' }[wall];
+  if (side === 'auto' && !p) return `<b>${WALLS[wall]}</b>Добавьте ${card ? it + 'у' : it} в сцену, и здесь появится его место.`;
+  if (softNow(s, of)) return `<b>На месте</b>До края далеко. Придвиньте источник, и ${card ? it + 'а' : it} будет выезжать.`;
+  if (side === 'auto' && of.aim.soft) return `<b>${WALLS[wall]}</b>Это ближайший к источнику край кадра.`;
+  if (side === 'auto') return `<b>${WALLS[wall]}</b>Источник у ${edge} края. Сдвинете его, сменится и сторона.`;
+  if (p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)) return `<b>${WALLS[wall]}</b>Источник не у ${edge} края, ${card ? it + 'у' : it} обрежет. С «Авто» такого не будет.`;
   return `<b>${WALLS[wall]}</b>Всегда, где бы ни стоял источник.`;
 };
 // the ways in that have a way on; the rest open from the middle or only fade
@@ -599,6 +599,8 @@ const SECTIONS = [
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
     { t: 'text', key: 'cardText', label: 'Подпись', eye: 'cardTextOn' },
     num('cardTextScale', 'Размер текста карточки относительно тоста', 'Текст', 0.5, 1.5, 0.05, '×'),
+    { t: 'frame', card: true },
+    { t: 'seg', key: 'cardSide', label: 'Расположение и выезд', opts: { auto: 'Авто', ...WALLS } },
     { t: 'cards', key: 'cardStyle', cols: 3, cap: 'Вид карточки', groups: [[null, {
       toast: { label: 'Как плашка', html: QRD('toast') }, ticket: { label: 'Билет', html: QRD('ticket') }, sticker: { label: 'Наклейка', html: QRD('sticker') },
       minimal: { label: 'Без фона', html: QRD('minimal') }, brackets: { label: 'Уголки', html: QRD('brackets') }, capsule: { label: 'Капсула', html: QRD('capsule') },
@@ -611,7 +613,6 @@ const SECTIONS = [
     { t: 'font', key: 'cardAFont', cap: 'Шрифт подписи', when: (s) => s.cardFontSource === 'custom' },
     { t: 'check', key: 'cardInherit', label: 'Брать у тоста узор, второй слой и наклон' },
     { t: 'note', text: '**Билет** и **капсула** всегда в строку, **наклейка**, **без фона** и **уголки** столбиком. Фон «без фона» и «уголков» — сам кадр: ставьте их туда, где цвет спокойный.', when: (s) => s.cardStyle !== 'toast' },
-    { t: 'seg', key: 'cardSide', label: 'Расположение и выезд', opts: WALLS },
     [num('cardPadding', 'Поля карточки, 0 — как у плашки (авто)', 'Поля', 0, 60, 1, 'px', { zero: 'авто' }), num('cardRadius', 'Скругление карточки, 0 — как у плашки', 'Скругл.', 0, 80, 1, 'px', { zero: 'авто' })],
     [num('cardRotate', 'Поворот карточки', 'rotate', -15, 15, 0.5, '°'), { t: 'seg', key: 'cardFill', label: 'Фон карточки', opts: { toast: 'Плашки', custom: 'Свой' } }],
     { t: 'color', key: 'cardFillColor', label: 'Цвет фона карточки', when: (s) => s.cardFill === 'custom' },

@@ -472,6 +472,23 @@ add('auto side', { settings: { ...quick, side: 'auto', anchor: 'auto', animation
   await aim('a side chosen by hand is literal in the middle of the picture', 'l,-1,0,1');
 });
 
+// the card has «Авто» too: it stands and enters by the side of its own source, not of the toast's
+add('card auto side', { settings: { ...quick, exitMs: 200, cardSide: 'auto', animation: 'slide', animVariant: 'plain', cardShowSec: 0, cardLink: 'https://t.me/x' }, only: 'card' }, async (s) => {
+  const put = (l, r, t, b, scene = 'Игра', air = false) => s.t.emit('tunaToast:script', { scene, streaming: air, place: { l: 640, r: 640, t: 820, b: 0 }, cardPlace: { l, r, t, b, w: 640, h: 520, turned: false } });
+  const is = async (label, want, ms = 1000) => { let got; for (const end = Date.now() + ms; ;) { got = await s.t.ev(`(() => { const [x, y] = card.style.getPropertyValue('--from').match(/translate\\((.*?), (.*?)\\) scale/).slice(1);
+    const sign = (v) => (v === '0px' ? 0 : v.includes('-') ? -1 : 1); return [card.className.match(/side-(.)/)[1], sign(x), sign(y), card.style.getPropertyValue('--o-from').trim(), card.classList.contains('show')].join(); })()`); if (got === want || Date.now() > end) break; await sleep(50); } s.check(label, got === want, got); };
+  await is('without the script it comes from the right', 'r,1,0,1,true', 4000);
+  await put(0, 1280, 0, 560); await is('told the place for the first time: over to the left', 'l,-1,0,1,true');
+  await put(640, 640, 560, 0); await sleep(150); await is('dragged: it waits until the source rests', 'l,-1,0,1,true', 0);
+  await is('then stands at the bottom', 'b,0,1,1,true', 1500);
+  await put(640, 640, 300, 260); await is('in the middle: a short move with a fade', 'b,0,1,0,true', 1500);
+  await put(1280, 0, 0, 560, 'Игра', true); await sleep(1000); await is('on air a card that hangs does not move', 'b,0,1,0,true', 0);
+  await s.t.key('card.toggle'); await sleep(300); await s.t.key('card.toggle'); await is('shown anew: at the new side', 'r,1,0,1,true');
+  await put(0, 1280, 0, 560, 'Разговор', true); await is('another scene on air: it moves over', 'l,-1,0,1,true');
+  await s.t.emit('obsSourceActiveChanged', { active: false }); await s.t.emit('obsSourceActiveChanged', { active: true }); await is('its scene comes on: out of sight first', 'l,-1,0,1,false', 0);
+  await put(1280, 0, 0, 560, 'Чат', true); await is('and in from the right side', 'r,1,0,1,true');
+});
+
 // «Дальше по ходу»: in by one edge, out by the other, in by the first again
 add('passing through', { settings: { ...quick, enterMs: 300, exitMs: 300, side: 'r', anchor: 'l', exitTo: 'on', animation: 'slide', animVariant: 'plain', showSec: 0 }, only: 'toast' }, async (s) => {
   // positions of the plate's left edge while it moves, sampled by the page itself

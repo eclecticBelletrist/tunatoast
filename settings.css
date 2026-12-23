@@ -460,6 +460,10 @@
   .frame-map .plate { position: absolute; display: flex; align-items: center; gap: 3px; padding: 2px; border-radius: 3px; background: #f3f3f5; }
   .frame-map .plate::before { content: ''; flex: none; height: 100%; aspect-ratio: 1; border-radius: 2px; background: var(--sel); }
   .frame-map .plate::after { content: ''; flex: 1; height: 2px; margin-inline-end: 4px; border-radius: 1px; background: #8a8a94; }
+  .frame-map .source.other { opacity: .4; }
+  .frame-map .plate.qr { padding: 0; }
+  .frame-map .plate.qr::before { height: auto; width: 62%; margin: auto; border-radius: 0; background: repeating-conic-gradient(#1c1c20 0 25%, transparent 0 50%) 0 0 / 50% 50%; }
+  .frame-map .plate.qr::after { display: none; }
   .frame-map .wall { position: absolute; padding: 0; border: 0; background: none; }
   .frame-map .wall::after { content: ''; position: absolute; border-radius: 2px; background: #4aa8ff; opacity: 0; transition: opacity .12s; }
   .frame-map .wall[data-w=l] { inset: 18px auto 18px 0; width: 22px; } .frame-map .wall[data-w=l]::after { inset: 0 auto 0 0; width: 3px; }

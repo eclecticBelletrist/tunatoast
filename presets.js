@@ -1,7 +1,7 @@
 // Starting points for the editor. Every template is a full settings object, so `base` is also the
 // list of everything the toast can be configured with.
 const base = {
-  side: 'auto', anchor: 'auto', exitTo: 'back', size: 1, cardSide: 'r', animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, waveOnPause: false, cleanTitle: true, hideAds: true,
+  side: 'auto', anchor: 'auto', exitTo: 'back', size: 1, cardSide: 'auto', animation: 'slide', enterMs: 550, exitMs: 400, showSec: 6, hideOnPause: true, calm: false, waveOnPause: false, cleanTitle: true, hideAds: true,
   showMode: 'change', dimOpacity: 0.35, minPlaySec: 0, resumeSec: 0, remindMin: 0, remindMid: false,
   onLive: true, onScene: true, onlyLive: false, quietScenes: '',
   cardSource: 'custom', cardLink: '', cardTitle: 'Заходи на стрим', cardText: '', cardLayout: 'stack',
@@ -253,10 +253,10 @@ window.TOAST_NORMALIZE = (raw) => {
   const WALL = { tl: 'l', bl: 'l', tr: 'r', br: 'r', tc: 't', bc: 'b' };
   for (const [was, k] of [['position', 'side'], ['cardPos', 'cardSide']]) {
     if (raw[k] === undefined && Object.hasOwn(WALL, raw[was])) out[k] = WALL[raw[was]];
-    if (!Object.values(WALL).includes(out[k]) && !(k === 'side' && raw[k] === 'auto')) out[k] = 'r';
+    if (!Object.values(WALL).includes(out[k]) && raw[k] !== 'auto') out[k] = 'r';
   }
   // «Авто» is for new installs: a document that has settings but no side was made when the side was the right one
-  if (!Object.keys(raw).length) out.side = 'auto';
+  if (!Object.keys(raw).length) out.side = out.cardSide = 'auto';
   // Older scenes were aligned to the entrance edge. Freeze that edge on migration.
   if (!Object.hasOwn(raw, 'anchor') && (raw.side || raw.position)) out.anchor = out.side;
   if (!['auto','c','l','r','t','b'].includes(out.anchor)) out.anchor = 'c';

@@ -787,6 +787,7 @@ function Handle($client, $req) {
             # for the status line of the settings and the dock: when the toast in OBS last reported
             $State.pinned = [bool]($ToastState -and $ToastState.obs -and $ToastState.pinned)
             $State.place = if ($ToastState -and $ToastState.obs) { $ToastState.place } # where the source stands in the frame, for the editor's preview
+            $State.cardPlace = if ($CardState -and $CardState.obs) { $CardState.place }
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
             $State.toasts = Get-ToastCount
             # the script rewrites it every 2 s while OBS runs: an old file says nothing

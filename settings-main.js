@@ -14,7 +14,7 @@ for (const sec of SECTIONS) {
   sec.when = (s) => mine() && (!w || w(s));
   // conditional notes are help for what is on screen; fixed notes and the other controls are for «Всё»
   for (const r of sec.rows) for (const c of Array.isArray(r) ? r : [r]) {
-    if (!(SIMPLE_KEYS.has(c.key) || (c.t === 'note' && c.when))) c.adv = true;
+    if (!(SIMPLE_KEYS.has(c.key) || c.t === 'frame' || (c.t === 'note' && c.when))) c.adv = true;
   }
 }
 const simple = () => !EXPERT;
@@ -245,7 +245,7 @@ async function health() {
     const toastOk = ago >= 0 && ago < 6000;
     const had = !!(LIVE.links && LIVE.links[S.cardSource]), was = LIVE.known;
     LIVE.known = true; LIVE.links = now.links || null;
-    if (now.place) send({ type: 'place', value: now.place }); // the preview answers with what «Авто» makes of it
+    if (now.place || now.cardPlace) send({ type: 'place', value: now.place, card: now.cardPlace }); // the preview answers with what «Авто» makes of it
     if (loaded && (!was || had !== !!(LIVE.links && LIVE.links[S.cardSource]))) refresh(); // the notes about the link follow what plays (before the settings are in, the load does it)
     if (lamps.down) { lamps.down.remove(); delete lamps.down; }
     lamp(h, 'player', spice || now.player ? 'ok' : 'err', spice ? 'Spotify (Spicetify)' : now.player ? 'Spotify' : 'Запустите Spotify',

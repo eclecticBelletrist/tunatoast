@@ -475,7 +475,7 @@ local function keys_json()
   return "{" .. table.concat(out, ",") .. "}"
 end
 
--- ---------------------------------------------------------------- where the toast stands in the frame, for «Авто» of the entrance side
+-- ---------------------------------------------------------------- where the toast and the card stand in the frame, for «Авто» of the entrance side
 -- in Studio Mode the program shows a copy of the scene («Duplicate Scene»), which is not among the scenes
 local function program_scene()
   if not obs.obs_frontend_preview_program_mode_active() then
@@ -502,7 +502,7 @@ local function through(o, m)
     x = o.a * m.x + o.c * m.y + o.x, y = o.b * m.x + o.d * m.y + o.y }
 end
 
--- the boxes of the toast's sources that can be seen, as the unit square mapped into the frame
+-- the boxes of the toast's and the card's sources that can be seen, as the unit square mapped into the frame
 local function boxes_in(list, outer, found)
   for _, item in ipairs(list or {}) do
     if obs.obs_sceneitem_visible(item) then
@@ -517,38 +517,35 @@ local function boxes_in(list, outer, found)
       if inner then
         boxes_in(inner, through(outer, map_of(obs.obs_sceneitem_get_draw_transform, item)), found)
         obs.sceneitem_list_release(inner)
-      elseif is_toast(source) and only_of(url_of(source)) ~= "card" then
+      elseif is_toast(source) then
         local box = through(outer, map_of(obs.obs_sceneitem_get_box_transform, item))
         box.width = obs.obs_source_get_width(source)
-        found[#found + 1] = box
+        local kind = only_of(url_of(source)) == "card" and found.card or found.toast
+        kind[#kind + 1] = box
       end
     end
   end
   return found
 end
 
-local function toast_box(source)
+local function boxes_of(source)
   local scene = source ~= nil and obs.obs_scene_from_source(source) or nil
   local list = scene ~= nil and obs.obs_scene_enum_items(scene) or nil
-  local found = boxes_in(list, IN_FRAME, {})
+  local found = boxes_in(list, IN_FRAME, { toast = {}, card = {} })
   if list then
     obs.sceneitem_list_release(list)
   end
   if source ~= nil then
     obs.obs_source_release(source)
   end
-  return found[1], #found > 1
+  return found
 end
 
 -- The gaps between the source and the edges of the frame, in the source's own pixels; below zero it sticks out; w and h are its size. «turned»: its
 -- sides are not the frame's (rotated, mirrored, or there are two of it), so no edge counts as touched. null: not in the scene.
-local function place_json()
-  local box, several = toast_box(program_scene() or obs.obs_frontend_get_current_scene())
-  if box == nil and obs.obs_frontend_preview_program_mode_active() then -- being set up in the preview
-    box, several = toast_box(obs.obs_frontend_get_current_preview_scene())
-  end
-  local ovi = obs.obs_video_info()
-  if box == nil or box.width == 0 or not obs.obs_get_video_info(ovi) then
+local function gaps_json(boxes, ovi)
+  local box = boxes[1]
+  if box == nil or box.width == 0 then
     return "null"
   end
   local k = math.sqrt(box.a * box.a + box.b * box.b) / box.width
@@ -557,9 +554,27 @@ local function place_json()
   end
   local left, right = box.x + math.min(0, box.a) + math.min(0, box.c), box.x + math.max(0, box.a) + math.max(0, box.c)
   local top, bottom = box.y + math.min(0, box.b) + math.min(0, box.d), box.y + math.max(0, box.b) + math.max(0, box.d)
-  local turned = several or box.a < 0 or box.d < 0 or math.abs(box.b) > 0.5 or math.abs(box.c) > 0.5
+  local turned = #boxes > 1 or box.a < 0 or box.d < 0 or math.abs(box.b) > 0.5 or math.abs(box.c) > 0.5
   return string.format('{"l":%.0f,"r":%.0f,"t":%.0f,"b":%.0f,"w":%.0f,"h":%.0f,"turned":%s}', left / k, (ovi.base_width - right) / k,
     top / k, (ovi.base_height - bottom) / k, (right - left) / k, (bottom - top) / k, tostring(turned))
+end
+
+-- where both stand, for the state sent to the pages
+local function place_json()
+  local found = boxes_of(program_scene() or obs.obs_frontend_get_current_scene())
+  if (#found.toast == 0 or #found.card == 0) and obs.obs_frontend_preview_program_mode_active() then -- being set up in the preview
+    local preview = boxes_of(obs.obs_frontend_get_current_preview_scene())
+    for kind, boxes in pairs(found) do
+      if #boxes == 0 then
+        found[kind] = preview[kind]
+      end
+    end
+  end
+  local ovi = obs.obs_video_info()
+  if not obs.obs_get_video_info(ovi) then
+    return '"place":null,"cardPlace":null'
+  end
+  return '"place":' .. gaps_json(found.toast, ovi) .. ',"cardPlace":' .. gaps_json(found.card, ovi)
 end
 
 local told_place
@@ -571,7 +586,7 @@ local function send_state()
     obs.obs_source_release(current)
   end
   told_place = place_json()
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"place":%s,"keys":%s}', json_string(scene),
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,%s,"keys":%s}', json_string(scene),
     tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), told_place, keys_json())
   send(STATE_EVENT, state_json)
   if not direct then
@@ -579,7 +594,7 @@ local function send_state()
   end
 end
 
--- A scene that comes on air has the toast elsewhere, and a source is dragged: the page must know before the toast enters.
+-- A scene that comes on air has the toast or the card elsewhere, and a source is dragged: the page must know before it enters.
 -- One look takes about a tenth of a millisecond
 local FOLLOW_MS = 100
 local function follow()

@@ -77,10 +77,17 @@ const way = JSON.parse(await ev(`(() => { stopEntries(); replayEntries(document.
   stopEntries(); return JSON.stringify([a[1].transform, a[2].transform]); })()`));
 check('the replay of «Дальше по ходу» leaves by the other edge', /-100%/.test(way[0]) && !/-/.test(way[1].split(')')[0]), way.join(' | '));
 const map = JSON.parse(await ev(`(() => { set({ side: 'auto', anchor: 'auto' }); send({ type: 'place', value: { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260, turned: false } });
-  return new Promise((r) => setTimeout(() => { const b = [...document.querySelectorAll('.frame-map')].find((x) => x.offsetParent), s = b.querySelector('.source'), f = b.querySelector('.screen');
+  return new Promise((r) => setTimeout(() => { const b = [...document.querySelectorAll('.frame-map')].find((x) => x.offsetParent), s = b.querySelector('.source:not(.other)'), f = b.querySelector('.screen');
     r(JSON.stringify([s.offsetLeft / f.clientWidth, s.offsetTop / f.clientHeight, b.querySelector('.wall.on')?.dataset.w, !document.querySelector('#toastEntry .out'), S.exitCurve])); }, 400)); })()`));
 check('the little frame shows the source where OBS has it, and the way out is drawn', Math.abs(map[0] - 2 / 3) < .02 && Math.abs(map[1] - .76) < .03 && map[2] === 'r' && map[3] === false, JSON.stringify(map));
 await ev(`set({ exitTo: 'back' })`);
+const both = JSON.parse(await ev(`(() => { set({ side: 'auto', anchor: 'auto', cardSide: 'auto' });
+  send({ type: 'place', value: { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260, turned: false }, card: { l: 0, r: 3200, t: 0, b: 1640, w: 640, h: 520, turned: false } });
+  return new Promise((r) => setTimeout(() => { const at = () => { const b = [...document.querySelectorAll('.frame-map')].find((x) => x.offsetParent), f = b.querySelector('.screen').getBoundingClientRect();
+      return [...b.querySelectorAll('.source')].map((s) => { const q = s.getBoundingClientRect(); return [s.classList.contains('other'), !!s.querySelector('.qr'), +((q.x - f.x) / f.width).toFixed(2), +((q.right - f.x) / f.width).toFixed(2)].join(); }).join(' ') + ' ' + b.querySelector('.wall.on')?.dataset.w; };
+    setFocus('toast'); const toast = at(); setFocus('card'); const card = at(); setFocus('toast'); r(JSON.stringify([toast, card, sideNow(S, true), LIVE.card.aim.wall, document.getElementById('cardEntry').querySelector('.head').getAttribute('transform').match(/rotate\\((.*)\\)/)[1]])); }, 500)); })()`));
+check('one picture of the stream for both, each bright on its own tab', both[0] === 'true,true,0,0.17 false,false,0.67,1 r' && both[1] === 'true,false,0.67,1 false,true,0,0.17 l' && /Слева.*левого края/.test(both[2]) && both[3] === 'l' && both[4] === '0', JSON.stringify(both));
+await ev(`send({ type: 'place', card: { l: 1280, r: 0, t: 0, b: 560, w: 640, h: 520, turned: false } }); set({ cardSide: 'r' })`);
 await ev(`set({ size: 1.5, anchor: 'r', side: 'r' })`); await sleep(2800);
 const grown = await ev(`(() => { const d = frame.contentDocument, r = d.getElementById('toast').getBoundingClientRect();
   return JSON.stringify([frame.width, frame.height, r.width / S.width, d.documentElement.clientWidth - r.right, qrFrame.contentDocument.body.style.transform]); })()`);

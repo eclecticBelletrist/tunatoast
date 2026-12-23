@@ -55,7 +55,7 @@ function send(msg) {
     previewSettings = next;
   }
   frame.contentWindow.postMessage(msg.type === 'view' ? { type: 'view', value: 'toast' } : msg, '*');
-  qrFrame.contentWindow.postMessage(msg.type === 'view' ? { type: 'view', value: 'card' } : msg, '*');
+  qrFrame.contentWindow.postMessage(msg.type === 'view' ? { type: 'view', value: 'card' } : msg.type === 'place' ? { type: 'place', value: msg.card } : msg, '*');
 }
 function push() { clearTimeout(tryTimer); send({ type: 'settings', settings: S }); send({ type: 'view' }); fitStage(); }
 // try a value on the preview without keeping it
@@ -862,48 +862,55 @@ const CONTROL = {
     }];
   },
   // the frame of OBS in small: the source where it stands in the scene, the edge the toast comes from, and the movement itself
-  frame() {
-    const box = make('div', 'frame-map'), screen = make('div', 'screen'), source = make('div', 'source'), plate = make('div', 'plate'), text = make('p');
-    source.append(plate);
-    screen.append(source);
+  // the picture of the stream with both sources where OBS has them; the one being set up is bright and plays its entrance
+  frame({ card }) {
+    const box = make('div', 'frame-map'), screen = make('div', 'screen'), text = make('p'), of = card ? LIVE.card : LIVE, key = card ? 'cardSide' : 'side';
+    const [other, mine] = [!card, card].map((qr) => { const source = make('div', 'source'), plate = make('div', qr ? 'plate qr' : 'plate'); source.append(plate); screen.append(source); return { qr, source, plate }; });
+    other.source.classList.add('other');
+    const plate = mine.plate;
     const edges = Object.keys(WALLS).map((w) => { // for the mouse: the same choice as the words below, which the keyboard has
       const b = button('wall');
       b.dataset.w = w; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
-      b.onclick = () => set1('side', w);
+      b.onclick = () => set1(key, w);
       screen.append(b);
       return b;
     });
     box.append(screen, text);
-    const W = 176;
+    const W = 176, none = () => !card && !!sideUnavailable(S);
     let shown = '', running = null;
     const play = () => {
       running?.cancel();
       if (reducedMotion.matches || sideUnavailable(S)) return;
-      const { wall: side, on } = LIVE.aim, wall = isFall(S) ? 't' : side, soft = !fromEdge(S), x = wall === 'l' ? -1 : wall === 'r' ? 1 : 0, y = wall === 't' ? -1 : wall === 'b' ? 1 : 0;
+      const { wall: side, on } = of.aim, wall = isFall(S) ? 't' : side, soft = !fromEdge(S, of), x = wall === 'l' ? -1 : wall === 'r' ? 1 : 0, y = wall === 't' ? -1 : wall === 'b' ? 1 : 0;
       const at = (n, o) => ({ transform: `translate(${x * n}px, ${y * n}px)`, opacity: o });
       const far = soft ? 10 : (x ? plate.offsetWidth : plate.offsetHeight) + 14, hidden = at(far, soft ? 0 : 1), rest = at(0, 1);
       running = plate.animate([
         { ...hidden, easing: 'cubic-bezier(.2, .8, .2, 1)' }, { ...rest, offset: .2 }, { ...rest, offset: .55, easing: 'ease-in' },
-        { ...(on ? at(-16, 0) : hidden), offset: .7 }, { ...at(0, 0), offset: .701 }, { ...at(0, 0), offset: .85, easing: 'ease-out' }, rest,
+        { ...(on && !card ? at(-16, 0) : hidden), offset: .7 }, { ...at(0, 0), offset: .701 }, { ...at(0, 0), offset: .85, easing: 'ease-out' }, rest,
       ], 3000);
     };
     screen.onpointerenter = () => { if (running?.playState !== 'running') play(); };
-    return [box, () => {
-      const p = LIVE.place, [w, h] = toastBox(S), { wall, at } = LIVE.aim, none = !!sideUnavailable(S);
-      const size = p?.w ? [p.w, p.h] : [w, h];
-      const full = p ? [p.l + size[0] + p.r, p.t + size[1] + p.b] : [1920, 1080], k = W / full[0];
-      // nothing in the scene yet: an example by the chosen side
-      const [left, top] = p ? [p.l, p.t] : [wall === 'l' ? 0 : wall === 'r' ? full[0] - w : (full[0] - w) / 2, wall === 't' ? 0 : wall === 'b' ? full[1] - h : full[1] - h - 90];
-      Object.assign(screen.style, { height: full[1] * k + 'px' });
-      Object.assign(source.style, { left: left * k + 'px', top: top * k + 'px', width: size[0] * k + 'px', height: size[1] * k + 'px' });
-      const pw = Math.min(size[0], S.width * S.size) * k, ph = Math.min(size[1], 84 * S.size) * k, pad = 24 * S.size * k;
-      const free = [size[0] * k - pw, size[1] * k - ph];
+    // Where one source and what is drawn in it stand, in the pixels of the little frame. Not in the scene: an example at the chosen side, the toast below, the card above
+    const put = ({ qr, source, plate }) => {
+      const { place: p, aim: { wall, at } } = qr ? LIVE.card : LIVE, z = qr ? 1 : S.size;
+      const [w, h] = p?.w ? [p.w, p.h] : qr ? CARD_BOX : toastBox(S), full = p ? [p.l + w + p.r, p.t + h + p.b] : [1920, 1080], k = W / full[0];
+      const [left, top] = p ? [p.l, p.t] : [wall === 'l' ? 0 : wall === 'r' ? full[0] - w : (full[0] - w) / 2, wall === 't' ? 0 : wall === 'b' ? full[1] - h : qr ? 90 : full[1] - h - 90];
+      Object.assign(source.style, { left: left * k + 'px', top: top * k + 'px', width: w * k + 'px', height: h * k + 'px' });
+      const pw = Math.min(w, qr ? LIVE.card.size[0] : S.width * z) * k, ph = Math.min(h, qr ? LIVE.card.size[1] : 84 * z) * k, pad = 24 * z * k;
+      const free = [w * k - pw, h * k - ph];
       Object.assign(plate.style, { width: pw + 'px', height: ph + 'px',
         left: (at === 'l' ? Math.min(pad, free[0]) : at === 'r' ? Math.max(0, free[0] - pad) : free[0] / 2) + 'px',
         top: (at === 't' ? Math.min(pad, free[1]) : at === 'b' ? Math.max(0, free[1] - pad) : free[1] / 2) + 'px' });
-      for (const b of edges) b.classList.toggle('on', !none && !softNow(S) && b.dataset.w === wall);
-      text.innerHTML = sideNow(S);
-      const now = [LIVE.aim, S.animation, S.animVariant, S.side].map((v) => JSON.stringify(v)).join();
+      return full[1] * k;
+    };
+    return [box, () => {
+      screen.style.height = put(mine) + 'px';
+      // the other one only where it really is: an example of it would be taken for its place
+      other.source.hidden = !(card ? LIVE : LIVE.card).place;
+      if (!other.source.hidden) put(other);
+      for (const b of edges) b.classList.toggle('on', !none() && !softNow(S, of) && b.dataset.w === of.aim.wall);
+      text.innerHTML = sideNow(S, card);
+      const now = [of.aim, S.animation, S.animVariant, S[key]].map((v) => JSON.stringify(v)).join();
       if (shown && shown !== now) play();
       shown = now;
     }];

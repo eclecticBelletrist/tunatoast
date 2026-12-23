@@ -2,6 +2,7 @@
 // the same as tunatoast.lua adds: the toast's box grows with «Размер», and with a plate wider than it
 const toastBox = (s) => [Math.round(Math.max(640, s.width + 100) * s.size), Math.round(260 * s.size)];
 const CARD_BOX = [640, 520];
+const cardBox = () => { const p = LIVE.card.place; return p?.w && !p.turned ? [p.w, p.h] : CARD_BOX; };
 // The source as it is in OBS, when the script tells its size. One that has the size the script gives it follows «Размер» at «Применить в OBS»,
 // one resized by hand stays as it is
 function sourceBox(s) {
@@ -255,7 +256,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
 }
 function entryControl(el, side, x, y, w, h, gap, u, box) {
   const button = document.getElementById(el.id + 'Entry');
-  const own = el.id !== 'toast', short = !own && softNow(previewSettings); // in the middle of the frame «Авто» plays a short move instead
+  const own = el.id !== 'toast', short = softNow(previewSettings, own ? LIVE.card : LIVE); // in the middle of the frame «Авто» plays a short move instead
   const {animation, animVariant} = short ? {animation: 'rise', animVariant: 'fade'} : previewSettings;
   const family = TOAST_ANIMS[animation], variant = family.variants[animVariant];
   const direction = ['slide','rise'].includes(animation) || (animation === 'reveal' && animVariant === 'wipe');
@@ -316,13 +317,16 @@ function layoutStage() {
   const [boxW, boxH] = sourceBox(previewSettings);
   if (frame.width !== String(boxW)) frame.width = boxW;
   if (frame.height !== String(boxH)) frame.height = boxH;
+  const [cardW, cardH] = cardBox();
+  if (qrFrame.width !== String(cardW)) qrFrame.width = cardW;
+  if (qrFrame.height !== String(cardH)) qrFrame.height = cardH;
   // the page scales itself by «Размер» and in a big source: what it measures is in its own pixels
-  const big = Math.max(boxW, boxH) >= 1280 && Math.min(boxW, boxH) >= 720 ? Math.min(boxW, boxH) / 1080 : 1;
+  const bigOf = (w, h) => (Math.max(w, h) >= 1280 && Math.min(w, h) >= 720 ? Math.min(w, h) / 1080 : 1), big = bigOf(boxW, boxH), cardZoom = bigOf(cardW, cardH);
   const block = (el, z) => { const b = measureBlock(el); return { width: b.width*z, height: b.height*z, dx: (el.offsetLeft*z)+b.dx*z, dy: (el.offsetTop*z)+b.dy*z }; };
   // with the guides on the whole sources are laid out, without them only what is drawn in them
-  const sources = [{ width: boxW, height: boxH, dx: 0, dy: 0 }, { width: CARD_BOX[0], height: CARD_BOX[1], dx: 0, dy: 0 }], zoom = previewSettings.size * big;
-  const blocks = [block(toast, zoom), block(card, 1)], [plate, qr] = framed ? sources : blocks;
-  const wall = LIVE.aim.wall, cardWall = previewSettings.cardSide;
+  const sources = [{ width: boxW, height: boxH, dx: 0, dy: 0 }, { width: cardW, height: cardH, dx: 0, dy: 0 }], zoom = previewSettings.size * big;
+  const blocks = [block(toast, zoom), block(card, cardZoom)], [plate, qr] = framed ? sources : blocks;
+  const wall = LIVE.aim.wall, cardWall = LIVE.card.aim.wall;
   // Reserve both sides of each block, for the signs that reach out of a frame. Under it there are the sizes, lower for what comes from below
   const margin = framed ? Math.min(56, Math.max(36, w * .05)) : Math.min(88, Math.max(36, w * .098));
   const under = (side) => CAPTION + (side === 'b' ? 18 : 0), over = 30;
@@ -369,7 +373,7 @@ function layoutStage() {
     const bw = block.width*k, bh = block.height*k;
     Object.assign(box.style, { left: x+'px', top: y+'px', width: bw+'px', height: bh+'px' });
     // the source, and in brackets what is drawn in it
-    const size = (a, b) => Math.round(a) + ' × ' + Math.round(b), z = first ? zoom : 1, area = sources[+!first];
+    const size = (a, b) => Math.round(a) + ' × ' + Math.round(b), z = first ? zoom : cardZoom, area = sources[+!first];
     // where the plate itself is on the canvas and how far the frame is from it. What a small source cuts off is not seen on air either
     const b = blocks[+!first], W = area.width*k, H = area.height*k, hold = (v, to) => Math.max(0, Math.min(to, v));
     const l = hold(b.dx*k, W - 1), t = hold(b.dy*k, H - 1), pw = Math.max(1, hold((b.dx + b.width)*k, W) - l), ph = Math.max(1, hold((b.dy + b.height)*k, H) - t);
@@ -498,6 +502,7 @@ function showSample(index) {
 showSample(0);
 // what the preview says about itself: shown or hidden, paused, which sample, whether the card is up
 addEventListener('message', (e) => {
+  if (e.source === qrFrame.contentWindow && e.data?.type === 'state') return follow(LIVE.card, { aim: e.data.cardAim, place: e.data.place, size: e.data.cardSize });
   if (e.source !== frame.contentWindow || e.data?.type !== 'state') return;
   const m = e.data;
   const pause = document.getElementById('pause');
@@ -506,10 +511,12 @@ addEventListener('message', (e) => {
   pause.innerHTML = svg(m.playing ? 'pause' : 'play') + `<span>${pause.title}</span>`;
   restButton.setAttribute('aria-pressed', String(m.view === 'mini' || m.view === 'dim'));
   showSample(m.track);
-  if (JSON.stringify([m.aim, m.place]) !== JSON.stringify([LIVE.aim, LIVE.place])) {
-    LIVE.aim = m.aim; LIVE.place = m.place;
-    if (loaded) { refresh(); fitStage(); } // the load itself does both
-  }
+  follow(LIVE, { aim: m.aim, place: m.place });
 });
-frame.addEventListener('load', () => send({ type: 'ask' }));
+function follow(of, now) {
+  if (Object.keys(now).every((k) => JSON.stringify(now[k]) === JSON.stringify(of[k]))) return;
+  Object.assign(of, now);
+  if (loaded) { refresh(); fitStage(); } // the load itself does both
+}
+for (const f of [frame, qrFrame]) f.addEventListener('load', () => send({ type: 'ask' }));
 

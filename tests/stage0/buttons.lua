@@ -183,10 +183,18 @@ items = { { group = { items = { child } }, source = { name = "g" }, map = { 1, 0
 items = { { source = { name = "nested", items = { child } }, map = { 0.5, 0, 0, 0.5, 960, 0 } } }; place("place: inside a nested scene drawn at half size", 1920, 1280, 0, 1900)
 items = {}; follow()
 check("place: not in the scene", cmds[#cmds]:find('"place":null', 1, true) ~= nil)
+-- the card's source is told beside it, each by its own size, wherever the other one is
+added(); buttons.addcard(); items[1].pos = { x = 0, y = 820 }; items[2].pos, items[2].scale = { x = 1600, y = 0 }, 0.5; place("place: the toast, with the card in the scene", 0, 1280, 820, 0)
+local function card_at(what, want) check(what, cmds[#cmds]:find('"cardPlace":' .. want, 1, true) ~= nil) end
+card_at("place: and the card, scaled", '{"l":3200,"r":0,"t":0,"b":1640,"w":640,"h":520,"turned":false}')
+items[1].visible = false; follow(); check("place: the card alone", cmds[#cmds]:find('"place":null,"cardPlace":{"l":3200', 1, true) ~= nil)
+items[2].visible = false; follow(); card_at("place: neither", 'null')
 -- Studio Mode: what is on air counts, not what is being edited; what is only in the preview counts when the program has none
 added(); items[1].pos = { x = 0, y = 0 }; program = { { source = sources[1], pos = { x = 1280, y = 820 } } }; studio = true
 place("place: Studio Mode, the program's", 1280, 0, 820, 0)
 program = {}; place("place: Studio Mode, only in the preview", 0, 1280, 0, 820)
+buttons.addcard(); program = { { source = sources[1], pos = { x = 1280, y = 820 } } }
+place("place: Studio Mode, the toast is on air", 1280, 0, 820, 0); card_at("place: and the card only in the preview", '{"l":1280,"r":0,"t":0')
 studio = false
 
 -- the sample button

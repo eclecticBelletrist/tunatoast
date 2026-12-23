@@ -22,7 +22,7 @@ const PROBE = `(() => {
   // null when the sign tells the truth, otherwise what is wrong
   window.lies = (id) => {
     const el = (id === 'toast' ? frame : qrFrame).contentDocument.getElementById(id), css = getComputedStyle(el), get = (k) => css.getPropertyValue('--' + k).trim(), b = document.getElementById(id + 'Entry');
-    const { go, out } = parse(b), short = id === 'toast' && softNow(previewSettings), A = short ? 'rise' : previewSettings.animation, V = short ? 'fade' : previewSettings.animVariant, bad = [];
+    const { go, out } = parse(b), short = softNow(previewSettings, id === 'toast' ? LIVE : LIVE.card), A = short ? 'rise' : previewSettings.animation, V = short ? 'fade' : previewSettings.animVariant, bad = [];
     const compare = (heads, far, origin, clip, leaving) => {
       if (A === 'reveal') {
         // the edges that are cut off open, or close when it leaves by its own way
@@ -115,10 +115,10 @@ add('auto', async () => {
   const t = await open();
   const PLACES = { 'at the left edge': ['l', { l: 0, r: 1280, t: 400, b: 420 }], 'at the right edge': ['r', { l: 1280, r: 0, t: 400, b: 420 }], 'at the top': ['t', { l: 600, r: 680, t: 0, b: 820 }], 'at the bottom': ['b', { l: 600, r: 680, t: 820, b: 0 }],
     'in a corner': ['r', { l: 1280, r: 0, t: 820, b: 0 }], 'in the middle': ['b', { l: 640, r: 640, t: 500, b: 320 }, true], 'turned': ['r', { l: 900, r: 380, t: 400, b: 420, turned: true }, true], 'past the edge': ['r', { l: 1340, r: -60, t: 400, b: 420 }] };
-  await t.ev(`set({ side: 'auto', anchor: 'auto' }); 0`);
+  await t.ev(`set({ side: 'auto', anchor: 'auto', cardSide: 'auto' }); 0`);
   for (const [name, [wall, gaps, short = false]] of Object.entries(PLACES)) {
-    await t.ev(`send({ type: 'place', value: ${JSON.stringify({ turned: false, ...gaps, w: 640, h: 260 })} }); 0`);
-    check(name + ': the side is known', await t.until(`LIVE.aim.wall === '${wall}' && LIVE.aim.soft === ${short} && LIVE.place?.l === ${gaps.l}`), await t.ev(`JSON.stringify([LIVE.aim, LIVE.place])`));
+    await t.ev(`(() => { const p = ${JSON.stringify({ turned: false, ...gaps, w: 640, h: 260 })}; send({ type: 'place', value: p, card: { ...p, h: 520 } }); })()`);
+    check(name + ': the side is known', await t.until(`LIVE.aim.wall === '${wall}' && LIVE.aim.soft === ${short} && LIVE.place?.l === ${gaps.l} && LIVE.card.aim.wall === '${wall}' && LIVE.card.aim.soft === ${short}`), await t.ev(`JSON.stringify([LIVE.aim, LIVE.place])`));
     const each = `['back', 'on'].flatMap((exitTo) => MOVES.map(([animation, animVariant]) => ({ exitTo, animation, animVariant })))`;
     none(name + ': every sign is true', await t.walk(each, 'lies'));
     none(name + ': and stands well', await t.walk(each, 'astray'));
