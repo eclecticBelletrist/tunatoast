@@ -228,10 +228,9 @@
   .entry svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .entry :is(.head,circle) { fill: currentColor; stroke: none; }
   .entry .out { stroke-dasharray: 3 3; }
-  .entry .soft { stroke-width: 4; filter: blur(1.5px); }
   .stage .entry:focus-visible { z-index: 4; outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (hover: hover) {
-    .entry:hover path:not(.soft) { stroke-width: 2.25; }
+    .entry:hover path { stroke-width: 2.25; }
     .grp > button:enabled:hover, .bgpick:hover { background: var(--field); color: var(--fg); }
   }
   .stage iframe.replaying { z-index: 3; mask-image: linear-gradient(var(--toward), black calc(var(--cut) - 24px), transparent var(--cut)); }

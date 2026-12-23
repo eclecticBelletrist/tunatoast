@@ -102,7 +102,7 @@ addEventListener('keydown', (e) => {
   const hide = () => { clearTimeout(timer); tip.classList.remove('on'); cur = null; };
   const show = (el) => {
     const text = el.dataset.tip;
-    if (!text || el.matches('.entry[aria-busy], #repeatPreview[aria-busy]')) return;
+    if (!text || el.matches('#repeatPreview[aria-busy]')) return;
     if (el === trackBtn && el.firstElementChild.scrollWidth <= el.firstElementChild.clientWidth) return;
     tip.textContent = ''; keys(tip, text);
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;

@@ -125,16 +125,16 @@ for (const button of stage.querySelectorAll('.entry')) button.onclick = e => rep
 const CAPTION = 42; // what the sizes under a frame take, with the space around them
 const walls = { l:[-1,0,'слева'], r:[1,0,'справа'], t:[0,-1,'сверху'], b:[0,1,'снизу'] };
 // A sign for every movement, by the same rules as motion() in toast.html: one line says where the plate goes, one mark what holds it.
-// A slide opens the frame of its source, a shift starts at a bar inside it, a turn has its axis, a door its hinge, dots stay where they are.
+// A slide opens the frame of its source, a shift stays inside it and starts at a bar or out of nothing, a fall has lines of speed, a door its hinge, dots stay where they are.
 // centred: a tilted toast turns and grows round its middle, not round an edge. w, h: the plate; gap: from its edges to the frame, less than nothing when it sticks out; u: a pixel of the source on the canvas; all in pixels
-function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap, u, onward, centred) {
+function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side, w, h, gap, u, onward, centred) {
   const go = [], out = [], bars = [], dots = [];
-  let soft = '', gate = null;
+  let faint = false, gate = null; // faint: the arrows come out of nothing, for what appears gradually or out of a blur
   const n = (v) => Math.round(v * 10) / 10, dot = (x, y) => dots.push([n(x), n(y)]), bar = (...p) => bars.push('M' + p.map((q) => q.map(n).join(' ')).join('L'));
-  // an arrow by its points: two make a line, three and four a curve. The line stops inside the head
+  // an arrow by its points: two make a line, three a curve. The line stops inside the head
   const arrow = (to, ...p) => {
     const [x, y] = p.at(-1), [cx, cy] = p.at(-2), a = Math.atan2(y - cy, x - cx), end = [x - 5*Math.cos(a), y - 5*Math.sin(a)];
-    to.push({ d: 'M' + p[0].map(n).join(' ') + ['', '', 'L', 'Q', 'C'][p.length] + [...p.slice(1, -1), end].map((q) => q.map(n).join(' ')).join(' '), x: n(x), y: n(y), a: n(a * 180 / Math.PI) });
+    to.push({ from: p[0].map(n), d: 'M' + p[0].map(n).join(' ') + ['', '', 'L', 'Q'][p.length] + [...p.slice(1, -1), end].map((q) => q.map(n).join(' ')).join(' '), x: n(x), y: n(y), a: n(a * 180 / Math.PI) });
   };
   const sx = side === 'l' ? -1 : side === 'r' ? 1 : 0, up = side === 't', U = (v) => v * u;
   // out of the plate through its edge: how far from it and how far from the middle of the edge
@@ -143,8 +143,8 @@ function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap
   const back = { l: 'r', r: 'l', t: 'b', b: 't' };
   // a corner of the plate, x and y are -1 or 1; far: outwards from it
   const corner = (x, y, far = 0, fy = far) => [x < 0 ? -far : w + far, y < 0 ? -fy : h + fy];
-  if (A === 'slide' || (A === 'drop' && V === 'fall')) {
-    const wall = A === 'drop' ? 't' : side, p = from(wall), edge = gap[wall], near = Math.max(U(8), edge - U(44));
+  if (A === 'slide') {
+    const wall = side, p = from(wall), edge = gap[wall], near = Math.max(U(8), edge - U(44));
     arrow(go, p(Math.max(edge + U(walls[wall][0] ? 22 : 14), near + 14)), p(near));
     const along = walls[wall][0] ? Math.min(gap.t, gap.b) + h/2 : Math.min(gap.l, gap.r) + w/2, half = Math.min(U(26), along - 3), jamb = Math.min(U(14), edge - 3);
     if (half > 5 && jamb > 2) {
@@ -155,13 +155,14 @@ function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap
         else bar(p(edge, q*(half + tick)), p(edge, q*half), p(edge - jamb, q*half));
       }
     }
-    if (onward) arrow(out, from(back[wall])(U(8)), from(back[wall])(U(A === 'drop' ? 44 : 60)));
+    faint = V === 'fade';
+    if (onward) arrow(out, from(back[wall])(U(8)), from(back[wall])(U(60)));
   } else if (A === 'rise') {
     const p = from(side);
-    arrow(go, p(Math.max(U(31), U(6) + 12)), p(U(6)));
-    const at = Math.max(U(32), U(6) + 13), wide = U(17);
-    if (V === 'stretch') bars.push('M' + p(at - U(4), -wide).map(n).join(' ') + 'Q' + [...p(at + U(5)), ...p(at - U(4), wide)].map(n).join(' ')); else bar(p(at, -wide), p(at, wide));
-    if (V === 'blur') soft = 'bars';
+    faint = V === 'blur' && animBlur > 0;
+    const far = Math.max(U(faint ? 35 : 32), U(6) + 13), at = Math.max(U(6) + 10, gap[side] > 0 ? Math.min(far, gap[side] - 2) : far), wide = U(17);
+    arrow(go, p(at - 1), p(U(6)));
+    if (V === 'stretch') bars.push('M' + p(at - U(4), -wide).map(n).join(' ') + 'Q' + [...p(at + U(5)), ...p(at - U(4), wide)].map(n).join(' ')); else if (!faint) bar(p(at, -wide), p(at, wide));
     if (onward) arrow(out, from(back[side])(U(6)), from(back[side])(Math.max(U(34), U(6) + 13)));
   } else if (A === 'fade') {
     if (V === 'fade' || (V !== 'zoom' && animScale >= 1)) for (const x of [-1, 1]) for (const y of [-1, 1]) dot(...corner(x, y, U(10)));
@@ -173,7 +174,7 @@ function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap
         arrow(onward && i ? out : go, ...(V === 'zoom' ? pair.reverse() : pair));
       });
     }
-    if (V !== 'scale') soft = 'go';
+    faint = V === 'zoom' || (V === 'focus' && animBlur > 0);
   } else if (A === 'reveal') {
     // beside the plate, where there is more room; across: along its top or bottom, otherwise along its side
     const across = V === 'wipe' ? !!sx : V !== 'eyelid', lane = across ? roomy('t', 'b', U(32)) : roomy('l', 'r', U(32)), size = across ? w : h, p = from(lane);
@@ -196,10 +197,11 @@ function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap
     // the near side of the turn goes down, up when it comes from above; round the upright axis it goes to the left, a door on the right to the right
     const way = lying ? (up ? -1 : 1) : A === 'swing' && sx > 0 ? 1 : -1;
     const turn = (to, at, q) => {
-      const p = from(at), [ax, ay] = walls[at], c = p(U(20)), long = U(lying ? 27 : 28), deep = U(lying ? 17 : 16);
-      bar(p(U(5)), p(U(38)));
-      const point = (along, bulge) => lying ? [c[0] + ax*bulge, c[1] + along] : [c[0] + along, c[1] + bulge];
-      arrow(to, point(-q*long, 0), point(-q*long*.3, deep), point(q*long*.3, deep), point(q*long, 0));
+      const [ax, ay] = walls[at], c = from(at)(U(14)), long = U(28), deep = U(12), R = (long*long + deep*deep) / 2 / deep, end = Math.asin(long / R);
+      // a part of a circle, the same on both sides of its middle; a: the angle from there. The head lies along it
+      const point = (a) => { const along = q*R*Math.sin(a), bulge = R*Math.cos(a) - R + deep; return (lying ? [c[0] + ax*bulge, c[1] + along] : [c[0] + along, c[1] + ay*bulge]).map(n); };
+      const [x, y] = point(end), [bx, by] = point(end - 9/R);
+      to.push({ from: point(-end), d: `M${point(-end).join(' ')}A${n(R)} ${n(R)} 0 0 ${q * (lying ? -ax : ay) > 0 ? 0 : 1} ${point(end - 6/R).join(' ')}`, x, y, a: n(Math.atan2(y - by, x - bx) * 180 / Math.PI) });
     };
     turn(go, wall, way);
     if (onward) turn(out, back[wall], way);
@@ -225,17 +227,27 @@ function motionSign({ animation: A, animVariant: V, animScale }, side, w, h, gap
     };
     swing(go, pin);
     if (onward) swing(out, -pin, true);
+  } else if (V === 'fall') {
+    // from far above and fast: the lines of speed stay behind it
+    const p = from('t'), near = U(8), long = Math.max(U(46), 26);
+    arrow(go, p(near + long), p(near));
+    for (const q of [-1, 1]) bar(p(near + long * 1.1, q*U(11)), p(near + long * .55, q*U(11)));
+    if (onward) arrow(out, from('b')(U(8)), from('b')(U(44)));
   } else if (V === 'sticker') {
+    faint = true;
     // larger and tilted at first: the corner away from what holds it comes from outside and below, on the left wall from above
     const x = sx < 0 ? 1 : -1, y = -x;
     arrow(go, corner(x, y, U(54), U(32)), corner(x, y, U(28), U(32)), corner(x, y, U(9)));
     if (onward) arrow(out, corner(x, -y, U(10)), corner(x, -y, -U(6), U(28)), corner(x, -y, -U(34), U(30)));
   } else {
-    const p = from(up ? 't' : 'b'), over = from(up ? 'b' : 't'), x = sx < 0 ? 1 : -1;
-    arrow(go, p(U(52), x*U(46)), p(U(48), x*U(6)), p(U(12)));
+    // it turns round the middle of the edge that holds it, so the arrow comes in away from there
+    faint = true;
+    const p = from(up ? 't' : 'b'), over = from(up ? 'b' : 't'), x = sx < 0 ? 1 : -1, at = x*w/4;
+    if (!centred) dot(...from(side)(U(9)));
+    arrow(go, p(U(52), at + x*U(46)), p(U(48), at + x*U(6)), p(U(12), at));
     if (onward) arrow(out, over(U(12)), over(U(38), -x*U(4)), over(U(54), -x*U(28)));
   }
-  return { go, out, bars, dots, soft, gate };
+  return { go, out, bars, dots, faint, gate };
 }
 function entryControl(el, side, x, y, w, h, gap, u, box) {
   const button = document.getElementById(el.id + 'Entry');
@@ -245,14 +257,15 @@ function entryControl(el, side, x, y, w, h, gap, u, box) {
   const what = el.id === 'toast' ? 'тоста' : 'QR-карточки';
   const name = family.label === variant ? variant : family.label + ' · ' + variant;
   const hint = name + (direction ? ' ' + walls[side][2] : '');
-  button.dataset.tip = hint + ' · Повторить анимацию ' + what;
   button.setAttribute('aria-label', 'Повторить анимацию ' + what + '. ' + hint);
   button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
   button.disabled = !el.classList.contains('show') || !el.offsetWidth;
-  const { go, out, bars, dots, soft, gate } = motionSign(previewSettings, side, w, h, gap, u,
+  const { go, out, bars, dots, faint, gate } = motionSign(previewSettings, side, w, h, gap, u,
     el.id === 'toast' && previewSettings.exitTo === 'on', el.id === 'toast' && !!(previewSettings.rotate || previewSettings.skew)); // the card always goes back the way it came
   const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';
-  const sign = `<svg aria-hidden="true">${lines(bars, soft === 'bars' ? 'soft' : '')}${lines(go, soft === 'go' ? 'soft' : '')}${lines(out, 'out')}`
+  const way = !faint ? lines(go, '') : go.map((a, i) => { const id = el.id + 'Way' + i, full = Math.max(.2, Math.min(.7, 1 - 12 / Math.hypot(a.x - a.from[0], a.y - a.from[1]))); // whole before the head, also in a short one
+    return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.from[0]}" y1="${a.from[1]}" x2="${a.x}" y2="${a.y}"><stop stop-color="currentColor" stop-opacity="0"/><stop offset="${full.toFixed(2)}" stop-color="currentColor"/></linearGradient><path stroke="url(#${id})" d="${a.d}"/>`; }).join('');
+  const sign = `<svg aria-hidden="true">${lines(bars, '')}${way}${lines(out, 'out')}`
     + [...go, ...out].map((a) => `<path class="head" transform="translate(${a.x} ${a.y}) rotate(${a.a})" d="M0 0l-9-5 1.5 5-1.5 5z"/>`).join('')
     + dots.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="2.2"/>`).join('') + '</svg>';
   if (button.sign !== sign) button.innerHTML = button.sign = sign;

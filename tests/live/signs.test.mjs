@@ -58,13 +58,16 @@ const PROBE = `(() => {
     if (b.disabled) return id + ' disabled';
     if (/NaN|undefined|Infinity/.test(b.innerHTML + b.style.cssText + box.style.cssText)) bad.push('NaN');
     const q = (e) => e.getBoundingClientRect(), hit = (p, r, by) => p.right > r.left + by && p.left < r.right - by && p.bottom > r.top + by && p.top < r.bottom - by;
-    const st = q(stage), cap = q(box.firstElementChild), plate = q(b), marks = [...b.querySelectorAll('svg > *')].map(q);
+    const st = q(stage), cap = q(box.firstElementChild), plate = q(b), marks = [...b.querySelectorAll('svg > :not(linearGradient)')].map(q);
     if (marks.length < 1) bad.push('nothing drawn');
     const el = (id === 'toast' ? frame : qrFrame).contentDocument.getElementById(id), k = q(id === 'toast' ? frame : qrFrame), z = k.width / (id === 'toast' ? frame : qrFrame).offsetWidth, r0 = q(el);
     // the part of the plate its source shows
     const seen = { l: Math.max(k.x, k.x + r0.left * z), r: Math.min(k.right, k.x + r0.right * z), t: Math.max(k.y, k.y + r0.top * z), b: Math.min(k.bottom, k.y + r0.bottom * z) };
     if (Math.max(Math.abs(seen.l - plate.left), Math.abs(seen.r - plate.right), Math.abs(seen.t - plate.top), Math.abs(seen.b - plate.bottom)) > 4) bad.push('beside the plate');
+    const src = q(box);
     for (const r of marks) {
+      // a shift never leaves its source
+      if (previewSettings.animation === 'rise' && (r.left < src.left - 1 || r.right > src.right + 1 || r.top < src.top - 1 || r.bottom > src.bottom + 1) && plate.left > src.left + 12 && plate.right < src.right - 12 && plate.top > src.top + 12 && plate.bottom < src.bottom - 12) bad.push('out of its source');
       if (r.left < st.left - 1 || r.right > st.right + 1 || r.top < st.top - 1 || r.bottom > st.bottom + 1) bad.push('out of the canvas ' + [r.left - st.left, st.right - r.right, r.top - st.top, st.bottom - r.bottom].map(Math.round));
       if (Math.max(r.width, r.height) > Math.max(plate.width, plate.height) + 170) bad.push('too long');
     }
@@ -106,7 +109,7 @@ add('truth', async () => {
   await t.ev(`set({ animScale: .7 }); 0`);
   // two movements that look different have different signs
   const same = await t.ev(`(async () => { const by = {}; set({ side: 'r', cardSide: 'r', anchor: 'r' }); for (const [animation, animVariant] of MOVES) { set({ animation, animVariant }); await settle(); (by[toastEntry.querySelector('svg').innerHTML] ||= []).push(animation + '/' + animVariant); } return Object.values(by).filter((l) => l.length > 1).map(String); })()`);
-  check('only the two slides that differ in fading share a sign', String(same) === 'slide/fade,slide/plain', same);
+  check('no two animations share a sign', !same.length, same);
   check('no script errors', t.errors.length === 0, t.errors);
 });
 add('sizes', async () => {
@@ -157,9 +160,10 @@ add('life', async () => {
   none('400 quick changes one over another', wild); await calm('and after them everything stands in its place');
   check('one sign for each plate, no leftovers', await t.ev(`stage.querySelectorAll('.entry svg').length === 2 && stage.querySelectorAll('.entry').length === 2`));
   for (const cardStyle of ['ticket', 'capsule', 'sticker', 'minimal', 'brackets']) { await t.ev(`set({ cardStyle: '${cardStyle}', animation: 'reveal', animVariant: 'eyelid' }); 0`); await calm('the card as ' + cardStyle); }
+  await t.ev(`set({ animation: 'rise', animVariant: 'blur', animBlur: 12 }); 0`); await calm('a shift out of focus');
   for (const bg of ['paper', 'acid', 'checker', 'plan']) {
     await t.ev(`document.querySelector('[data-bg=${bg}]').click()`); await sleep(400);
-    check('the sign takes the colour of the frame on ' + bg, await t.ev(`(() => { const probe = stage.appendChild(document.createElement('i')); probe.style.color = 'var(--ink)'; const want = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(toastEntry.querySelector('.head')).fill === want; })()`));
+    check('the sign takes the colour of the frame on ' + bg, await t.ev(`(() => { const probe = stage.appendChild(document.createElement('i')); probe.style.color = 'var(--ink)'; const want = getComputedStyle(probe).color; probe.remove(); return [...toastEntry.querySelectorAll('svg *')].every((e) => getComputedStyle(e).color === want); })()`));
   }
   await t.ev(`actualSize.click(); 0`); await calm('at 1:1'); await t.ev(`actualSize.click(); 0`);
   // the signs do not fly over the canvas: hidden while the frames travel, back when they stand
@@ -180,6 +184,8 @@ add('button', async () => {
   await t.ev(`stopEntries(); toastEntry.focus(); 0`);
   for (const type of ['keyDown', 'keyUp']) await t.call('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
   check('Enter on the toast plays the toast', await t.ev(`playingEntries.size === 1 && playingEntries.has(toastEntry)`));
+  await t.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] }); await sleep(900);
+  check('pointing at a plate covers nothing with a hint', await t.ev(`cardEntry.matches(':hover') && getComputedStyle(cardEntry).cursor === 'pointer' && !document.querySelector('#tip.on')`));
   check('it says what it is', /Переворот · Кувырок/.test(await t.ev(`toastEntry.getAttribute('aria-label')`)));
   await t.ev(`stopEntries(); guides.click(); 0`);
   check('without the guides there are no signs and nothing to press', await t.until(`[toastEntry, cardEntry].every((b) => getComputedStyle(b).visibility === 'hidden')`));
