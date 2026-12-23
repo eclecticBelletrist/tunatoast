@@ -118,7 +118,7 @@ function cleanSettings(raw) {
 // what the streamer set up for the stream: a template changes the look and leaves these alone
 const OWN_KEYS = ['size', 'anchor', 'side', 'cardSide', 'waveOnPause', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
   'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'hideAds', 'calm',
-  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardShowSec', 'cardEvery'];
+  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardQR', 'cardShowSec', 'cardEvery']; // the size of the code is fitted to phones, not to a look
 const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
 let USER = [], LASTBASE = store.get('tunatoast:base') || '';
 const setBase = (id) => { LASTBASE = id; store.set('tunatoast:base', id); };

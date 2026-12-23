@@ -267,7 +267,7 @@ function entryControl(el, side, x, y, w, h, gap, u, box) {
   button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
   button.disabled = !el.classList.contains('show') || !el.offsetWidth;
   const { go, out, bars, dots, faint, gate } = motionSign({ ...previewSettings, animation, animVariant }, side, w, h, gap, u,
-    !own && LIVE.aim.on, !own && !!(previewSettings.rotate || previewSettings.skew)); // the card always goes back the way it came
+    (own ? LIVE.card : LIVE).aim.on, !own && !!(previewSettings.rotate || previewSettings.skew));
   const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';
   const way = !faint ? lines(go, '') : go.map((a, i) => { const id = el.id + 'Way' + i, full = Math.max(.2, Math.min(.7, 1 - 12 / Math.hypot(a.x - a.from[0], a.y - a.from[1]))); // whole before the head, also in a short one
     return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.from[0]}" y1="${a.from[1]}" x2="${a.x}" y2="${a.y}"><stop stop-color="currentColor" stop-opacity="0"/><stop offset="${full.toFixed(2)}" stop-color="currentColor"/></linearGradient><path stroke="url(#${id})" d="${a.d}"/>`; }).join('');
@@ -301,6 +301,13 @@ actualSize.onclick = () => {
   stageWindow.scrollTop = (stageWindow.scrollHeight - stageWindow.clientHeight)/2;
   stageWindow.scrollLeft = full && FOCUS === 'card' ? stageWindow.scrollWidth : 0;
 };
+// while «Размер» is being changed the canvas keeps its scale: otherwise the toast stands still and the card shrinks. It fits both in again afterwards
+let heldScale = 0, lastScale = 1, holdTimer = 0;
+function holdScale() {
+  heldScale ||= lastScale;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { heldScale = 0; glide(); layoutStage(); }, 600);
+}
 function layoutStage() {
   const cs = getComputedStyle(canvasEl), gap = parseFloat(cs.rowGap) || 0;
   let availH = canvasEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
@@ -344,7 +351,7 @@ function layoutStage() {
     return { column, top, bottom, gap, width, height, padX, padY, scale, limit };
   };
   // side by side, or one under the other when that shows them larger: a long toast, a narrow window
-  const row = layout(false), stack = layout(true), it = stack.scale > row.scale * 1.08 ? stack : row;
+  const row = layout(false), stack = layout(true), it = heldScale ? (stage.dataset.column === 'true' ? stack : row) : stack.scale > row.scale * 1.08 ? stack : row;
   const { offsetWidth } = stageWindow;
   h = Math.round(narrow ? Math.max(220, it.height*it.scale + it.padY) : it.limit);
   stageWindow.style.height = h + 'px';
@@ -357,7 +364,8 @@ function layoutStage() {
   stage.style.minHeight = full ? Math.ceil(it.height + it.padY) + 'px' : '';
   // on its way to a new height the stage is measured by where it goes, not by where it is
   if (full) { w = stage.clientWidth; h = Math.max(h, stage.offsetHeight); } else w = offsetWidth;
-  const k = full ? 1 : it.scale, middle = it.top + (h - it.top - it.bottom)/2;
+  const k = full ? 1 : heldScale || it.scale; if (!full) lastScale = k;
+  const middle = it.top + (h - it.top - it.bottom)/2;
   const left = (w - it.width*k - it.padX)/2 + margin, upper = middle - (it.height*k + (it.column ? it.gap : 0))/2;
   function place(source, el, box, block, x, y, side) {
     const dx = x - block.dx*k, dy = y - block.dy*k, first = el === toast;
@@ -511,7 +519,7 @@ addEventListener('message', (e) => {
   pause.innerHTML = svg(m.playing ? 'pause' : 'play') + `<span>${pause.title}</span>`;
   restButton.setAttribute('aria-pressed', String(m.view === 'mini' || m.view === 'dim'));
   showSample(m.track);
-  follow(LIVE, { aim: m.aim, place: m.place });
+  follow(LIVE, { aim: m.aim, place: m.place, size: m.size });
 });
 function follow(of, now) {
   if (Object.keys(now).every((k) => JSON.stringify(now[k]) === JSON.stringify(of[k]))) return;

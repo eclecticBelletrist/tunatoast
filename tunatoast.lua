@@ -32,9 +32,9 @@ local COMMANDS = {
   { "tunatoast_show", "TunaToast: показать тост", "toast.show" },
   { "tunatoast_hide", "TunaToast: спрятать тост", "toast.hide" },
   { "tunatoast_pin", "TunaToast: закрепить тост на экране или открепить", "toast.pin" },
-  { "tunatoast_card_toggle", "TunaToast: карточка с QR, показать или спрятать", "card.toggle" },
-  { "tunatoast_card_show", "TunaToast: карточка с QR, показать", "card.show" },
-  { "tunatoast_card_hide", "TunaToast: карточка с QR, спрятать", "card.hide" },
+  { "tunatoast_card_toggle", "TunaToast: QR-карточка, показать или спрятать", "card.toggle" },
+  { "tunatoast_card_show", "TunaToast: QR-карточка, показать", "card.show" },
+  { "tunatoast_card_hide", "TunaToast: QR-карточка, спрятать", "card.hide" },
   { "tunatoast_play_toggle", "TunaToast: Spotify, пауза или играть", "sp.toggle" },
   { "tunatoast_play_next", "TunaToast: Spotify, следующий трек", "sp.next" },
   { "tunatoast_play_prev", "TunaToast: Spotify, предыдущий трек", "sp.prev" },
@@ -586,8 +586,9 @@ local function send_state()
     obs.obs_source_release(current)
   end
   told_place = place_json()
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,%s,"keys":%s}', json_string(scene),
-    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()), told_place, keys_json())
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"virtualcam":%s,%s,"keys":%s}', json_string(scene),
+    tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()),
+    tostring(obs.obs_frontend_virtualcam_active()), told_place, keys_json())
   send(STATE_EVENT, state_json)
   if not direct then
     relay()
@@ -896,13 +897,6 @@ local function fit_boxes()
   obs.source_list_release(sources)
 end
 
--- the QR card is a source of its own, moved and scaled apart from the toast
-local function add_card_to_scene(props)
-  local text = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card", CARD_BOX)
-  send_state()
-  return say(props, text)
-end
-
 local function open_settings(props)
   if IS_WINDOWS and not server_alive() then
     return say(props, no_server())
@@ -990,6 +984,29 @@ local function add_to_scene(props)
   return say(props, text)
 end
 
+-- a card without a link shows an example code for a while: there is something to put in place
+local function card_sample_later()
+  obs.remove_current_callback()
+  if not on_air() then
+    send_state()
+    press("card.sample")
+  end
+end
+
+-- the QR card is a source of its own, moved and scaled apart from the toast
+local function add_card_to_scene(props)
+  local text, added = add_source(SOURCE_NAME .. " QR", BASE .. "/toast.html?only=card", CARD_BOX)
+  send_state()
+  if added then
+    text = text .. " Ссылку для QR впишите в настройках: без неё карточки в эфире нет."
+    if not on_air() then
+      obs.timer_add(card_sample_later, 3000)
+      text = text .. " Сейчас карточка покажется для примера."
+    end
+  end
+  return say(props, text)
+end
+
 local function tick()
   send_state()
   fit_boxes()
@@ -1013,7 +1030,7 @@ function script_properties()
   obs.obs_properties_add_text(props, "status", status_text(), obs.OBS_TEXT_INFO)
   obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
   obs.obs_properties_add_button(props, "sample", "Показать тост для примера", show_sample)
-  obs.obs_properties_add_button(props, "addcard", "Добавить карточку QR в сцену", add_card_to_scene)
+  obs.obs_properties_add_button(props, "addcard", "Добавить QR-карточку в сцену", add_card_to_scene)
   local open = obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
   obs.obs_property_set_long_description(open, "Пульт внутри OBS: Док-панели → Пользовательские док-панели браузера, адрес "
     .. BASE .. "/dock. Горячие клавиши: Настройки → Горячие клавиши, поиск «TunaToast».")

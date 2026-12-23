@@ -789,6 +789,8 @@ function Handle($client, $req) {
             $State.place = if ($ToastState -and $ToastState.obs) { $ToastState.place } # where the source stands in the frame, for the editor's preview
             $State.cardPlace = if ($CardState -and $CardState.obs) { $CardState.place }
             $State.toastAgoMs = if ($ToastState -and $ToastState.obs) { [long]([DateTime]::UtcNow - $ToastSeen).TotalMilliseconds } else { -1 }
+            $State.cardAgoMs = if ($CardState -and $CardState.obs) { [long]([DateTime]::UtcNow - $CardSeen).TotalMilliseconds } else { -1 }
+            $State.scriptOk = [bool](($ToastState -and $ToastState.script) -or ($CardState -and $CardState.script))
             $State.toasts = Get-ToastCount
             # the script rewrites it every 2 s while OBS runs: an old file says nothing
             $State.script = $null

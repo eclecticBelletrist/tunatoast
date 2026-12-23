@@ -190,11 +190,11 @@ window.TOAST_PRESETS = [
 window.TOAST_ANIMS = {
   slide:  { label: 'Выезд',     variants: { fade: 'Проявление', plain: 'Простой', stretch: 'Резинка' } },
   rise:   { label: 'Сдвиг',     variants: { fade: 'Проявление', stretch: 'Резинка', blur: 'Размытие' } },
-  fade:   { label: 'Плавно',    variants: { fade: 'Плавно', scale: 'Масштаб', focus: 'Фокус', zoom: 'Наезд' } },
+  fade:   { label: 'Плавно',    variants: { fade: 'Проявление', scale: 'Масштаб', focus: 'Фокус', zoom: 'Наезд' } },
   reveal: { label: 'Раскрытие', variants: { wipe: 'Шторка', center: 'От центра', island: 'Капсула', eyelid: 'Веко' } },
   flip:   { label: 'Переворот', variants: { x: 'Кувырок', y: 'Разворот' } },
   swing:  { label: 'Взмах',     variants: { door: 'Дверца', corner: 'Из угла' } },
-  drop:   { label: 'Падение',   variants: { fall: 'Сверху', sticker: 'Наклейка', toss: 'Вброс' } },
+  drop:   { label: 'Бросок',    variants: { fall: 'Падение', sticker: 'Наклейка', toss: 'Вброс' } },
 };
 // names from older versions and saved settings
 const LEGACY_ANIM = { pop: ['fade', 'scale'], blur: ['fade', 'focus'], wipe: ['reveal', 'wipe'], unfold: ['reveal', 'center'], expand: ['reveal', 'island'], stamp: ['drop', 'sticker'] };

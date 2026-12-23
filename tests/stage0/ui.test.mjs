@@ -25,7 +25,7 @@ for (let i = 0; i < 40; i++) { await sleep(300); if (await ev("loaded && documen
 await sleep(800);
 const secs = "[...document.querySelectorAll('.sec')].filter(e => !e.hidden && e.offsetParent !== null).map(e => e.querySelector('h2').textContent)";
 let simple = await ev(secs); console.log('simple sections:', JSON.stringify(simple));
-ok(simple.join('|') === '1. Шаблон|2. Откуда выезжает|3. Когда показывать|4. Внешний вид|Карточка с QR', 'simple mode shows the steps, the look and the card');
+ok(simple.join('|') === '1. Шаблон|2. Откуда выезжает|3. Когда показывать|4. Внешний вид|QR-карточка', 'simple mode shows the steps, the look and the card');
 const rowsSimple = await ev("[...document.querySelectorAll('.sec')].filter(e => !e.hidden).map(e => e.querySelectorAll('.row:not([hidden])').length)");
 console.log('visible rows per simple section:', JSON.stringify(rowsSimple));
 await ev("document.querySelector('[data-expert=\"1\"]').click()"); await sleep(400);

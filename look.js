@@ -91,3 +91,17 @@ window.TOAST_LIVE = {
   wave: [0, 1, 2, 3, 4].map((n) => `<i style="--n:${n}"></i>`).join(''),
   dot: '<b></b>', disc: '<b></b>', ring: '<b></b><b></b><u></u>',
 };
+
+// The toast and the QR card put at one place of the frame. The card stands on the toast's line and steps aside, to the middle of the frame, while the
+// toast is up. t, c: where the sources stand (place_json() in tunatoast.lua); plate, own: what is drawn in them, [x, y, w, h] in the source's pixels.
+// rest, aside: how far the card moves from where it stands alone; fits: there is room for both in the card's source; touch: standing alone it lies on the toast.
+// null: they have nothing to share
+window.toastStack = (t, plate, c, own) => {
+  if (!t || !c || t.turned || c.turned) return null;
+  const GAP = 12, EDGE = 8, q = (c.l + c.w + c.r) / (t.l + t.w + t.r); // the toast's pixels in the card's
+  const x = (t.l + plate[0]) * q - c.l, y = (t.t + plate[1]) * q - c.t, w = plate[2] * q, h = plate[3] * q, middle = y + h / 2; // the toast, as seen from the card's source
+  if (!(q > 0) || x >= own[0] + own[2] || x + w <= own[0] || middle < 0 || middle > c.h) return null;
+  const up = middle >= c.h / 2 - 1, last = Math.max(EDGE, c.h - EDGE - own[3]);
+  const rest = Math.max(EDGE, Math.min(last, up ? y + h - own[3] : y)), aside = up ? y - GAP - own[3] : y + h + GAP;
+  return { rest: rest - own[1], aside: aside - own[1], fits: aside >= EDGE && aside <= last, touch: y < own[1] + own[3] && y + h > own[1] };
+};

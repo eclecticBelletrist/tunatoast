@@ -42,14 +42,14 @@
 
   /* the card with a QR code: the toast's colours, type, shadow and motion */
   .card { position: absolute; z-index: 5; box-sizing: border-box; width: max-content; max-width: 560px; color: var(--text);
-    transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
-    opacity: var(--o-from); transform: var(--base) var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
-  .card.show { opacity: 1; transform: var(--base) var(--pose); filter: var(--fx); visibility: visible;
-    transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
+    transition: --c1 .9s, --c2 .9s, opacity var(--exit) var(--ease-gone, ease-in), transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
+    opacity: var(--o-from); transform: translateY(var(--aside, 0px)) var(--base) var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
+  .card.show { opacity: 1; transform: translateY(var(--aside, 0px)) var(--base) var(--pose); filter: var(--fx); visibility: visible;
+    transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--step, var(--enter)) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
   /* no translate, rotate or scale properties: OBS 28 (Chromium 103) ignores them */
   .card { --base: rotate(var(--card-rot, 0deg)); }
   .card .cin { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--padding) * .9); padding: var(--card-pad); transform-origin: 50% 50%; }
-  .card.rev:not(.show) { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) ease-in, transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
+  .card.rev:not(.show) { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) var(--ease-gone, ease-in), transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
   .card.rev.show { clip-path: var(--clip); }
   /* the plate, its pattern and the second layer: separate children, so the layer can sit behind the plate as on the toast */
   .card .cbg { position: absolute; inset: 0; z-index: 0; background: var(--card-bg); border-radius: var(--card-r); box-shadow: var(--card-line); clip-path: var(--card-cut); overflow: hidden; }
@@ -1195,13 +1195,14 @@ function toastWhy() {
   if (!cur.playing && S.hideOnPause) return ['paused', 'Пауза: включено «прятать на паузе»'];
   const q = quiet();
   if (q) return ['quiet', 'Тихая сцена: ' + q];
-  if (S.onlyLive && live === false) return ['offair', 'Нет эфира и записи, а включено «только в эфире»'];
-  if (S.showMode === 'hotkey') return ['wait', 'Режим «по хоткею»: ждёт клавишу или пульт'];
+  if (S.onlyLive && live === false) return ['offair', 'Нет эфира и записи, а их ждёт настройка «Вне эфира и записи»'];
+  if (S.showMode === 'hotkey') return ['wait', 'Режим «По клавише»: ждёт клавишу или пульт'];
   return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
 }
 function cardWhy() {
   if (noLink() && S.cardSource === 'custom') return ['nolink', 'Впишите ссылку для QR в настройках'];
   if (noLink()) return ['nolink', `${cardOn ? 'Ждёт ссылку' : 'Нет ссылки'} от Spotify: нужен Spicetify, в рекламе ссылки нет`];
+  if (cardOn && cardYields) return ['wait', 'Уступила место тосту, вернётся после него'];
   if (cardOn) return ['shown', 'Показана'];
   const q = quiet();
   if (q) return ['quiet', 'Тихая сцена: ' + q];
@@ -1219,13 +1220,13 @@ const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several
 function report() {
   if (EMBED || DEMO) return;
   const off = offscene();
-  const mine = ONLY === 'card' ? { card: { on: !off && cardOn && !noLink(), waiting: !off && cardOn && noLink(), why: off ? OFFSCENE : cardWhy(), place, obs: !!window.obsstudio } } : { state: {
+  const mine = ONLY === 'card' ? { card: { on: !off && cardUp(), waiting: !off && cardOn && !cardUp(), nolink: noLink() && S.cardSource === 'custom', why: off ? OFFSCENE : cardWhy(), place, script: Date.now() - scriptSeen < 6000, obs: !!window.obsstudio } } : { state: {
     place, page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
     why: off ? OFFSCENE : toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }
-setInterval(report, 2000);
+setInterval(() => { report(); tellPlate(); makeWay(); }, 2000);
 
 // ---- when the card is on screen. One director for the modes, the triggers and the conditions.
 // view: 'hidden' | 'full' | 'mini' | 'dim'. The mode says where the card rests while music plays;
@@ -1296,7 +1297,7 @@ function morph(toMini) {
   }, S.enterMs + 80);
 }
 
-function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, cardAim, cardSize: [card.offsetWidth, card.offsetHeight], place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
+function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, cardAim, cardSize: [card.offsetWidth, card.offsetHeight], size: [el.offsetWidth, el.offsetHeight], place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
 // the preview frames what is on the stage: tell it whenever the toast or the card changes size
 if (EMBED) { const ro = new ResizeObserver(() => reportState()); ro.observe($('#toast')); ro.observe($('#card')); }
 function present(next, why, replay = false) {
@@ -1431,7 +1432,7 @@ setInterval(() => {
     else if (S.remindMid && cur.durationMs >= 120000 && midDone !== cur.key &&
       cur.positionMs + (performance.now() - cur.sampledAt) > cur.durationMs / 2) { midDone = cur.key; announce('середина трека'); }
   }
-  if (S.cardEvery > 0 && !EMBED && !cardOn && Date.now() - cardLast > S.cardEvery * 60000 && !blocked() && !noLink()) cardShow('по расписанию');
+  if (S.cardEvery > 0 && !EMBED && !cardOn && Date.now() - cardLast > S.cardEvery * 60000 && !blocked() && !noLink() && !offscene()) cardShow('по расписанию'); // due while its scene is away: it comes with the scene
 }, 1000);
 
 // ---- OBS: scenes, going live, the hotkeys script
@@ -1454,14 +1455,15 @@ function setLive(on, from) {
   live = on;
   log(on ? `идёт эфир или запись (${from})` : `эфир и запись остановлены (${from})`);
   quietCard();
+  if (on) endCardSample(); else if (ONLY === 'card' && place) followPlace(); // moved during the broadcast: it takes its side now
   if (on && !first && S.onLive && S.showMode !== 'hotkey' && cur && cur.playing) announce('начало эфира');
   else {
     if (!on && blocked()) lower();
     sync(on ? 'эфир начался' : blocked() || 'эфир остановлен');
   }
 }
-let streaming = false, recording = false;
-const liveFrom = (from) => setLive(streaming || recording, from);
+let streaming = false, recording = false, virtualcam = false; // the virtual camera is watched by somebody too: only the script tells of it
+const liveFrom = (from) => setLive(streaming || recording || virtualcam, from);
 addEventListener('obsSceneChanged', (e) => setScene(e.detail && e.detail.name, 'OBS'));
 addEventListener('obsStreamingStarted', () => { streaming = true; liveFrom('OBS'); });
 addEventListener('obsStreamingStopped', () => { streaming = false; liveFrom('OBS'); });
@@ -1498,7 +1500,7 @@ function setPlace(p, moved) {
   const first = !place;
   place = p;
   if (EMBED) { aim = aimed(); cardAim = cardAimed(); paintSettings(); reportState(); return; } // the editor's preview stands still
-  if (ONLY === 'card') { if (startWait) startCard(); return followPlace(first || moved); }
+  if (ONLY === 'card') { if (startWait) startCard(); followPlace(first || moved); return; }
   // the source is being dragged during a sample: once it rests, the toast enters again if the way in is another
   if (Date.now() > sampleUntil || live === true) return;
   clearTimeout(dragTimer);
@@ -1513,9 +1515,10 @@ function scriptState(d) {
   if (Date.now() - scriptSeen > 6000) log('скрипт OBS на связи');
   scriptSeen = Date.now();
   keys = d.keys || {};
+  toastPlace = d.place || null;
   setPlace(ONLY === 'card' ? d.cardPlace : d.place, !!d.scene && d.scene !== scene);
-  setScene(d.scene, 'скрипт');
-  streaming = !!d.streaming; recording = !!d.recording; liveFrom('скрипт');
+  setScene(d.scene, 'скрипт'); makeWay();
+  streaming = !!d.streaming; recording = !!d.recording; virtualcam = !!d.virtualcam; liveFrom('скрипт');
 }
 addEventListener('tunaToast:script', (e) => scriptState(e.detail || {}));
 // OBS 28 to 29.0 cannot be told directly: the script's words come with /api/now.
@@ -1584,8 +1587,8 @@ function command(cmd, from, id, again) {
   if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.sample': sample(again); break;
-    // off air the dock's button is how the streamer looks at the toast: the sample, the same as in the script window
-    case 'toast.show': if (from === 'пульт' && live === false) sample(true); else announce(from, true); break;
+    // off air the dock's button, and without a track the hotkey too, is how the streamer looks at the toast: the sample, the same as in the script window
+    case 'toast.show': if (live === false && (from === 'пульт' || !cur)) sample(true); else announce(from, true); break;
     case 'toast.hide': if (cur && !preview()) hiddenKey = cur.key; lower(); present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
@@ -1600,7 +1603,8 @@ function command(cmd, from, id, again) {
       if (!pinned) break;
       pinned = false; keepPin(); lower(); sync('откреплён'); report();
       break;
-    case 'card.show': cardShow(from); break;
+    case 'card.sample': if (noLink() && live !== true) cardSample(); break;
+    case 'card.show': if (noLink() && S.cardSource === 'custom' && live === false) cardSample(); else cardShow(from); break; // as the toast: off air a press shows how it looks
     case 'card.peek': if (!cardOn) cardShow(from); break; // the editor: show it, without replaying it on every key
     case 'card.hide': cardHide(from); break;
     case 'card.toggle': cardOn && !noLink() ? cardHide(from) : cardShow(from); break; // one that waits for a link stays on
@@ -1669,6 +1673,53 @@ function startCard() {
   cardStarted = true;
   if (cardStays()) { if (blocked()) cardMuted = true; else cardShow('источник карточки'); }
 }
+let cardMove = {}, cardPassed = false; // passed: it left onward, as the toast does (see reaim)
+function cardEnds(passed) {
+  cardPassed = passed;
+  for (const k of ['from', 'o-from', 'clip-from', 'origin']) card.style.setProperty('--' + k, cardMove['--' + (passed ? { from: 'to', 'o-from': 'o-to', 'clip-from': 'clip-to', origin: 'origin-to' }[k] : k)]);
+}
+// Is it to be seen: it may be on and still have no link, or give its place to the toast
+const cardUp = () => cardOn && !noLink() && !cardYields;
+function cardLeave() { if (card.classList.contains('show')) cardEnds(cardAim.on); card.classList.remove('show'); }
+function cardEnter() {
+  if (cardPassed && cardUp()) { card.style.transition = 'none'; cardEnds(false); void card.offsetWidth; card.style.transition = ''; }
+  if (!card.classList.contains('show')) card.style.removeProperty('--step');
+  card.classList.toggle('show', cardUp());
+}
+// ---- one place for the toast and the card: the toast's page tells where its plate stands and whether it is up, the card's page makes way (toastStack in look.js)
+const pages = 'BroadcastChannel' in window && !EMBED && !DEMO ? new BroadcastChannel('tunatoast') : null;
+let toastSays = null, toastPlace = null, cardYields = false, leftTimer = 0;
+function tellPlate() {
+  if (!pages || ONLY !== 'toast' || offscene()) return;
+  const up = el.classList.contains('show'), turn = Math.abs(S.rotate) * Math.PI / 180, more = Math.sin(turn) * el.offsetWidth * stageScale; // a tilted plate is taller
+  const say = () => pages.postMessage({ type: 'plate', up, stays: pinned || S.showMode === 'always' || ['mini', 'dim'].includes(view), plate: [el.offsetLeft * stageScale, el.offsetTop * stageScale - more / 2, el.offsetWidth * stageScale, el.offsetHeight * stageScale + more] });
+  clearTimeout(leftTimer);
+  if (up) say(); else leftTimer = setTimeout(say, S.exitMs + 200); // once it has gone; a toast that enters again at once has not
+}
+if (pages) {
+  pages.onmessage = (e) => {
+    if (e.data?.type === 'who') tellPlate();
+    if (e.data?.type === 'plate' && ONLY === 'card') { toastSays = { ...e.data, at: Date.now() }; makeWay(); }
+  };
+  if (ONLY === 'card') pages.postMessage({ type: 'who' });
+  if (ONLY === 'toast') new MutationObserver(tellPlate).observe(el, { attributes: true, attributeFilter: ['class'] });
+}
+function makeWay() {
+  if (ONLY !== 'card') return;
+  const known = S.cardSide === 'auto' && toastSays && Date.now() - toastSays.at < 6000;
+  const both = known && toastStack(toastPlace, toastSays.plate, place, [card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight].map((v) => v * stageScale));
+  const up = both && toastSays.up, to = !both || (up && !both.fits && toastSays.stays) ? 0 : up && both.fits ? both.aside : both.rest;
+  const aside = (to / stageScale).toFixed(1) + 'px';
+  cardYields = !!(up && !both.fits && !toastSays.stays);
+  if (card.style.getPropertyValue('--aside') !== aside) {
+    const seen = card.classList.contains('show'); // out of sight it does not travel
+    if (!seen) card.style.transition = 'none';
+    card.style.setProperty('--step', up ? S.enterMs * .5 + 'ms' : 'var(--enter)'); // out of the way before the toast is there
+    card.style.setProperty('--aside', aside);
+    if (!seen) { void card.offsetWidth; card.style.transition = ''; }
+  }
+  if (card.classList.contains('show') !== cardUp()) { if (cardUp()) cardEnter(); else cardLeave(); }
+}
 const CARD_VARS = ['--text', '--sub', '--t-font', '--t-weight', '--t-style', '--t-case', '--t-spacing', '--a-font', '--a-weight',
   '--a-style', '--a-case', '--a-spacing', '--title-size', '--artist-size', '--t-stroke', '--t-stroke-color', '--t-shadow', '--a-stroke', '--a-stroke-color', '--a-shadow', '--padding', '--fx', '--enter', '--exit',
   '--ease-enter', '--ease-exit', '--c1', '--c2', '--c3', '--t-box', '--a-box', '--tw', '--th', '--pat-opacity', '--pat-inset', '--pat-x', '--pat-y', '--pat-angle', '--pat-blend',
@@ -1689,7 +1740,7 @@ function renderCard() {
   let cbg = own || bg, cinset = S.borderWidth > 0 ? `inset 0 0 0 ${S.borderWidth}px ${line}` : 'none', cline = 'none', crad = cr, crot = S.cardRotate, ccut = cut, unders;
   const colors = plateColors();
   unders = own ? [rgbOf(own)] : colors;
-  if (st === 'sticker') { cbg = own || S.accent; cline = '0 0 0 5px #fff'; cinset = 'none'; crad = Math.max(cr, 22); if (!crot) crot = -3; ccut = 'none'; unders = [rgbOf(cbg)]; }
+  if (st === 'sticker') { cbg = own || S.accent; cline = '0 0 0 5px #fff'; cinset = 'none'; crad = S.cardRadius || Math.max(cr, 22); ccut = 'none'; unders = [rgbOf(cbg)]; }
   if (st === 'minimal' || st === 'brackets') { cbg = 'transparent'; cline = cinset = 'none'; ccut = 'none'; unders = null; }
   if (st === 'brackets') { crad = 0; const c = S.accent, g = (a, b) => `linear-gradient(${c}, ${c}) ${a} ${b} / 30px 4px no-repeat, linear-gradient(${c}, ${c}) ${a} ${b} / 4px 30px no-repeat`;
     cbg = [g('left', 'top'), g('right', 'top'), g('left', 'bottom'), g('right', 'bottom')].join(', '); }
@@ -1699,7 +1750,9 @@ function renderCard() {
   const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
   // the entrance of the toast, toward the card's own corner
   const inh = S.cardInherit, mv = motion(FX, cardAim.wall, inh ? S.skew : 0, 0, cardAim.at, cardAim.soft);
-  for (const k of ['--from', '--pose', '--origin', '--clip', '--clip-from', '--o-from', '--fx', '--fx-from']) card.style.setProperty(k, mv[k]);
+  for (const k of ['--pose', '--clip', '--fx', '--fx-from', '--to', '--o-to', '--clip-to', '--origin-to']) card.style.setProperty(k, mv[k]);
+  card.style.setProperty('--ease-gone', cardAim.on ? 'var(--ease-exit)' : 'ease-in');
+  cardMove = mv; cardEnds(cardPassed);
   card.style.setProperty('--pat-bg', $('.pattern').style.getPropertyValue('--pat-bg'));
   const ci = cardInk(unders);
   card.style.setProperty('--text', ci.text); card.style.setProperty('--sub', ci.sub);
@@ -1722,7 +1775,7 @@ function renderCard() {
     '--card-origin': { l: 'left center', r: 'right center', t: 'center top', b: 'center bottom' }[cardAim.at],
     '--qr': toastQRSide(S) + 'px', '--ink': S.cardInk, '--paper': S.cardPaper,
   }).forEach(([k, x]) => card.style.setProperty(k, x));
-  card.className = `card side-${cardAim.at} ${layout} cs-${st}` + (cardOn && !noLink() ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
+  card.className = `card side-${cardAim.at} ${layout} cs-${st}` + (cardUp() ? ' show' : '') + (inh ? ' inh' : '') + (S.pattern === 'none' ? ' nopat' : '') + (S.calm ? ' calm' : '') + (noText ? ' notext' : '') + (inh && S.underOn ? ' und' : '') + (S.animation === 'reveal' ? ' rev' : '');
   cardIdle();
   card.querySelector('.cpat').className = 'cpat' + (S.pattern === 'halftone' ? ' fade' : '');
   card.querySelector('.ct').classList.toggle('boxed', S.tBox === 'box'); card.querySelector('.cs').classList.toggle('boxed', S.aBox === 'box');
@@ -1739,6 +1792,7 @@ function renderCard() {
   card.querySelector('.ct').textContent = S.cardTitleOn ? S.cardTitle : '';
   card.querySelector('.cs').textContent = S.cardTextOn ? S.cardText : '';
   fitCard();
+  makeWay();
 }
 // words are not broken to make room: both sizes shrink together until the longest word fits beside (or under) the code
 function fitCard() {
@@ -1771,18 +1825,29 @@ function fitCard() {
 // your own link, or the playing track's, album's or artist's from Spicetify (an example one in the preview)
 function cardLink() {
   // the preview shows an example code until the streamer has typed their own link; on air there is no card without one
-  if (S.cardSource === 'custom') return !toastQRInfo(S.cardLink).empty ? S.cardLink : EMBED || DEMO ? 'https://example.com/' : '';
+  if (S.cardSource === 'custom') return !toastQRInfo(S.cardLink).empty ? S.cardLink : EMBED || DEMO || cardExample ? 'https://example.com/' : '';
   const l = cur && cur.links && cur.links[S.cardSource];
   return l || (DEMO ? `https://open.spotify.com/${S.cardSource}/4uLU6hMCjMI75M1A2tKUQC` : '');
 }
 // a card has nothing to show without its link: it stays on, but out of the picture, until one comes
 function noLink() { return !EMBED && !cardLink(); }
+let cardExample = 0; // until then the card without a link of its own shows an example one; never in front of viewers
+function cardSample() {
+  cardExample = Date.now() + SAMPLE_MS;
+  renderCard(); cardShow('пример');
+  setTimeout(() => { if (Date.now() >= cardExample) endCardSample(); }, SAMPLE_MS + 50);
+}
+function endCardSample() {
+  if (!cardExample) return;
+  cardExample = 0;
+  if (noLink()) cardLeave();
+}
 // no link: the card leaves as it was, code and all; with one again it is drawn anew
 function followLink() {
   if (S.cardSource === 'custom') return;
-  if (noLink()) card.classList.remove('show');
+  if (noLink()) cardLeave();
   else if (cardLink() + '|' + S.cardQRStyle !== cardKey) renderCard();
-  else card.classList.toggle('show', cardOn);
+  else cardEnter();
 }
 // out of sight at once, and in again by the side of the place it has now
 function cardOut() { card.style.transition = 'none'; card.classList.remove('show'); void card.offsetWidth; card.style.transition = ''; }
@@ -1791,7 +1856,7 @@ function cardIn() {
     const on = cardOn;
     cardAim = cardAimed(); cardOn = false; card.style.transition = 'none'; renderCard(); void card.offsetWidth; card.style.transition = ''; cardOn = on;
   }
-  card.classList.toggle('show', cardOn && !noLink());
+  cardEnter();
 }
 // Its source has moved. A card out of sight takes the new side when it comes; one that hangs there leaves and comes back once the source rests.
 // now: another scene, or the first word of the script. Without it viewers see no moves of a card on air
@@ -1799,7 +1864,7 @@ function followPlace(now) {
   clearTimeout(dragTimer);
   dragTimer = setTimeout(() => {
     if (!cardOn || (live === true && !now) || sameAim(cardAimed(), cardAim)) return;
-    card.classList.remove('show');
+    cardLeave();
     dragTimer = setTimeout(() => { if (cardOn) cardIn(); }, S.exitMs + 50);
   }, now ? 0 : 500);
 }
@@ -1807,7 +1872,7 @@ function cardShow(why) {
   if (ONLY === 'toast') return; // the card lives in its own source
   if (!cardOn && !sameAim(cardAimed(), cardAim)) cardIn(); // still out of sight: only takes its side
   cardOn = true; cardLast = Date.now();
-  card.classList.remove('show'); void card.offsetWidth; card.classList.toggle('show', !noLink());
+  card.classList.remove('show'); void card.offsetWidth; cardEnter();
   clearTimeout(cardTimer);
   if (S.cardShowSec > 0 && !EMBED && !cardStays()) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
   log(`карточка показана: ${why}`); reportState();
@@ -1816,7 +1881,7 @@ function cardHide(why) {
   if (why === 'горячая клавиша' || why === 'пульт') cardMuted = false; // put away by hand: stays away
   if (!cardOn) return;
   cardOn = false; clearTimeout(cardTimer);
-  card.classList.remove('show');
+  cardLeave();
   log(`карточка спрятана: ${why}`); reportState();
 }
 

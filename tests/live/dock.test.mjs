@@ -13,7 +13,7 @@ const pic = (c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http:
 const next = (title, cover = pic('#3a7')) => ({ title, artist: 'Next Band with a rather long name', cover });
 const LONG = 'A very long track name that does not fit';
 const track = { hasTrack: true, playing: true, title: 'Song A', artist: 'Band', player: 'Spotify.exe', source: 'spicetify', version: '1.0.0', toastAgoMs: 100 };
-const waits = { on: false, why: ['wait', 'Появляется по хоткею или из пульта'], obs: true };
+const waits = { on: false, why: ['wait', 'Появляется по клавише или из пульта'], obs: true };
 const base = { view: 'hidden', pinned: false, obs: true, mode: 'change', scene: 'Игра', live: null, script: true, sceneKnown: true };
 const shown = { ...base, view: 'full', pinned: true, live: true, why: ['shown', 'Показан, закреплён'] };
 
@@ -110,9 +110,9 @@ add('what is on air', async (s) => {
   const why = () => s.ev(`document.getElementById('status').innerText`);
   const says = (label, re, within) => s.is(label, why, (v) => re.test(v), within);
   const btn = (i) => s.ev(`document.getElementById('${i}').querySelector('.long').textContent + ' ' + document.getElementById('${i}').getAttribute('aria-pressed')`);
-  await says('toast and QR are named separately', /Тост: показан, закреплён[\s\S]*QR: появляется по хоткею/);
+  await says('toast and QR are named separately', /Тост: показан, закреплён[\s\S]*Карточка: появляется по клавише/);
   await says('the scene is named when it is known', /Сцена «Игра», идёт эфир/);
-  s.check('each button says what a press will do', await btn('toast') === 'Спрятать тост true' && await btn('card') === 'Показать QR false', [await btn('toast'), await btn('card')]);
+  s.check('each button says what a press will do', await btn('toast') === 'Спрятать тост true' && await btn('card') === 'Показать карточку false', [await btn('toast'), await btn('card')]);
   await s.ev(`window.__sent = []; const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'POST') window.__sent.push(String(u) + ' ' + (o.body || '')); return f0(u, o); }; document.getElementById('toast').click(); document.getElementById('card').click(); document.getElementById('pin').click(); document.getElementById('editor').click(); 1`);
   await sleep(1800);
   s.check('the presses send hide, show, pin and ask for the editor window', await s.ev(`window.__sent.join('|')`) === '/api/cmd {"cmd":"toast.hide"}|/api/cmd {"cmd":"card.show"}|/api/cmd {"cmd":"toast.unpin"}|/api/open ', await s.ev(`window.__sent.join('|')`));
@@ -120,9 +120,13 @@ add('what is on air', async (s) => {
   await s.is('and takes the server\'s word when it never does', () => s.ev(`document.getElementById('pin').checked`), (v) => v === true, 5000);
   const reason = async (state, re, label, card = waits) => { await s.report(state, card); await says(label, re); };
   const quiet = ['quiet', 'Тихая сцена: сцена «Начало» в списке тихих'];
-  await reason({ ...base, why: quiet }, /Тост: тихая сцена[\s\S]*QR: тихая сцена/, 'a quiet scene: for the toast and, said apart, for the card', { ...waits, why: quiet });
+  await reason({ ...base, why: quiet }, /Тост: тихая сцена[\s\S]*Карточка: тихая сцена/, 'a quiet scene: for the toast and, said apart, for the card', { ...waits, why: quiet });
   await reason({ ...base, why: ['hand', 'Спрятан вручную до следующего трека'] }, /Тост: спрятан вручную/, 'hidden by hand');
-  await reason({ ...base, why: ['wait', 'Режим «по хоткею»: ждёт клавишу или пульт'] }, /ждёт клавишу или пульт/, 'waiting for a hotkey');
+  await s.report(base, { ...waits, waiting: true, nolink: true, why: ['nolink', 'Нет ссылки'] });
+  await s.is('a card without a link is not called shown', () => btn('card'), (v) => v === 'Показать карточку false');
+  await s.report(base, { ...waits, waiting: true, why: ['nolink', 'Ждёт ссылку от Spotify'] });
+  await s.is('one that waits for Spotify can be hidden', () => btn('card'), (v) => v === 'Спрятать карточку true');
+  await reason({ ...base, why: ['wait', 'Режим «По клавише»: ждёт клавишу или пульт'] }, /ждёт клавишу или пульт/, 'waiting for a hotkey');
   await reason({ ...base, why: ['done', 'Показ закончился: появится на следующем треке или по напоминанию'] }, /показ закончился/, 'a finished show');
   await reason({ ...base, why: ['no-track', 'Трека нет: Spotify ничего не играет или не найден'] }, /трека нет/, 'no track');
   await reason({ ...base, sceneKnown: false, script: false, why: quiet }, /Скрипт OBS не отвечает: сцена и эфир неизвестны/, 'the OBS script gone quiet: the scene is unknown');

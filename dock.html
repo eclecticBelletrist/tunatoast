@@ -165,8 +165,8 @@ async function post(url, cmd, refused) {
 const toastHeard = () => !!now && now.toastAgoMs >= 0 && now.toastAgoMs < 6000;
 const cardHeard = () => !!(air && air.card && air.card.obs);
 // one button for each source: it says what a press will do, and is lit while the thing is on screen
-const onAir = { toast: () => toastHeard() && !!air && !!air.toast && air.toast.view === 'full', card: () => cardHeard() && !!(air.card.on || air.card.waiting) };
-const airWords = { toast: ['тост', 'Тост'], card: ['QR', 'QR'] };
+const onAir = { toast: () => toastHeard() && !!air && !!air.toast && air.toast.view === 'full', card: () => cardHeard() && !!(air.card.on || (air.card.waiting && !air.card.nolink)) }; // without a link of the streamer's own nothing is up, and none will come
+const airWords = { toast: ['тост', 'Тост'], card: ['карточку', 'QR'] };
 const name = (b, label, tip = label) => { b.setAttribute('aria-label', label); b.title = tip; };
 function toggleDraw(word, playing) { name($('toggle'), word); $('toggle').classList.toggle('playing', playing); }
 // the first set key of those that would do what the button does
@@ -283,7 +283,7 @@ function statusDraw() {
   if (!air) lamp('l-card', 'off', '');
   else if (!cardHeard()) lamp('l-card', 'off', 'Карточки нет в OBS: источник добавлен и включён?');
   else if (air.card.why?.[0] === 'offscene') lamp('l-card', 'off', 'Карточки нет в этой сцене');
-  else lamp('l-card', air.card.on ? 'ok' : 'off', `QR: ${Array.isArray(air.card.why) ? low(air.card.why[1]) : 'причина неизвестна'}`);
+  else lamp('l-card', air.card.on ? 'ok' : 'off', `Карточка: ${Array.isArray(air.card.why) ? low(air.card.why[1]) : 'причина неизвестна'}`);
   const stale = toastHeard() && t && t.sceneKnown === false; // the scene and the broadcast come from the OBS script, which has gone quiet
   if (stale) lamp('l-scene', 'warn', 'Скрипт OBS не отвечает: сцена и эфир неизвестны');
   else lamp('l-scene', 'plain', toastHeard() && t && t.scene ? `Сцена «${t.scene}»${t.live === true ? ', идёт эфир или запись' : t.live === false ? ', эфира нет' : ''}` : '');

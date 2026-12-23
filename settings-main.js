@@ -4,11 +4,11 @@ loadToastFont('Golos Text'); // the editor's own font: before, it came only with
 // opened from the dock in OBS: «Просто», whatever was chosen last time (the choice stays)
 const FROM_DOCK = new URLSearchParams(location.search).has('dock');
 let EXPERT = !FROM_DOCK && store.get('tunatoast:expert') === '1';
-const SIMPLE_SECTIONS = ['Когда показывать', 'Карточка с QR'];
+const SIMPLE_SECTIONS = ['Когда показывать', 'QR-карточка'];
 const SIMPLE_KEYS = new Set(['cardStyle', 'showMode', 'showSec', 'dimOpacity', 'hideOnPause',
-  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardSide', 'cardShowSec', 'cardEvery']);
+  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardSide', 'cardQR', 'cardShowSec', 'cardEvery']);
 for (const sec of SECTIONS) {
-  const isCard = sec.title === 'Карточка с QR', w = sec.when;
+  const isCard = sec.title === 'QR-карточка', w = sec.when;
   const mine = () => !EXPERT || isCard === (FOCUS === 'card'); // the switch Тост / QR-карточка
   if (!SIMPLE_SECTIONS.includes(sec.title)) { sec.when = (s) => EXPERT && mine() && (!w || w(s)); continue; }
   sec.when = (s) => mine() && (!w || w(s));
@@ -22,7 +22,8 @@ const STEPS = [
   { title: '1. Шаблон', fixed: true, when: simple, rows: [{ t: 'note', text: 'Задаёт весь вид сразу.' }] },
   { title: '2. Откуда выезжает', fixed: true, when: simple, rows: [
   { t: 'frame' },
-  { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: { auto: 'Авто', ...WALLS } },
+  ...SIDE_ROWS,
+  { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: PLACES, when: placeOnly },
   ] },
   { title: '4. Внешний вид', fixed: true, when: simple, rows: [
   { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
@@ -98,7 +99,7 @@ function condition(f, sec) {
     const hit = choices(o.c).filter(([v]) => f.when({ ...S, [o.c.key]: v }));
     if (hit.length) return `«${o.name}»: ${hit.map(([, label]) => label).join(' или ')}`;
   }
-  return sec.querySelector('h2').textContent === 'Карточка с QR' ? 'при других настройках карточки' : 'при сочетании других настроек';
+  return sec.querySelector('h2').textContent === 'QR-карточка' ? 'при других настройках карточки' : 'при сочетании других настроек';
 }
 const nohit = make('div', 'nohit');
 nohit.hidden = true;
@@ -245,6 +246,8 @@ async function health() {
     const toastOk = ago >= 0 && ago < 6000;
     const had = !!(LIVE.links && LIVE.links[S.cardSource]), was = LIVE.known;
     LIVE.known = true; LIVE.links = now.links || null;
+    const heard = [toastOk, now.cardAgoMs >= 0 && now.cardAgoMs < 6000, !!now.scriptOk];
+    if (heard.join() !== [LIVE.heard, LIVE.card.heard, LIVE.script].join()) { [LIVE.heard, LIVE.card.heard, LIVE.script] = heard; if (loaded) refresh(); }
     if (now.place || now.cardPlace) send({ type: 'place', value: now.place, card: now.cardPlace }); // the preview answers with what «Авто» makes of it
     if (loaded && (!was || had !== !!(LIVE.links && LIVE.links[S.cardSource]))) refresh(); // the notes about the link follow what plays (before the settings are in, the load does it)
     if (lamps.down) { lamps.down.remove(); delete lamps.down; }
@@ -252,10 +255,12 @@ async function health() {
       spice || now.player ? '' : 'Запустите приложение Spotify и включите любой трек. Веб-плеер в браузере не подходит');
     lamp(h, 'toast', toastOk ? 'ok' : 'warn', toastOk ? 'Тост в OBS' : 'Нет тоста в OBS: помощь',
       toastOk ? '' : 'Добавьте тост в сцену кнопкой в скрипте tunatoast.lua и проверьте, что источник включён. Нажмите, чтобы увидеть, как добавить вручную', toastOk ? null : () => srcToggle(true));
+    if (LIVE.card.heard) lamp(h, 'card', 'ok', 'Карточка в OBS', '');
+    else if (lamps.card) { lamps.card.remove(); delete lamps.card; } // not everybody has one: nothing to warn of
     checkUpdate(now.version);
   } catch {
     // the server does not answer: the old lamps would lie, so they go; the one line stays while it is so
-    for (const k of ['player', 'toast']) if (lamps[k]) { lamps[k].remove(); delete lamps[k]; }
+    for (const k of ['player', 'toast', 'card']) if (lamps[k]) { lamps[k].remove(); delete lamps[k]; }
     if (!lamps.down) { lamps.down = make('span', 'err', 'Сервер не отвечает: перезапустите OBS (или start.cmd)'); h.append(lamps.down); }
   } finally { healthBusy = false; }
 }

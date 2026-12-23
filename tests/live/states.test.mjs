@@ -484,9 +484,63 @@ add('card auto side', { settings: { ...quick, exitMs: 200, cardSide: 'auto', ani
   await put(640, 640, 300, 260); await is('in the middle: a short move with a fade', 'b,0,1,0,true', 1500);
   await put(1280, 0, 0, 560, 'Игра', true); await sleep(1000); await is('on air a card that hangs does not move', 'b,0,1,0,true', 0);
   await s.t.key('card.toggle'); await sleep(300); await s.t.key('card.toggle'); await is('shown anew: at the new side', 'r,1,0,1,true');
+  await put(0, 1280, 0, 560, 'Игра', true); await sleep(900); await is('moved on air again: it stays', 'r,1,0,1,true', 0);
+  await put(0, 1280, 0, 560, 'Игра', false); await is('the broadcast is over: over to its side', 'l,-1,0,1,true');
   await put(0, 1280, 0, 560, 'Разговор', true); await is('another scene on air: it moves over', 'l,-1,0,1,true');
   await s.t.emit('obsSourceActiveChanged', { active: false }); await s.t.emit('obsSourceActiveChanged', { active: true }); await is('its scene comes on: out of sight first', 'l,-1,0,1,false', 0);
   await put(1280, 0, 0, 560, 'Чат', true); await is('and in from the right side', 'r,1,0,1,true');
+});
+
+// both at one place: the card stands on the toast's line and makes way for it
+add('one place for two', { settings: { ...quick, exitMs: 200, side: 'auto', anchor: 'auto', cardSide: 'auto', animation: 'slide', cardShowSec: 0, cardLink: 'https://t.me/x', showMode: 'change', showSec: 0 }, only: 'toast' }, async (s) => {
+  const c = await s.open('/toast.html?only=card'), T = { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260 }, C = { l: 1280, r: 0, t: 560, b: 0, w: 640, h: 520 };
+  for (const [t, h] of [[s.t, 260], [c, 520]]) await t.call('Emulation.setDeviceMetricsOverride', { width: 640, height: h, deviceScaleFactor: 1, mobile: false });
+  let at = [T, C]; const tell = async (a = at[0], b = at[1], scene = 'Игра') => { at = [a, b]; for (const t of [s.t, c]) await t.emit('tunaToast:script', { scene, streaming: true, place: a, cardPlace: b }); };
+  // the bottom and the top edge of the card and the toast in the frame
+  const edges = async () => { const q = await c.ev(`(() => { const r = card.getBoundingClientRect(); return [r.top, r.bottom, +card.classList.contains('show')]; })()`), p = await s.t.ev(`(() => [el.offsetTop, el.offsetTop + el.offsetHeight])()`); return [q[0] + at[1].t, q[1] + at[1].t, p[0] + (at[0]?.t ?? 0), p[1] + (at[0]?.t ?? 0), q[2]].map(Math.round); };
+  const is = async (label, ok, ms = 2500) => { let got; for (const end = Date.now() + ms; ;) { got = await edges(); if (ok(...got) || Date.now() > end) break; await sleep(60); } s.check(label, ok(...got), got.join()); };
+  const near = (a, b) => Math.abs(a - b) < 2;
+  await tell(); await s.t.wait('!!cur'); await sleep(500); await s.t.key('toast.show'); // past the start of the broadcast
+  await is('the toast is up: the card stands above it', (ct, cb, tt, tb, on) => on && near(cb, tt - 12));
+  await s.t.key('toast.hide'); await is('the toast has gone: the card is on its line', (ct, cb, tt, tb, on) => on && near(cb, tb));
+  await s.t.key('toast.show'); await is('and up again', (ct, cb, tt) => near(cb, tt - 12));
+  await tell({ ...T, t: 0, b: 820 }, { ...C, t: 0, b: 560 }, 'Вверху'); await is('at the top it steps down', (ct, cb, tt, tb) => near(ct, tb + 12));
+  await tell({ ...T, l: 0, r: 1280 }, C, 'Порознь'); await is('apart: the card stands in the middle of its source', (ct, cb) => near((ct + cb) / 2, 820));
+  await tell(T, C, 'Игра'); await is('together again', (ct, cb, tt) => near(cb, tt - 12));
+  await tell(null, C, 'Без тоста'); await is('no toast in the scene: as if alone', (ct, cb) => near((ct + cb) / 2, 820));
+  await tell(T, C, 'Игра'); await s.each((x) => x.ev(`applySettings({ ...S, cardQR: 320 }); 0`));
+  await is('no room for both: the card is away while the toast is up', (ct, cb, tt, tb, on) => !on);
+  s.check('and says so', (await c.ev(`cardWhy()[1]`)).startsWith('Уступила место'));
+  await s.t.key('toast.hide'); await is('and back after it', (ct, cb, tt, tb, on) => on === 1);
+  await s.each((x) => x.ev(`applySettings({ ...S, showMode: 'always' }); 0`)); await s.t.key('toast.show');
+  await sleep(600); await is('a toast that stays does not keep it away', (ct, cb, tt, tb, on) => on === 1 && near((ct + cb) / 2, 820));
+  await s.each((x) => x.ev(`applySettings({ ...S, showMode: 'change', cardQR: 150, cardSide: 'r' }); 0`)); await is('a side chosen by hand: the card stays where it was put', (ct, cb) => near((ct + cb) / 2, 820));
+});
+
+// the schedule keeps for its scene; a card without a link and a toast without a track show an example, off air only
+const seen = async (s, label, on, within) => s.check(label, await until(async () => await s.t.ev(`card.classList.contains('show')`) === on, within));
+add('card waits for its scene', { settings: { ...quick, cardEvery: 5, cardShowSec: 15, cardLink: 'https://t.me/x' }, track: { hasTrack: false }, only: 'card' }, async (s) => {
+  const shown = () => s.t.ev(`card.classList.contains('show')`);
+  await s.t.ev(`sourceActive = false; cardLast = Date.now() - 6 * 60000; 0`); await sleep(2200);
+  s.check('due while the scene is away: it is not spent', await shown() === false);
+  await s.t.ev(`sourceActive = true; 0`); await seen(s, 'and comes with the scene', true, 3000);
+});
+add('examples', { settings: { ...quick, cardShowSec: 0, cardLink: '' }, track: { hasTrack: false }, only: 'card' }, async (s) => {
+  const shown = () => s.t.ev(`card.classList.contains('show')`), air = (on, more = {}) => s.each((t) => t.emit('tunaToast:script', { scene: 'Игра', streaming: on, recording: false, ...more }));
+  const press = (cmd, id) => s.t.emit('tunaToast:command', { cmd, id });
+  await air(false); await sleep(300); s.check('no link: nothing is up', await shown() === false);
+  await press('card.sample', 'x1'); await seen(s, 'an example card off air', true, 2000);
+  await air(true); await seen(s, 'the broadcast starts: it goes', false, 2000);
+  await press('card.sample', 'x2'); await press('card.show', 'x3'); await sleep(400); s.check('on air no example comes', await shown() === false);
+  await air(false, { virtualcam: true }); await press('card.sample', 'x4'); await sleep(400); s.check('nor to the virtual camera', await shown() === false && await s.t.ev('live') === true);
+  const t = await s.open('/toast.html?only=toast'); await air(false); await sleep(300);
+  await t.emit('tunaToast:command', { cmd: 'toast.show', id: 'x5' }); await sleep(900); s.check('the hotkey without a track off air: the sample', await t.ev(`el.classList.contains('show') && !!el.innerText.trim()`) === true);
+});
+add('card onward', { settings: { ...quick, exitMs: 300, exitTo: 'on', animation: 'slide', animVariant: 'plain', side: 'r', cardSide: 'r', cardShowSec: 0, cardLink: 'https://t.me/x' }, only: 'card' }, async (s) => {
+  await seen(s, 'it is up', true, 3000); await sleep(500);
+  const x = () => s.t.ev(`new DOMMatrix(getComputedStyle(card).transform).e`);
+  await s.t.key('card.hide'); await sleep(600); s.check('in from the right, out to the left', await x() < -5, await x());
+  await s.t.key('card.show'); await sleep(40); const back = await x(); s.check('and in from the right again', back >= 0, back);
 });
 
 // «Дальше по ходу»: in by one edge, out by the other, in by the first again

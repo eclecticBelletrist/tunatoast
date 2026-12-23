@@ -110,6 +110,7 @@ function set(values) {
   refresh();
   push();
   draftChanged();
+  if (Object.keys(values).join() === 'size') holdScale();
   const motion = Object.keys(values).filter(k => MOTION_KEYS.includes(k));
   if (motion.length) cycle(motion);
   // the preview follows the block being set up
@@ -323,7 +324,7 @@ const CONTROL = {
     }
     return [box, () => {
       for (const b of box.children) {
-        b.setAttribute('aria-pressed', b.dataset.v === String(S[c.key]));
+        b.setAttribute('aria-pressed', b.dataset.v === String(c.read ? c.read(S) : S[c.key]));
         const why = c.off?.[b.dataset.v]?.(S) || '';
         b.classList.toggle('na', !!why);
         b.setAttribute('aria-disabled', !!why);
@@ -374,7 +375,7 @@ const CONTROL = {
         if (o.disc) pv.style.setProperty('--d', o.disc);
         if (o.mask) pv.style.webkitMask = 'linear-gradient(105deg, #000 5%, transparent 80%)';
         b.append(pv, o.label);
-        const pick = () => (c.pick ? c.pick(v, S) : { [c.key]: v });
+        const pick = () => (c.pick ? c.pick(v, S) : { [c.key]: v, ...c.brings?.(v, S) });
         b.onclick = () => { if (!b.classList.contains('na')) set(pick()); };
         if (c.hover !== false) tryOnHover(b, () => { if (!b.classList.contains('na')) tryOn(pick()); });
         b._o = o;
@@ -871,7 +872,7 @@ const CONTROL = {
     const edges = Object.keys(WALLS).map((w) => { // for the mouse: the same choice as the words below, which the keyboard has
       const b = button('wall');
       b.dataset.w = w; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
-      b.onclick = () => set1(key, w);
+      b.onclick = () => set1(!card && placeOnly(S) ? 'anchor' : key, w); // a movement without a side: the wall it stands at
       screen.append(b);
       return b;
     });
@@ -881,12 +882,12 @@ const CONTROL = {
     const play = () => {
       running?.cancel();
       if (reducedMotion.matches || sideUnavailable(S)) return;
-      const { wall: side, on } = of.aim, wall = isFall(S) ? 't' : side, soft = !fromEdge(S, of), x = wall === 'l' ? -1 : wall === 'r' ? 1 : 0, y = wall === 't' ? -1 : wall === 'b' ? 1 : 0;
+      const { wall: side, on } = of.aim, goes = ['slide', 'rise', 'drop'].includes(S.animation), wall = !goes ? '' : isFall(S) && !softNow(S, of) ? 't' : side, soft = !fromEdge(S, of), x = wall === 'l' ? -1 : wall === 'r' ? 1 : 0, y = wall === 't' ? -1 : wall === 'b' ? 1 : 0;
       const at = (n, o) => ({ transform: `translate(${x * n}px, ${y * n}px)`, opacity: o });
       const far = soft ? 10 : (x ? plate.offsetWidth : plate.offsetHeight) + 14, hidden = at(far, soft ? 0 : 1), rest = at(0, 1);
       running = plate.animate([
         { ...hidden, easing: 'cubic-bezier(.2, .8, .2, 1)' }, { ...rest, offset: .2 }, { ...rest, offset: .55, easing: 'ease-in' },
-        { ...(on && !card ? at(-16, 0) : hidden), offset: .7 }, { ...at(0, 0), offset: .701 }, { ...at(0, 0), offset: .85, easing: 'ease-out' }, rest,
+        { ...(on ? at(-16, 0) : hidden), offset: .7 }, { ...at(0, 0), offset: .701 }, { ...at(0, 0), offset: .85, easing: 'ease-out' }, rest,
       ], 3000);
     };
     screen.onpointerenter = () => { if (running?.playState !== 'running') play(); };
@@ -896,11 +897,8 @@ const CONTROL = {
       const [w, h] = p?.w ? [p.w, p.h] : qr ? CARD_BOX : toastBox(S), full = p ? [p.l + w + p.r, p.t + h + p.b] : [1920, 1080], k = W / full[0];
       const [left, top] = p ? [p.l, p.t] : [wall === 'l' ? 0 : wall === 'r' ? full[0] - w : (full[0] - w) / 2, wall === 't' ? 0 : wall === 'b' ? full[1] - h : qr ? 90 : full[1] - h - 90];
       Object.assign(source.style, { left: left * k + 'px', top: top * k + 'px', width: w * k + 'px', height: h * k + 'px' });
-      const pw = Math.min(w, qr ? LIVE.card.size[0] : S.width * z) * k, ph = Math.min(h, qr ? LIVE.card.size[1] : 84 * z) * k, pad = 24 * z * k;
-      const free = [w * k - pw, h * k - ph];
-      Object.assign(plate.style, { width: pw + 'px', height: ph + 'px',
-        left: (at === 'l' ? Math.min(pad, free[0]) : at === 'r' ? Math.max(0, free[0] - pad) : free[0] / 2) + 'px',
-        top: (at === 't' ? Math.min(pad, free[1]) : at === 'b' ? Math.max(0, free[1] - pad) : free[1] / 2) + 'px' });
+      const [x, y, pw, ph] = plateAt({ w, h }, qr ? LIVE.card.size : LIVE.size.map((v) => v * z), at, PAD * z), both = qr && S.cardSide === 'auto' && stackNow(S);
+      Object.assign(plate.style, { left: x * k + 'px', top: (y + (both?.fits ? both.aside : 0)) * k + 'px', width: pw * k + 'px', height: ph * k + 'px' });
       return full[1] * k;
     };
     return [box, () => {
@@ -908,7 +906,8 @@ const CONTROL = {
       // the other one only where it really is: an example of it would be taken for its place
       other.source.hidden = !(card ? LIVE : LIVE.card).place;
       if (!other.source.hidden) put(other);
-      for (const b of edges) b.classList.toggle('on', !none() && !softNow(S, of) && b.dataset.w === of.aim.wall);
+      const from = isFall(S) ? 't' : of.aim.wall;
+      for (const b of edges) b.classList.toggle('on', !none() && !softNow(S, of) && b.dataset.w === from);
       text.innerHTML = sideNow(S, card);
       const now = [of.aim, S.animation, S.animVariant, S[key]].map((v) => JSON.stringify(v)).join();
       if (shown && shown !== now) play();
@@ -1011,7 +1010,7 @@ const FIELDS = []; // every named control, for the search
 function row(spec) {
   const cells = (Array.isArray(spec) ? spec : [spec]).map((c) => {
     let [node, sync] = CONTROL[c.t](c);
-    const when = c.adv ? (s) => EXPERT && (!c.when || c.when(s)) : c.when;
+    const when = c.adv ? (s) => (EXPERT || !!c.need?.(s)) && (!c.when || c.when(s)) : c.when; // need: a warning on screen asks for it in «Просто» too
     // every field with a name shows it over the control; numbers keep the compact icon form and a tooltip
     const cap = c.cap || CAPS[c.key] || (CAP_TYPES.has(c.t) && c.label ? c.label.split(':')[0] : '');
     if (cap) {

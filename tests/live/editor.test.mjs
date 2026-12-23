@@ -138,11 +138,11 @@ try {
     const field = key => FIELDS.find(f => f.c.key === key).node;
     const flips = ['idle', 'cardIdle'].map(k => field(k).querySelector('[data-v="flip"]'));
     const before = flips.every(b => !b.hidden) && field('idleAmp').querySelector('input').disabled;
-    const sides = field('side').querySelector('button').disabled && !field('cardSide').querySelector('button').disabled;
+    const sides = field('side').hidden && !field('anchor').hidden && !field('cardSide').hidden; // a flip has no side: what is left is where the toast stands
     set({idle:'none',cardIdle:'none'});
     return [before, sides, flips.every(b => b.hidden)];
   })()`);
-  check('legacy idle flip, disabled amplitude and separate sides', JSON.stringify(legacy) === '[true,true,true]', legacy);
+  check('legacy idle flip, disabled amplitude, a place instead of the side', JSON.stringify(legacy) === '[true,true,true]', legacy);
   const foundTime = await g.ev(`(() => {
     setFocus('card'); find.value = 'Сколько висит'; search(true);
     modeButtons[0].click(); modeButtons[1].click();

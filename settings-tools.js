@@ -158,7 +158,7 @@ function sources() {
     box.append(make('div', 'src', `<div class="body"><div class="name">Это файл, а не страница сервера</div><div class="how">Здесь только демо, OBS ваши настройки не увидит. Запустите OBS со скриптом tunatoast.lua (или start.cmd) и откройте <code class="url">http://127.0.0.1:8787/</code></div></div>`));
     return;
   }
-  const list = [['TunaToast', 'Тост', '?only=toast'], ['TunaToast QR', 'Карточка с QR', '?only=card']];
+  const list = [['TunaToast', 'Тост', '?only=toast'], ['TunaToast QR', 'QR-карточка', '?only=card']];
   for (const [name, what, q] of list) {
     const [w, h] = q.endsWith('card') ? CARD_BOX : toastBox(S);
     const url = TOAST_URL + q, drag = `${url}&layer-name=${encodeURIComponent(name)}&layer-width=${w}&layer-height=${h}`;

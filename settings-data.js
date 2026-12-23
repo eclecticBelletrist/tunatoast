@@ -221,7 +221,7 @@ const MODE_HELP = {
   hotkey: 'Сам не появляется: только по горячей клавише «Тост: показать» и по напоминаниям ниже, если они включены.',
 };
 // what the server says is playing now: the links Spicetify gives (known: the first answer has come)
-const LIVE = { known: false, links: null, place: null, aim: { wall: 'r', at: 'r', soft: false, on: false }, card: { place: null, size: [170, 197], aim: { wall: 'r', at: 'r', soft: false, on: false } } }; // place: the source in the frame, as OBS has it; aim: what the preview makes of it; card: the same of the card's source, and the size of the card itself
+const LIVE = { known: false, heard: false, script: false, links: null, place: null, size: [400, 84], aim: { wall: 'r', at: 'r', soft: false, on: false }, card: { heard: false, place: null, size: [170, 197], aim: { wall: 'r', at: 'r', soft: false, on: false } } }; // place: the source in the frame, as OBS has it; aim: what the preview makes of it; card: the same of the card's source, and the size of the card itself; heard: the source is in OBS and answers; script: so does the OBS script
 // side of the QR in the frame and how many pixels a module gets, quiet zone of two modules a side included; null: there is nothing to draw.
 // The example link of the preview stands in for a Spotify source. Measured (tests/qr, ZXing-C++ on 90 frames at 1080p and brought down to 720p): from 3.5 px a module 36 of 36 are read in both;
 // 2.5 to 3.5: all at 1080p, 10 of 12 at 720p; under 2.5 px even 1080p loses frames. Dots lose earlier than squares.
@@ -320,24 +320,53 @@ const isFall = (s) => s.animation === 'drop' && s.animVariant === 'fall';
 const softNow = (s, of = LIVE) => of.aim.soft && (s.animation === 'slide' || isFall(s)); // in the middle of the frame: a short move with a fade
 const fromEdge = (s, of = LIVE) => (s.animation === 'slide' || isFall(s)) && !of.aim.soft; // it comes from behind the edge; the others start beside their place
 // the caption of the little frame: what happens now, and why. Our own words only: it goes in as markup
-const sideNow = (s, card) => {
-  const of = card ? LIVE.card : LIVE, p = of.place, side = card ? s.cardSide : s.side, it = card ? 'карточк' : 'тост';
-  if (sideUnavailable(s) && !card) return '<b>На месте</b>Сторона на эту анимацию не влияет.';
-  const wall = isFall(s) ? 't' : of.aim.wall, edge = { l: 'левого', r: 'правого', t: 'верхнего', b: 'нижнего' }[wall];
-  if (side === 'auto' && !p) return `<b>${WALLS[wall]}</b>Добавьте ${card ? it + 'у' : it} в сцену, и здесь появится его место.`;
-  if (softNow(s, of)) return `<b>На месте</b>До края далеко. Придвиньте источник, и ${card ? it + 'а' : it} будет выезжать.`;
-  if (side === 'auto' && of.aim.soft) return `<b>${WALLS[wall]}</b>Это ближайший к источнику край кадра.`;
-  if (side === 'auto') return `<b>${WALLS[wall]}</b>Источник у ${edge} края. Сдвинете его, сменится и сторона.`;
-  if (p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)) return `<b>${WALLS[wall]}</b>Источник не у ${edge} края, ${card ? it + 'у' : it} обрежет. С «Авто» такого не будет.`;
-  return `<b>${WALLS[wall]}</b>Всегда, где бы ни стоял источник.`;
+// the card and the toast at one place, as the pages in OBS will share it (toastStack in look.js); null: each has its own
+const stackNow = (s) => {
+  const p = LIVE.place, c = LIVE.card.place;
+  if (!p?.w || !c?.w) return null;
+  const plate = plateAt(p, LIVE.size.map((v) => v * s.size), LIVE.aim.at, PAD * s.size), own = plateAt(c, LIVE.card.size, LIVE.card.aim.at, PAD);
+  return toastStack(p, plate, c, own);
 };
+const PAD = 40; // --pad in toast.html
+// what is drawn in a source: its box in the source's pixels
+const plateAt = ({ w, h }, [pw, ph], at, pad) => {
+  pw = Math.min(w, pw); ph = Math.min(h, ph);
+  const x = w - pw, y = h - ph;
+  return [at === 'l' ? Math.min(pad, x) : at === 'r' ? Math.max(0, x - pad) : x / 2, at === 't' ? Math.min(pad, y) : at === 'b' ? Math.max(0, y - pad) : y / 2, pw, ph];
+};
+const sideNow = (s, card) => {
+  const of = card ? LIVE.card : LIVE, p = of.place, side = card ? s.cardSide : s.side, [it, its, whom] = card ? ['карточка', 'карточки', 'карточку'] : ['тост', 'тоста', 'тост'];
+  const wall = isFall(s) ? 't' : of.aim.wall, edge = { l: 'левого', r: 'правого', t: 'верхнего', b: 'нижнего' }[wall], say = (name, text) => `<b>${name}</b>${text}`;
+  if (sideUnavailable(s) && !card) return say('На месте', 'Эта анимация никуда не едет. Выберите, где тост стоит.');
+  if (side !== 'auto' && card && stackNow(s)?.touch) return say(WALLS[wall], 'Карточка налезает на тост. С «Авто» они поделят место.');
+  if (side !== 'auto') return p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)
+    ? say(WALLS[wall], `Источник не у ${edge} края, ${whom} обрежет. С «Авто» такого не будет.`) : say(WALLS[wall], 'Всегда, где бы ни стоял источник.');
+  const one = card && stackNow(s);
+  if (one) return one.fits ? say('Вместе с тостом', 'Место одно: карточка сторонится, когда тост выходит.') : say('По очереди с тостом', 'Вдвоём не поместятся: пока виден тост, карточка прячется.');
+  if (!p) return say(WALLS[wall], !of.heard ? `Добавьте ${whom} в сцену, и здесь появится место.` : !LIVE.script ? `Скрипт OBS не отвечает, без него ${it} всегда справа.` : `В этой сцене ${its} нет.`);
+  if (p.turned) return say(softNow(s, of) ? 'Короткий сдвиг' : WALLS[wall], `Источник повёрнут, отражён или их два. Выберите сторону сами.`);
+  if (softNow(s, of)) return say('Короткий сдвиг', `До края далеко. Придвиньте источник, и ${it} будет выезжать.`);
+  return say(WALLS[wall], of.aim.soft ? 'Это ближайший к источнику край кадра.' : `Источник у ${edge} края. Сдвинете его, сменится и сторона.`);
+};
+// movements that ignore the side: what is left to choose is where the toast stands
+const placeOnly = (s) => !!sideUnavailable(s) || isFall(s);
+const PLACES = { auto: 'Авто', c: 'Центр', ...WALLS };
+const SIDE_ROWS = [
+  { t: 'seg', key: 'side', label: 'Сторона появления', opts: { auto: 'Авто', ...WALLS }, when: (s) => !placeOnly(s) },
+  { t: 'seg', key: 'side', label: 'Сторона появления', opts: { auto: 'Авто', t: 'Всегда сверху' }, read: (s) => (s.side === 'auto' ? 'auto' : 't'), when: isFall },
+];
 // the ways in that have a way on; the rest open from the middle or only fade
 const goesOn = (s) => !(s.animation === 'fade' && s.animVariant === 'fade') && !(s.animation === 'reveal' && s.animVariant !== 'wipe');
+// what a look of the card leaves without effect, and why
+const noFill = (s) => ['minimal', 'brackets'].includes(s.cardStyle) ? 'У этого вида нет фона' : '';
+const noRadius = (s) => s.cardStyle === 'brackets' ? 'У уголков нет скругления' : s.cardStyle === 'capsule' && toastQRSide(s) !== s.cardQR ? 'Капсула всегда круглая' : s.corner === 'cut' && s.cardStyle !== 'sticker' && s.cardStyle !== 'capsule' ? 'Углы срезаны, как у тоста' : '';
+const ownIdle = (s) => !['toast', 'none'].includes(s.cardIdle);
 const SECTIONS = [
   { title: 'Плашка', icon: 'frame', rows: [
     { t: 'frame' },
-    { t: 'seg', key: 'side', label: 'Сторона появления', off: sideUnavailable, opts: { auto: 'Авто', ...WALLS } },
-    { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: { auto: 'Авто', c: 'Центр', ...WALLS }, when: (s) => s.side !== 'auto' || s.anchor !== 'auto' },
+    ...SIDE_ROWS,
+    { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: PLACES, when: (s) => placeOnly(s) || s.side !== 'auto' || s.anchor !== 'auto' },
+    { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
     { t: 'corners' },
     { t: 'seg', key: 'fit', label: 'Ширина', opts: { hug: ['hug', 'По содержимому'], fixed: ['fixed', 'Фиксированная'] },
       off: { hug: (s) => s.text === 'ticker' ? 'Бегущая строка всегда на всю ширину' : '' } },
@@ -557,7 +586,7 @@ const SECTIONS = [
   { title: 'Покачивание', icon: 'idle', rows: [
     { t: 'note', text: 'Лёгкое движение плашки, пока она на экране, не связано с ожиданием трека. Наведите на вариант, чтобы увидеть его.' },
     { t: 'cards', key: 'idle', cols: 4, hover: true, groups: [[null, IDLE]] },
-    [num('idleAmp', 'Сила движения', 'idle', 0.2, 2.5, 0.1, '×', { when: (s) => s.idle !== 'none', off: (s) => s.idle === 'flip' ? 'У флипа нет силы: он всегда переворачивается целиком' : '' }),
+    [num('idleAmp', 'Сила движения', 'idle', 0.2, 2.5, 0.1, '×', { when: (s) => s.idle !== 'none', off: (s) => s.idle === 'flip' ? 'У переворота нет силы: плашка всегда переворачивается целиком' : '' }),
      num('idleSpeed', 'Скорость', 'speed', 0.3, 3, 0.1, '×', { when: (s) => s.idle !== 'none' })],
     { t: 'seg', key: 'idleDir', label: 'Направление', opts: { v: 'Вертикально', h: 'Горизонтально', o: 'По кругу' }, when: (s) => s.idle === 'float' },
     { t: 'seg', key: 'idlePivot', label: 'Точка подвеса', opts: { center: 'Центр', top: 'Верх', bottom: 'Низ' }, when: (s) => s.idle === 'sway' },
@@ -570,7 +599,7 @@ const SECTIONS = [
   { title: 'Когда показывать', icon: 'eye', rows: [
     { t: 'cards', key: 'showMode', cols: 5, hover: false, groups: [[null, SHOW_MODES]] },
     ...Object.entries(MODE_HELP).map(([m, text]) => ({ t: 'note', text, when: (s) => s.showMode === m })),
-    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране', 'Длительность', 0, 60, 1, 'с', { zero: 'всегда', when: (s) => s.showMode !== 'always' }),
+    [num('showSec', 'Сколько держать целиком, 0 — пока не сменится. В превью тост остаётся на экране', 'Висит', 0, 60, 1, 'с', { zero: 'всегда', when: (s) => s.showMode !== 'always' }),
      pct('dimOpacity', 'Яркость притушенного: 100% — как обычная плашка', { when: (s) => s.showMode === 'dim' })],
     { t: 'check', key: 'hideOnPause', label: 'Прятать на паузе' },
     { t: 'note', kind: 'head', text: 'Ещё показывать' },
@@ -583,11 +612,11 @@ const SECTIONS = [
     { t: 'note', kind: 'head', text: 'Не показывать' },
     { t: 'check', key: 'hideAds', label: 'Рекламу Spotify' },
     { t: 'check', key: 'onlyLive', label: 'Вне эфира и записи' },
-    { t: 'note', kind: 'tip', text: 'Вне эфира и записи прячутся и тост, и карточка QR.', when: (s) => s.onlyLive },
+    { t: 'note', kind: 'tip', text: 'Вне эфира и записи прячутся и тост, и карточка.', when: (s) => s.onlyLive },
     { t: 'text', key: 'quietScenes', label: 'Тихие сцены: Начало, Перерыв', cap: 'Сцены без тоста и карточки, через запятую. Имя целиком; «Игра*» — все, что так начинаются' },
     { t: 'note', kind: 'tip', text: 'Горячие клавиши задаются в OBS: **Настройки → Горячие клавиши**, поиск «TunaToast». Нужен скрипт tunatoast.lua. Горячая клавиша и закрепление показывают тост даже на тихих сценах, а «Спрятать» сильнее закрепления: тост не вернётся до следующего трека или явного показа. Лайк работает только со **Spicetify**.' },
   ] },
-  { title: 'Карточка с QR', icon: 'qr', rows: [
+  { title: 'QR-карточка', icon: 'qr', rows: [
     { t: 'cards', key: 'cardSource', cols: 4, cap: 'Куда ведёт QR', groups: [[null, {
       custom: { label: 'Своя', icon: 'link' }, track: { label: 'Трек', icon: 'note' }, album: { label: 'Альбом', icon: 'album' }, artist: { label: 'Исполнитель', icon: 'person' },
     }]] },
@@ -601,11 +630,13 @@ const SECTIONS = [
     num('cardTextScale', 'Размер текста карточки относительно тоста', 'Текст', 0.5, 1.5, 0.05, '×'),
     { t: 'frame', card: true },
     { t: 'seg', key: 'cardSide', label: 'Расположение и выезд', opts: { auto: 'Авто', ...WALLS } },
-    { t: 'cards', key: 'cardStyle', cols: 3, cap: 'Вид карточки', groups: [[null, {
+    { t: 'cards', key: 'cardStyle', cols: 3, cap: 'Вид карточки',
+      brings: (v, s) => (v === 'sticker' && !s.cardRotate ? { cardRotate: -3 } : v !== 'sticker' && s.cardStyle === 'sticker' && s.cardRotate === -3 ? { cardRotate: 0 } : {}), groups: [[null, {
       toast: { label: 'Как плашка', html: QRD('toast') }, ticket: { label: 'Билет', html: QRD('ticket') }, sticker: { label: 'Наклейка', html: QRD('sticker') },
       minimal: { label: 'Без фона', html: QRD('minimal') }, brackets: { label: 'Уголки', html: QRD('brackets') }, capsule: { label: 'Капсула', html: QRD('capsule') },
     }]] },
     { t: 'select', key: 'cardIdle', label: 'Покачивание карточки', opts: { toast: 'Как у тоста', none: 'Нет', ...Object.fromEntries(Object.entries(IDLE).filter(([k]) => k !== 'none').map(([k, v]) => [k, v.label])) } },
+    [num('idleAmp', 'Сила движения, общая с тостом', 'idle', 0.2, 2.5, 0.1, '×', { when: ownIdle }), num('idleSpeed', 'Скорость движения, общая с тостом', 'speed', 0.3, 3, 0.1, '×', { when: ownIdle })],
     { t: 'seg', key: 'cardTextSource', label: 'Цвет текста карточки', opts: { toast: 'Как у тоста', custom: 'Свой' } },
     [{ t: 'color', key: 'cardTitleColor', label: 'Цвет заголовка', when: (s) => s.cardTextSource === 'custom' }, { t: 'color', key: 'cardSubColor', label: 'Цвет подписи', when: (s) => s.cardTextSource === 'custom' }],
     { t: 'seg', key: 'cardFontSource', label: 'Шрифт текста карточки', opts: { toast: 'Как у тоста', custom: 'Свой' } },
@@ -613,20 +644,20 @@ const SECTIONS = [
     { t: 'font', key: 'cardAFont', cap: 'Шрифт подписи', when: (s) => s.cardFontSource === 'custom' },
     { t: 'check', key: 'cardInherit', label: 'Брать у тоста узор, второй слой и наклон' },
     { t: 'note', text: '**Билет** и **капсула** всегда в строку, **наклейка**, **без фона** и **уголки** столбиком. Фон «без фона» и «уголков» — сам кадр: ставьте их туда, где цвет спокойный.', when: (s) => s.cardStyle !== 'toast' },
-    [num('cardPadding', 'Поля карточки, 0 — как у плашки (авто)', 'Поля', 0, 60, 1, 'px', { zero: 'авто' }), num('cardRadius', 'Скругление карточки, 0 — как у плашки', 'Скругл.', 0, 80, 1, 'px', { zero: 'авто' })],
-    [num('cardRotate', 'Поворот карточки', 'rotate', -15, 15, 0.5, '°'), { t: 'seg', key: 'cardFill', label: 'Фон карточки', opts: { toast: 'Плашки', custom: 'Свой' } }],
-    { t: 'color', key: 'cardFillColor', label: 'Цвет фона карточки', when: (s) => s.cardFill === 'custom' },
-    [{ t: 'cards', key: 'cardLayout', cols: 2, cap: 'Расположение', when: (s) => s.cardStyle === 'toast', groups: [[null, { stack: { label: 'Столбиком', html: QRM(true, true, true) }, side: { label: 'В строку', html: QRM(false, true, true) } }]] },
+    [num('cardPadding', 'Поля карточки, 0 — как у плашки (авто)', 'Поля', 0, 60, 1, 'px', { zero: 'авто' }), num('cardRadius', 'Скругление карточки, 0 — как у плашки', 'Скругл.', 0, 80, 1, 'px', { zero: 'авто', off: noRadius })],
+    [num('cardRotate', 'Поворот карточки', 'rotate', -15, 15, 0.5, '°'), { t: 'seg', key: 'cardFill', label: 'Фон карточки', opts: { toast: 'Плашки', custom: 'Свой' }, off: noFill }],
+    { t: 'color', key: 'cardFillColor', label: 'Цвет фона карточки', when: (s) => s.cardFill === 'custom' && !noFill(s) },
+    [{ t: 'cards', key: 'cardLayout', cols: 2, cap: 'Код и текст', when: (s) => s.cardStyle === 'toast', groups: [[null, { stack: { label: 'Столбиком', html: QRM(true, true, true) }, side: { label: 'В строку', html: QRM(false, true, true) } }]] },
      { t: 'cards', key: 'cardQRStyle', cols: 2, cap: 'Узор QR', groups: [[null, { square: { label: 'Квадраты', html: QRS(false) }, dots: { label: 'Точки', html: QRS(true) } }]] }],
     num('cardQR', 'Размер QR', 'Размер QR', 96, 320, 4, 'px'),
     { t: 'note', text: 'В капсуле с текстом QR выходит меньше выбранного размера.', when: (s) => toastQRSide(s) !== s.cardQR },
     { t: 'note', kind: 'warn', text: 'Телефону будет трудно прочитать QR: **увеличьте размер** или сократите ссылку.', when: qrSmall },
-    [{ t: 'color', key: 'cardInk', label: 'Цвет QR' }, { t: 'color', key: 'cardPaper', label: 'Фон QR' }],
+    [{ t: 'color', key: 'cardInk', label: 'Цвет QR', need: (s) => QR_CONTRAST(s) < 4 }, { t: 'color', key: 'cardPaper', label: 'Фон QR', need: (s) => QR_CONTRAST(s) < 4 }],
     { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
     [num('cardShowSec', 'Сколько висит, 0 — пока не спрячете клавишей или пультом', 'Висит', 0, 120, 1, 'с', { zero: 'всегда' }),
-     num('cardEvery', 'Показывать саму каждые, 0 — только по горячей клавише', 'Каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
+     num('cardEvery', 'Показывать саму каждые, 0 — только по горячей клавише', 'Повторять каждые', 0, 60, 1, 'мин', { zero: 'нет' })],
     { t: 'note', text: 'После первого показа карточка останется на экране. Для повторов укажите длительность в секундах.', when: (s) => s.cardEvery > 0 && !s.cardShowSec },
-    { t: 'note', text: 'Горячая клавиша в OBS: «TunaToast: карточка с QR, показать или спрятать». Анимация появления общая с тостом.' },
+    { t: 'note', text: 'Горячая клавиша в OBS: «TunaToast: QR-карточка, показать или спрятать». С тостом общие анимация и её скорость, тихие сцены и «Вне эфира и записи»: они на вкладке «Тост».' },
   ] },
 ];
 
