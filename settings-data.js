@@ -581,6 +581,8 @@ const SECTIONS = [
     { t: 'curve', key: 'enterCurve', bez: 'enterBezier', ms: 'enterMs', label: 'Кривая появления' },
     { t: 'curve', key: 'exitCurve', bez: 'exitBezier', ms: 'exitMs', label: 'Кривая исчезновения' },
     { t: 'check', key: 'calm', label: 'Статично: без движения после появления' },
+    { t: 'seg', key: 'fps', label: 'Плавность движения', opts: { 30: 'Обычная, 30 к/с', 60: 'Высокая, 60 к/с' } },
+    { t: 'note', text: 'Появление и уход всегда плавные. 60 кадров заметны, только если в OBS тоже стоит 60, и сильнее нагружают компьютер.', when: (s) => s.fps === '60' },
     { t: 'check', key: 'waveOnPause', label: 'Волна движется и на паузе', when: (s) => s.progressStyle === 'wave' && s.progress !== 'none' && !s.calm },
     { t: 'note', text: 'На паузе волна движется ещё 2 секунды, затем тост скрывается.', when: (s) => s.waveOnPause && s.hideOnPause && s.progressStyle === 'wave' && s.progress !== 'none' && !s.calm },
     { t: 'note', kind: 'tip', text: 'Заливка, узор, индикатор, «Покачивание» и свечение стоят на месте. Бегущая строка всё равно движется, иначе длинное название обрежется.', when: (s) => s.calm },

@@ -28,7 +28,7 @@ async function editor(patch, { repo = '', mode = 'ok', body = '' } = {}) {
   });
   await t.call('Fetch.enable', { patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: '*/settings-main.js', requestStage: 'Response' }] });
   await t.go(m.base + '/settings.html');
-  await t.wait(`document.querySelector('#health')?.children.length > 0`);
+  await t.wait(`document.querySelector('#health')?.children.length > 0 && !document.documentElement.classList.contains('opening')`); // hidden until it is put together: nothing takes the focus before
   return { m, t, gh, async close() { check('no script errors', !t.errors.length, t.errors.slice(0, 2)); await t.close(); await m.close(); } };
 }
 

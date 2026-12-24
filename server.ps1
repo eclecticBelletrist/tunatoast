@@ -294,7 +294,7 @@ function Update-State {
     # The cover can arrive a moment after the title, so retry a few polls after a change.
     if ($key -ne $script:ArtKey) {
         $script:ArtKey = $key; $script:ArtTries = 0; $script:ArtSince = [DateTime]::UtcNow
-        $script:ArtBytes = $null; $State.art++; $script:ArtChecked = $false
+        $script:ArtBytes = $null; $State.art++; $script:ArtChecked = 0
     }
     # six quick tries, then every 5 s for a minute while the same track plays
     $age = ([DateTime]::UtcNow - $script:ArtSince).TotalSeconds
@@ -305,9 +305,9 @@ function Update-State {
         if ($got) { Log "обложка: $([math]::Round($script:ArtBytes.Length / 1KB)) КБ, $script:ArtType, попытка $script:ArtTries" }
         elseif ($script:ArtTries -eq 6) { Log 'обложка: Spotify пока не отдал картинку, пробую ещё минуту' 'warn' }
     }
-    # right after a change Windows can still hand over the previous cover: look once more
-    elseif ($script:ArtBytes -and -not $script:ArtChecked -and $age -ge 2) {
-        $script:ArtChecked = $true
+    # right after a change Windows can still hand over the previous cover: look again after 0.4, 1 and 2 s
+    elseif ($script:ArtBytes -and $script:ArtChecked -lt 3 -and $age -ge (0.4, 1, 2)[$script:ArtChecked]) {
+        $script:ArtChecked++
         try { $null = Read-Cover $props } catch { Log "обложка: ошибка чтения: $_" 'warn' }
     }
 }
@@ -412,15 +412,18 @@ function On-Spice([string]$text) {
     switch ([string]$m.type) {
         'hello' { Log "Spicetify подключён: $(if ($m.spotify) { "Spotify $($m.spotify), " })расширение v$($m.ext). Читаю из Spotify, а не из Windows" }
         'state' {
+            $was = $script:SpiceState.next
             $script:SpiceState = $m; $script:SpiceAt = [DateTime]::UtcNow; $script:SpiceFresh = $true
             $key = [string]$m.uri
             if ($key -and $key -ne $script:ArtKey) {
                 $script:ArtKey = $key; $script:ArtBytes = $null; $State.art++
                 if ($SpiceCover -and $SpiceCover.key -eq $key) { $script:ArtBytes = $SpiceCover.bytes; $script:ArtType = $SpiceCover.type }
+                # the track that was next: its picture is here already, so the toast enters with it. The one Spotify sends for the track itself still follows
+                elseif ($NextArt -and $was -and $was.cover -ceq $NextArt.url -and $was.title -ceq [string]$m.title -and $was.artist -ceq [string]$m.artist) { $script:ArtBytes = $NextArt.bytes; $script:ArtType = $NextArt.type }
             }
         }
         'nextcover' {
-            # the small picture of the next track, for the dock only
+            # the picture of the next track: for the dock, and for the toast once that track begins
             $data = [string]$m.data
             if ([string]$m.url -notmatch $SpicePicture -or -not $data -or $data.Length -gt 1400000) { return }
             try {
@@ -444,7 +447,8 @@ function On-Spice([string]$text) {
 
 function Set-SpiceCover([byte[]]$bytes, [string]$type, [string]$note = '') {
     if ($type -notmatch '^image/(jpeg|png|webp|gif)$') { $type = 'image/jpeg' }
-    $script:ArtBytes = $bytes; $script:ArtType = $type; $State.art++; $script:CoverJob = $null
+    if (-not [WsMask]::Same($bytes, $script:ArtBytes)) { $State.art++ }   # the same as the one sent ahead: nothing to load again
+    $script:ArtBytes = $bytes; $script:ArtType = $type; $script:CoverJob = $null
     $script:SpiceCover = @{ key = $script:ArtKey; bytes = $bytes; type = $type }
     Log "обложка из Spotify: $([math]::Round($bytes.Length / 1KB)) КБ$note"
 }

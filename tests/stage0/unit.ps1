@@ -6,6 +6,9 @@ foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Languag
   if ($f.Name -notin $skip) { . ([scriptblock]::Create(($f.Extent.Text -replace "\(\[Windows\.[A-Za-z.]+\]\)", '($null)'))) }
 }
 $SpicePicture = [regex]::Match($src, "(?m)^\`$SpicePicture = '(.*)'").Groups[1].Value
+# the helper is taken from server.ps1 itself, so the test checks the shipped definition
+$wsDef = [regex]::Match($src, "(?m)^Add-Type -TypeDefinition '(public static class WsMask .*)'\s*$").Groups[1].Value
+Add-Type -TypeDefinition $wsDef -ErrorAction SilentlyContinue
 function Await($op, $type) { return $op }
 function Start-Read($op, $type) { if ($global:Broken) { $t = New-Object 'System.Threading.Tasks.TaskCompletionSource[object]'; $t.SetException((New-Object Exception 'broker')); return $t.Task }; if ($global:Hang) { return (New-Object 'System.Threading.Tasks.TaskCompletionSource[object]').Task }; return [System.Threading.Tasks.Task]::FromResult([object]$op) }
 function Read-Cover($p) { return $false }
@@ -85,12 +88,14 @@ $ArtLast = [DateTime]::UtcNow.AddSeconds(-6); Update-State
 Check 'a later try after 5 s' ($ArtTries -eq 7)
 $ArtLast = [DateTime]::UtcNow.AddSeconds(-6); $ArtSince = [DateTime]::UtcNow.AddSeconds(-61); Update-State
 Check 'no tries after a minute' ($ArtTries -eq 7)
-# the cover is read once more 2 s after a change: Windows can hand over the previous track's
+# the cover is read again 0.4, 1 and 2 s after a change: Windows can hand over the previous track's
 function Read-Cover($p) { $script:ArtReads++; $script:ArtBytes = [byte[]]@(1); return $true }
 $ArtReads = 0; $global:Track.title = 'Song E'; Update-State; Update-State
 Check 'one cover read right after a change' ($ArtReads -eq 1)
-$ArtSince = [DateTime]::UtcNow.AddSeconds(-3); Update-State; Update-State
-Check 'one more after 2 s, then none' ($ArtReads -eq 2)
+$ArtSince = [DateTime]::UtcNow.AddSeconds(-0.5); Update-State; Update-State
+Check 'one more after 0.4 s' ($ArtReads -eq 2)
+$ArtSince = [DateTime]::UtcNow.AddSeconds(-3); 1..4 | ForEach-Object { Update-State }
+Check 'two more by 2 s, then none' ($ArtReads -eq 4)
 # Windows gives the next track's length a moment before its title
 $global:Track.title = 'Song F'; $global:Track.len = 200000; Update-State
 $global:Track.len = 150000; $global:Track.pos = 0; Update-State
@@ -119,6 +124,16 @@ SpiceNext ([pscustomobject]@{ title = 'X'; artist = ''; cover = 'https://i.scdn.
 Check 'next: the picture of another track is not shown' ($State.next.title -eq 'X' -and $State.next.cover -eq '')
 $was = $NextArt.url; NextPic 'http://evil.example/p.png'; NextPic 'https://i.scdn.co/image/huge' ('A' * 1500000); NextPic 'https://i.scdn.co/image/bad' '!!!'
 Check 'next: a foreign, huge or broken picture is not taken' ($NextArt.url -eq $was)
+# the track that was next begins: its picture is there at once, and the same one sent again for it is not loaded twice
+function Begin($title, $uri) { $script:Spice = @{ seen = [DateTime]::UtcNow }; On-Spice (@{ type = 'state'; hasTrack = $true; playing = $true; title = $title; artist = 'N'; uri = $uri } | ConvertTo-Json -Compress); $script:Spice = $null }
+SpiceNext $q; $art = $State.art; Begin 'After' 'spotify:track:after'
+Check 'next: once it begins, its cover is there with the title' ($ArtBytes.Length -eq 8 -and $ArtType -eq 'image/png' -and $State.art -eq $art + 1)
+Set-SpiceCover ([Convert]::FromBase64String('iVBORw0KGgo=')) 'image/png'
+Check 'next: the same picture again is no news' ($State.art -eq $art + 1)
+Set-SpiceCover ([byte[]]@(1, 2, 3)) 'image/png'
+Check 'next: another one is' ($State.art -eq $art + 2 -and $ArtBytes.Length -eq 3)
+SpiceNext $q; Begin 'Someone else' 'spotify:track:jump'
+Check 'next: a jump to another track does not borrow it' ($null -eq $ArtBytes)
 SpiceNext $null
 Check 'next: an old extension or an empty queue leaves nothing' ($null -eq $State.next)
 SpiceNext $q; SpiceNext $q $true
@@ -199,10 +214,7 @@ $j = Font 404 'font/woff2' $false; $out = [System.Text.Encoding]::ASCII.GetStrin
 Check 'fonts: an error answer is a 502' ($out -match '^HTTP/1.1 502' -and -not (Test-Path $j.file) -and $j.client.closed)
 Remove-Item -Recurse -Force $FontCache -ErrorAction SilentlyContinue
 # ---- Spicetify: who may connect, and what the frame reader does with odd input
-# the helper is taken from server.ps1 itself, so the test checks the shipped definition
-$wsDef = [regex]::Match($src, "(?m)^Add-Type -TypeDefinition '(public static class WsMask .*)'\s*$").Groups[1].Value
 Check 'the C# helper is found in server.ps1' ($wsDef -like '*Same(byte*')
-Add-Type -TypeDefinition $wsDef -ErrorAction SilentlyContinue
 $cx = [byte[]](1..200); $cy = [byte[]]$cx.Clone(); $cz = [byte[]]$cx.Clone(); $cz[199] = 0
 Check 'cover compare: the same bytes are the same' ([WsMask]::Same($cx, $cy))
 Check 'cover compare: one byte apart at the same length differs' (-not [WsMask]::Same($cx, $cz))

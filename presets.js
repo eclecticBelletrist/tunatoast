@@ -43,6 +43,7 @@ const SETTINGS = {
   cleanTitle:         { def: true, own: true },
   calm:               { def: false, own: true },
   waveOnPause:        { def: false, own: true },
+  fps:                { def: '30', own: true }, // of what moves without end; the entrance and the exit are always smooth
   // the plate
   fit:                { def: 'fixed' },
   width:              { def: 420, min: 200, max: 760 }, // the limits and the default of «Тихий» are also in saved_look(), tunatoast.lua

@@ -1,4 +1,5 @@
 // ---- template drawer and the style icon
+let openedNow; const opened = new Promise((r) => (openedNow = r)); // the editor is put together and shown (settings-main.js)
 const SLEEVE = ['#e0629f', '#4fcfc2', '#f6d44c'];
 const hx = (h) => { h = String(h || '#000').replace('#', ''); if (h.length === 3) h = [...h].map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 const rgbaOf = (h, a = 1) => `rgba(${hx(h).join(',')},${a})`;
@@ -52,7 +53,7 @@ function styleIcon(s, z = 1) {
       pic = `<i class="cv" style="color:${accent};${ringed}${frameCss}">${TOAST_LIVE[s.live] ? `<span class="lv ${s.live}" style="--accent:${accent}">${TOAST_LIVE[s.live]}</span>` : svg('note')}</i>`;
     } else pic = `<i class="cv" style="${cv};${ringed}${frameCss}"></i>`;
   }
-  loadToastFont(s.tFont);
+  opened.then(() => loadToastFont(s.tFont)); // a dozen fonts for the list of templates: not before the editor itself is up
   const boxed = (r) => (s[r + 'Box'] === 'box' ? `background:${s[r + 'BoxColor']};` : '');
   const title = `<em style="font-family:'${s.tFont}','Golos Text',sans-serif;font-weight:${s.tWeight ?? 700};color:${s.textColor};${boxed('t')}${s.tItalic ? 'font-style:italic;' : ''}${s.tStroke > 0 ? `-webkit-text-stroke:1px ${s.tStrokeColor};` : ''}${s.tShadow === 'hard' ? `text-shadow:2px 2px 0 ${s.tShadowColor};` : s.tShadow === 'soft' ? 'text-shadow:0 2px 4px #000;' : ''}">${s.tUpper ? 'АА' : 'Аа'}</em>`;
   const col = s.progressFill === 'custom' ? s.progressColor : accent;

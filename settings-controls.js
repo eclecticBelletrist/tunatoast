@@ -965,8 +965,9 @@ const CONTROL = {
       } else { node.style.clipPath = 'none'; node.style.borderRadius = r.map((x) => x + 'px').join(' '); }
     };
     // the same geometry as layoutShape() in toast.html
+    let w = 150; // told by the observer: reading it here would lay the whole form out on every edit
     const draw = () => {
-      const w = mini.clientWidth || 150, max = Math.min(w, H) / 2;
+      const max = Math.min(w, H) / 2;
       const r = KEYS.map((k) => S[k] / 100 * max);
       shape(mini, w, H, r);
       const m = H - 2 * P;
@@ -984,7 +985,7 @@ const CONTROL = {
         h.style.top = (i < 2 ? d : H - d) + 'px';
       });
     };
-    new ResizeObserver(draw).observe(mini);
+    new ResizeObserver(() => { w = mini.clientWidth || 150; draw(); }).observe(mini);
     return [box, () => {
       fields.forEach((sync) => sync());
       round.setAttribute('aria-pressed', S.corner === 'round');

@@ -110,6 +110,9 @@
   .under { position: absolute; inset: 0; z-index: -1; background: var(--under); transform: var(--under-move); opacity: var(--u-o); filter: blur(var(--u-blur)); }
   .sdw { position: absolute; inset: calc(var(--sd-spread) * -1); z-index: -3; opacity: var(--sd-o); filter: blur(calc(var(--sd-blur) / 2)); transform: translate(var(--sd-x), var(--sd-y)); }
   .sdw i { position: absolute; inset: 0; background: var(--sd-c); }
+  /* the shadow of a plain plate, see ownShadow(): close to it and further away */
+  .cast { position: absolute; z-index: -3; }
+  .cast i { position: absolute; inset: 0; border-radius: inherit; transition: background-color var(--enter) var(--ease-enter); }
   .glow { position: absolute; inset: calc(var(--glow-spread) * -1); z-index: -2; filter: blur(var(--glow-size)); opacity: var(--glow-strength); }
   .glow i { position: absolute; inset: 0; overflow: hidden; background: var(--glow-bg); }
   .glow.palette i::before { content: ''; position: absolute; inset: -60%; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1));
@@ -294,6 +297,8 @@
   .card.idle-glint .qr::after { background-image: linear-gradient(105deg, transparent 45%, rgb(255 255 255 / calc(var(--gl-a) * 1.8)) 50%, transparent 55%); animation: i-glint-c var(--gl-dur) ease-in-out .18s infinite; border-radius: inherit; }
   .card.calm *, .card.calm *::before, .card.calm *::after { animation: none !important; }
   .toast.calm { animation: none !important; }
+  /* gone from the screen: nothing in it may loop, or a hidden source draws for nobody (set by tick). Any new effect inside the toast or the card stops here too */
+  [data-rest] *, [data-rest] *::before, [data-rest] *::after { animation-play-state: paused !important; }
   /* calm: the card only enters and leaves; nothing loops (long lines still scroll, or they would be cut) */
   .calm *:not(.run):not(.marquee), .calm *::before, .calm *::after { animation: none !important; }
   .marquee .run { animation: marquee var(--marquee-time) linear 1s infinite alternate; }
@@ -371,6 +376,7 @@
   <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="sg" x2="1" y2="1"><stop offset="0" style="stop-color: var(--c1)"/>
     <stop offset=".5" style="stop-color: var(--c2)"/><stop offset="1" style="stop-color: var(--c3)"/></linearGradient></defs></svg>
   <div class="idlebox">
+  <div class="cast hidden"><i></i><i></i></div>
   <div class="sdw hidden"><i></i></div>
   <div class="glow"><i></i></div>
   <div class="under"></div>
@@ -583,7 +589,7 @@ function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim
   return {
     '--from': T(from), '--pose': T(), '--origin': origin,
     '--clip': open, '--clip-from': clip, '--o-from': o,
-    '--fx': `blur(0px) ${fx}`, '--fx-from': `blur(${blur}px) ${fx}`,
+    '--fx': fx ? `blur(0px) ${fx}` : 'none', '--fx-from': fx || blur ? `blur(${blur}px) ${fx}` : 'none',
     '--ease-enter': toastEasing(S.enterCurve, S.enterBezier), '--ease-exit': toastEasing(S.exitCurve, S.exitBezier),
     '--enter': S.enterMs + 'ms', '--exit': S.exitMs + 'ms',
     ...(aim.on && to ? { '--to': T(to), '--o-to': oTo, '--clip-to': clipTo, '--origin-to': originTo || origin }
@@ -665,13 +671,26 @@ function patternInk() {
 }
 // Everything that depends on the cover palette as well as on the settings.
 let FX = '';
+// A drop-shadow on the whole toast is made anew with every picture, whatever moves inside. When the shape is a whole rounded plate and
+// nothing sticks out of it, blurred plates behind it draw the same and cost nothing while they stand still.
+const ownShadow = () => S.shadow && !S.shadowSpread && !S.glow && !S.underOn && S.corner !== 'cut' && S.bg !== 'none' && (DYNAMIC.includes(S.bg) || S.bgOpacity >= 0.9) &&
+  (!S.borderWidth || S.borderStyle === 'solid') && !(S.progress === 'outline' && S.progressHead !== 'none');
 function setMotion() {
-  const vars = motion(FX);
+  const vars = motion(ownShadow() ? '' : FX);
   // A rotated or skewed resting pose must not pivot when the entrance wall changes.
   if (S.rotate || S.skew) vars['--origin'] = vars['--origin-to'] = 'center';
   if (passed) for (const [k, end] of [['--from', '--to'], ['--o-from', '--o-to'], ['--clip-from', '--clip-to'], ['--origin', '--origin-to']]) vars[k] = vars[end];
   vars['--ease-gone'] = aim.on ? vars['--ease-exit'] : 'ease-in'; // onward it fades by the way it has gone, or the movement would not be seen
   for (const k in vars) el.style.setProperty(k, vars[k]);
+}
+function castShadow() {
+  const n = $('.cast'), on = ownShadow();
+  n.classList.toggle('hidden', !on);
+  if (!on) return;
+  const c = S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor), o = S.shadowOpacity * (DYNAMIC.includes(S.bg) ? 1 : S.bgOpacity);
+  [[0, 1, S.shadowBlur > 0 ? 2 : 0, S.shadowBlur > 0 ? 0.5 : 0], [S.shadowX, S.shadowY, S.shadowBlur, 1]].forEach(([x, y, blur, k], i) => {
+    Object.assign(n.children[i].style, { background: rgba(c, o * k), transform: `translate(${x}px, ${y}px)`, filter: blur ? `blur(${blur}px)` : 'none' });
+  });
 }
 function paint() {
   const fx = [];
@@ -686,6 +705,7 @@ function paint() {
   if (S.patternSource === 'cover') $('.pattern').style.setProperty('--pat-bg', toastPattern(S.pattern, patternInk(), S.patternSize).bg);
   el.style.setProperty('--sd-c', rgba(S.shadowTint === 'cover' ? PAL[0] : rgbOf(S.shadowColor), 1));
   FX = fx.join(' ');
+  castShadow();
   setMotion();
   const vars = {};
   PAL.forEach((c, i) => { vars[`--c${i + 1}`] = rgba(c, 1); });
@@ -872,6 +892,8 @@ function paintSettings() {
   el.style.setProperty('--dim-o', S.dimOpacity);
   renderCard();
   settingsChanged();
+  tick();
+  pace();
 }
 
 // ---- corners. A radius is a share of the largest possible one: 100 = half the short side, a
@@ -921,6 +943,9 @@ function layoutShape() {
   const r = [S.rTL, S.rTR, S.rBR, S.rBL].map((p) => p / 100 * max);
   setCorners(plate, w, h, r);
   setCorners($('.under'), w, h, r);
+  const out = S.borderWidth ? { outside: S.borderWidth, center: S.borderWidth / 2, inside: 0 }[S.borderAlign] : 0; // the outline casts a shadow too
+  $('.cast').style.inset = -out + 'px';
+  $('.cast').style.borderRadius = r.map((x) => x + (x && out) + 'px').join(' ');
   const sd = $('.sdw'), ss = S.shadowSpread;
   sd.classList.toggle('hidden', !(S.shadow && ss > 0));
   setCorners(sd.firstElementChild, w + 2 * ss, h + 2 * ss, r.map((x) => x + ss * (S.corner === 'cut' ? CUT_K : 1)));
@@ -930,6 +955,8 @@ function layoutShape() {
   // outline: outside, centred on or inside the edge
   const svg = $('.stroke'), path = svg.lastElementChild, bw = S.borderWidth;
   svg.classList.toggle('hidden', !(bw > 0));
+  const grad = $('#sg');
+  grad.querySelector('animateTransform')?.remove();
   if (bw > 0) {
     svg.setAttribute('width', w);
     svg.setAttribute('height', h);
@@ -943,10 +970,9 @@ function layoutShape() {
     path.style.stroke = { custom: S.borderColor, accent: S.accent, cover: 'var(--c1)', palette: 'url(#sg)' }[S.borderSource];
     path.style.setProperty('--dash', S.borderStyle === 'solid' ? 0 : bw * (S.borderStyle === 'dashed' ? 5 : 2));
     path.classList.toggle('march', S.borderMotion === 'march' && S.borderStyle !== 'solid');
-    const grad = $('#sg');
-    grad.querySelector('animateTransform')?.remove();
     if (S.borderMotion === 'spin' && S.borderSource === 'palette') {
-      grad.insertAdjacentHTML('beforeend', '<animateTransform attributeName="gradientTransform" type="rotate" from="0 .5 .5" to="360 .5 .5" dur="4s" repeatCount="indefinite"/>');
+      grad.insertAdjacentHTML('beforeend', `<animateTransform attributeName="gradientTransform" type="rotate" dur="4s" repeatCount="indefinite" ${S.fps === '60' ? 'from="0 .5 .5" to="360 .5 .5"' // not CSS: pace() does not see it
+        : `calcMode="discrete" values="${Array.from({ length: 120 }, (_, i) => i * 3 + ' .5 .5').join(';')}"`}/>`);
     }
   }
 
@@ -965,7 +991,7 @@ function layoutShape() {
   layoutTrace($('.pring'), m, m, square ? mr.map((x) => Math.min(x, m / 2)) : Array(4).fill(m / 2), -(3 + S.progressSize / 2),
     square && S.corner === 'cut', S.progress === 'ring' && S.media !== 'none');
 }
-new ResizeObserver(layoutShape).observe($('.plate'));
+new ResizeObserver(() => { layoutShape(); tick(); }).observe($('.plate'));
 
 // pixel cover: the image squeezed into N×N and stretched back without smoothing
 function drawPixels() {
@@ -1008,7 +1034,7 @@ function extractPalette(img) {
   } catch { return null; } // a cover from another origin cannot be read
 }
 // the note means «there is no cover», so it waits: between two tracks the cover is often just late
-let coverSrc = null, noteTimer = 0;
+let coverSrc = null, noteTimer = 0, coverAt = 0;
 function noteLater() {
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => $('.art').classList.add('empty'), 1500);
@@ -1106,6 +1132,7 @@ function render(raw) {
       l1.style.setProperty('--ticker-time', l1.firstElementChild.scrollWidth / 2 / 40 + 's');
     } else { fitMarquee(l1); fitMarquee(l2); }
     layoutShape();
+    tick();
   });
 }
 
@@ -1393,11 +1420,13 @@ function onTrack(t) {
   if (changed) {
     hiddenKey = '';
     unannounced = t.key;
+    coverAt = performance.now();
     render(t);
     log(`трек: ${t.title}${t.artist ? ' — ' + t.artist : ''}${t.durationMs ? ' (' + fmt(t.durationMs) + ')' : ''}`);
     midDone = t.durationMs && t.positionMs / t.durationMs > 0.45 ? t.key : '';
     if (S.cardSource !== 'custom') renderCard();
   } else setCover(t.cover); // the cover can come a poll after the title
+  tick(); // the position may have jumped
   followLink();
 
   if (!t.playing) {
@@ -1913,7 +1942,7 @@ function drawWave(bar, p, now) {
   const target = !S.calm && (cur.playing || S.waveOnPause) && p < 0.95 ? 1 : 0;
   if (target !== st.to) Object.assign(st, { from: st.a, to: target, t0: now });
   const k = Math.min(1, (now - st.t0) / 500);
-  st.a = st.from + (st.to - st.from) * (st.to > st.from ? AMP_UP(k) : AMP_DOWN(k));
+  st.a = k < 1 ? st.from + (st.to - st.from) * (st.to > st.from ? AMP_UP(k) : AMP_DOWN(k)) : st.to; // exactly: a flat wave stops asking for frames
   const L = 10 * t, phase = (now / 1000 * L) % L;
   const round = S.progressCaps === 'round' ? t / 2 : 0, x0 = round, x1 = p * W - round;
   const A = 0.75 * t * st.a * Math.min(1, (x1 - x0) / (1.5 * L)); // a short stretch ripples less, so the wave grows with the track
@@ -1942,28 +1971,60 @@ function drawWave(bar, p, now) {
 }
 
 const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-// Frames are asked for only while the toast is on screen: asking costs a hidden source 1–2% of a thread.
-// The way out counts too: without the requests OBS 28 repeats frames of it.
-let ticking = false, shownLast = -Infinity;
-function tickProgress() {
-  const shown = EMBED || el.classList.contains('show');
-  if (shown) shownLast = performance.now();
-  ticking = shown || performance.now() - shownLast < S.exitMs + 500;
-  if (!ticking) return;
-  requestAnimationFrame(tickProgress);
-  if (!shown || !cur || !(cur.durationMs > 0)) return;
+// Frames are asked for only while something moves by script: the entrance, the exit (without the requests OBS 28 repeats frames of them) and the wave.
+// In between the progress waits for the moment it has something new to draw, and hidden nothing runs at all: asking costs 1–2% of a thread, and more
+// with the picture made anew each time.
+let turned = -Infinity, frame = 0, timer = 0;
+const stage = ONLY === 'card' ? card : el; // what this page shows
+function tick() {
+  cancelAnimationFrame(frame); clearTimeout(timer);
+  const shown = EMBED || stage.classList.contains('show'), moving = performance.now() - turned < (shown ? Math.max(S.enterMs, 900) : S.exitMs) + 500; // 900: the colours and the fading at rest
+  const rest = !shown && !moving;
+  if (rest !== stage.hasAttribute('data-rest')) {
+    stage.toggleAttribute('data-rest', rest);
+    $('#sg').ownerSVGElement[rest ? 'pauseAnimations' : 'unpauseAnimations'](); // the turning outline is not CSS
+    if (!rest) pace();
+  }
+  if (rest) return;
+  const wait = shown && cur && cur.durationMs > 0 && ONLY !== 'card' ? drawProgress() : Infinity; // ms until there is something new
+  if (moving || (S.fps === '60' && wait < 34)) frame = requestAnimationFrame(tick);
+  else if (wait < Infinity) timer = setTimeout(tick, (S.fps === '60' ? wait : Math.max(wait, STEP - performance.now() % STEP)) + 1);
+}
+// What costs is the number of new pictures, not the effect: whatever moves without end goes at 30 steps a second, unless «Плавность» asks for 60.
+// The steps are laid on one grid, so that everything moving shares a picture. The entrance and the exit are short and always smooth.
+const STEP = 1000 / 30;
+function pace() {
+  for (const a of document.getAnimations()) {
+    const { duration, iterations } = a.effect.getTiming();
+    if (iterations !== Infinity) continue;
+    const steps = Math.round(duration / STEP);
+    a.effect.updateTiming({ easing: S.fps !== '60' && steps ? `steps(${steps})` : 'linear' });
+    if (S.fps !== '60') a.ready.then(() => { const on = Math.round(a.startTime / STEP) * STEP; if (a.startTime !== null && Math.abs(a.startTime - on) > 0.1) a.startTime = on; }, () => {}); // cancelled: a new one has its own turn
+  }
+}
+document.addEventListener('animationstart', pace); // one that came later: a long title, another icon
+function drawProgress() {
   const pos = Math.min(cur.durationMs, cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0));
   const p = pos / cur.durationMs;
+  let wait = cur.playing ? Math.min(1000 - pos % 1000, (cur.durationMs - pos) % 1000 + 1) : Infinity; // the next second, played or left
   // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
   // this looks the same as every frame at a fraction of the work. --p goes on the pieces themselves,
   // since on the card it would restyle the whole card.
-  const moved = (n, len) => { const px = p * len; if (Math.abs(px - n.px) < 0.25) return false; n.px = px; return true; };
+  const moved = (n, len) => {
+    const px = p * len, go = !(Math.abs(px - n.px) < 0.25);
+    if (go) n.px = px;
+    if (cur.playing && len) wait = Math.min(wait, (n.px + 0.25 - px) / len * cur.durationMs);
+    return go;
+  };
   const now = performance.now();
   for (const n of document.querySelectorAll('.pbar:not(.hidden), .wash:not(.hidden)')) {
     const go = moved(n, n.clientWidth);
     if (go) n.style.setProperty('--p', p.toFixed(5));
     // the wave runs every frame while it ripples; flat and still, it waits like the rest
-    if (n.classList.contains('s-wave') && (go || !n.amp || n.amp.a || n.amp.to)) drawWave(n, p, now);
+    if (n.classList.contains('s-wave')) {
+      if (go || !n.amp || n.amp.a || n.amp.to) drawWave(n, p, now);
+      if (n.amp.a || n.amp.to) wait = 0;
+    }
   }
   for (const tr of document.querySelectorAll('.ptrace:not(.hidden)')) {
     if (!tr.len || !moved(tr, tr.len)) continue;
@@ -1980,9 +2041,15 @@ function tickProgress() {
   const t1 = split ? rest : { elapsed: fmt(pos), both: `${fmt(pos)} / ${fmt(cur.durationMs)}`, left: rest, none: '' }[S.time];
   if ($('.t0').textContent !== t0) $('.t0').textContent = t0;
   if ($('.t1').textContent !== t1) $('.t1').textContent = t1;
+  return pos < cur.durationMs ? wait : Infinity;
 }
-const wakeProgress = () => { if (!ticking) tickProgress(); };
-new MutationObserver(wakeProgress).observe(el, { attributes: true, attributeFilter: ['class'] });
+let up = false;
+new MutationObserver(() => { // the class also changes while it is away: that wakes nothing
+  const was = up; up = stage.classList.contains('show');
+  if (up || was) turned = performance.now();
+  tick();
+}).observe(stage, { attributes: true, attributeFilter: ['class'] });
+tick();
 
 
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
@@ -2041,7 +2108,8 @@ async function poll() {
     cmdN = n; cmdGen = gen;
     relayed(now.script);
   } catch (e) { if (e.message !== pollErr) { pollErr = e.message; log(`опрос не удался: ${pollErr}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
-  setTimeout(poll, 500);
+  // the cover comes a moment after its title: ask often until it is here. A track without one stops being asked about after 3 s
+  setTimeout(poll, cur && cur.playing && $('.art').classList.contains('loading') && performance.now() - coverAt < 3000 ? 100 : 500);
 }
 
 // ---- demo mode

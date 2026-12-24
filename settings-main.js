@@ -319,7 +319,21 @@ const ready = [frame, qrFrame].map(f => f.contentDocument?.readyState === 'compl
   ? Promise.resolve() : new Promise(resolve => f.addEventListener('load', resolve, { once: true })));
 frame.addEventListener('load', push);
 qrFrame.addEventListener('load', push);
-Promise.all([...ready, load()]).then(() => {
+// the toast of the splash flies to the one in the preview while the editor appears around it; everything can be used at once
+function reveal() {
+  document.documentElement.classList.remove('opening');
+  const splash = document.querySelector('.splash'), to = document.getElementById('toastEntry').getBoundingClientRect(), still = reducedMotion.matches || !to.width;
+  const fade = (e, from, to, duration, delay = 0) => e.animate({ opacity: [from, to] }, { duration, delay, easing: 'ease-out', fill: 'both' });
+  const shown = [...document.querySelectorAll('.top, .app')].map((e) => fade(e, 0, 1, still ? 150 : 300));
+  if (!still) {
+    for (const e of splash.children) fade(e, 1, 0, 240); // its words are gone before it lands, so that they do not lie on the real ones
+    shown.push(fade(frame, 0, 1, 60, 280));
+    splash.animate({ transform: `translate(${to.x + to.width / 2 - innerWidth / 2}px, ${to.y + to.height / 2 - innerHeight / 2}px) scale(${to.width / splash.offsetWidth}, ${to.height / splash.offsetHeight})` }, { duration: 360, easing: 'cubic-bezier(.3, 0, .1, 1)', fill: 'forwards' });
+  }
+  fade(splash, 1, 0, 150, still ? 0 : 320).onfinish = () => { splash.remove(); for (const x of shown) x.cancel(); openedNow(); };
+}
+const settled = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1000))]); // the editor's own font changes the widths
+Promise.all([...ready, load(), settled]).then(() => {
   for (const source of [frame, qrFrame]) {
     const doc = source.contentDocument;
     const style = doc.createElement('style');
@@ -336,5 +350,6 @@ Promise.all([...ready, load()]).then(() => {
   }
   push();
   send({ type: 'cmd', cmd: 'card.show' });
+  requestAnimationFrame(() => requestAnimationFrame(reveal)); // the preview has drawn them
 });
 loadUser();
