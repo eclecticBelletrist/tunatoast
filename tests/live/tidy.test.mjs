@@ -1,6 +1,6 @@
 // «clean titles» in the toast against srv.mjs: what is cut from a title and what stays
 import { OUT } from '../out.mjs';
-import { chromium, mock } from '../lib.mjs';
+import { chromium, mock, until } from '../lib.mjs';
 const BASE = (await mock()).base;
 const ch = await chromium(), port = ch.port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +13,7 @@ try {
   let id = 0; const pending = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
   const call = (method, params) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (e) => (await call('Runtime.evaluate', { expression: e, returnByValue: true })).result.result.value;
-  await sleep(1000);
+  await until(async () => (await ev(`document.readyState === 'complete' && typeof tidy === 'function' && typeof applySettings === 'function'`)) === true);
   const tidied = (title, artist) => ev(`JSON.stringify((({ title, artist }) => [title, artist])(tidy(${JSON.stringify({ title, artist })})))`);
   for (const [name, title, artist, want] of [
     ['«With Myself» is part of the title', 'Dancing (With Myself)', 'Billy Idol', ['Dancing (With Myself)', 'Billy Idol']],
