@@ -491,6 +491,9 @@ add('card auto side', { settings: { ...quick, exitMs: 200, cardSide: 'auto', ani
   await put(1280, 0, 0, 560, 'Чат', true); await is('and in from the right side', 'r,1,0,1,true');
 });
 
+// how long the card stays in the picture after `act` sends it away, ms
+const leaves = (t, exit, act) => t.ev(`(async () => { ${act} const t = performance.now(); while (getComputedStyle(card).visibility === 'visible' && performance.now() - t < ${exit} * 4) await new Promise((r) => setTimeout(r, 10)); return Math.round(performance.now() - t); })()`);
+
 // both at one place: the card stands on the toast's line and makes way for it
 add('one place for two', { settings: { ...quick, exitMs: 200, side: 'auto', anchor: 'auto', cardSide: 'auto', animation: 'slide', cardShowSec: 0, cardLink: 'https://t.me/x', showMode: 'change', showSec: 0 }, only: 'toast' }, async (s) => {
   const c = await s.open('/toast.html?only=card'), T = { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260 }, C = { l: 1280, r: 0, t: 560, b: 0, w: 640, h: 520 };
@@ -506,6 +509,11 @@ add('one place for two', { settings: { ...quick, exitMs: 200, side: 'auto', anch
   await tell({ ...T, l: 640, r: 640 }, { ...C, l: 640, r: 640 }); await is('both moved to the bottom while it is away: the card is on the new line', (ct, cb, tt, tb) => near(cb, tb) && tb > 1030, 5000);
   await tell(T, C);
   await s.t.key('toast.show'); await is('and up again', (ct, cb, tt) => near(cb, tt - 12));
+  // the toast comes up while the card is on its way out: the card goes on leaving from where it is
+  await s.t.key('toast.hide'); await is('alone on its line', (ct, cb, tt, tb, on) => on && near(cb, tb)); await sleep(400);
+  const away = await leaves(c, 200, `dispatchEvent(new CustomEvent('tunaToast:command', { detail: { cmd: 'card.hide' } })); toastSays = { ...toastSays, up: true, at: Date.now() }; makeWay();`);
+  s.check('the toast comes while the card leaves: it is not cut off', away > 150, away);
+  await c.key('card.show'); await s.t.key('toast.show'); await is('both are up again', (ct, cb, tt, tb, on) => on && near(cb, tt - 12));
   await tell({ ...T, t: 0, b: 820 }, { ...C, t: 0, b: 560 }, 'Вверху'); await is('at the top it steps down', (ct, cb, tt, tb) => near(ct, tb + 12));
   await tell(T, C, 'Игра'); await s.each((x) => x.ev(`applySettings({ ...S, size: .8, rotate: 0, cardRotate: 4 }); 0`)); // the plate's margin follows its size, the card's does not
   const ends = async () => [await c.ev('card.offsetLeft + card.offsetWidth + parseFloat(card.style.getPropertyValue("--over"))'), await s.t.ev('(el.offsetLeft + el.offsetWidth) * stageScale')];
@@ -550,6 +558,9 @@ add('card onward', { settings: { ...quick, exitMs: 300, exitTo: 'on', animation:
   const x = () => s.t.ev(`new DOMMatrix(getComputedStyle(card).transform).e`);
   await s.t.key('card.hide'); await sleep(600); s.check('in from the right, out to the left', await x() < -5, await x());
   await s.t.key('card.show'); await sleep(40); const back = await x(); s.check('and in from the right again', back >= 0, back);
+  // OBS 28 (Chromium 103) hands «0.0px» back as «0px»: the round every two seconds must not take that for a move and cut the card off
+  await sleep(500); const ms = await leaves(s.t, 300, `card.style.setProperty('--aside', '0px'); cardHide('пульт'); await new Promise((r) => setTimeout(r, 60)); makeWay();`);
+  s.check('leaves to the end when the round comes', ms > 200, ms);
 });
 
 // «Дальше по ходу»: in by one edge, out by the other, in by the first again

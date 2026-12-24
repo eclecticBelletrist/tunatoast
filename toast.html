@@ -1693,7 +1693,7 @@ function cardEnter() {
 }
 // ---- one place for the toast and the card: the toast's page tells where its plate stands and whether it is up, the card's page makes way (toastStack in look.js)
 const pages = 'BroadcastChannel' in window && !EMBED && !DEMO ? new BroadcastChannel('tunatoast') : null;
-let toastSays = null, toastPlace = null, cardYields = false, leftTimer = 0;
+let toastSays = null, toastPlace = null, cardYields = false, cardShift = '', leftTimer = 0;
 const boxOf = (e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].map((v) => v * stageScale);
 function tellPlate() {
   if (!pages || ONLY !== 'toast' || offscene()) return;
@@ -1717,8 +1717,10 @@ function makeWay() {
   const up = both && toastSays.up, to = !both || (up && !both.fits && toastSays.stays) ? 0 : up && both.fits ? both.aside : both.rest;
   const aside = (to / stageScale).toFixed(1) + 'px', over = ((both?.over ?? 0) / stageScale).toFixed(1) + 'px';
   cardYields = !!(up && !both.fits && !toastSays.stays);
-  if (card.style.getPropertyValue('--aside') !== aside || card.style.getPropertyValue('--over') !== over) {
-    const seen = card.classList.contains('show'); // out of sight it does not travel
+  // compared with what was set, not with what the style hands back: OBS 28 (Chromium 103) rewrites «0.0px» as «0px»
+  if (aside + over !== cardShift) {
+    cardShift = aside + over;
+    const seen = getComputedStyle(card).visibility === 'visible'; // on its way out it still is; out of sight it does not travel
     if (!seen) card.style.transition = 'none';
     card.style.setProperty('--step', up ? S.enterMs * .5 + 'ms' : 'var(--enter)'); // out of the way before the toast is there
     card.style.setProperty('--aside', aside); card.style.setProperty('--over', over);
