@@ -92,10 +92,18 @@ window.TOAST_LIVE = {
   dot: '<b></b>', disc: '<b></b>', ring: '<b></b><b></b><u></u>',
 };
 
+// The box of a plate as it is seen: a tilted one is taller, and the second layer sticks out of it.
+// k: how much its page is enlarged; pivot: the side it is turned about, the page's --origin or the wall
+window.toastSeen = (s, [x, y, w, h], k, pivot, card) => {
+  const turn = Math.sin((card ? s.cardRotate : s.rotate) * Math.PI / 180) * w, at = /^l/.test(pivot) ? 0 : /^r/.test(pivot) ? 1 : 0.5, ends = [-at * turn, (1 - at) * turn];
+  const under = s.underOn && (!card || s.cardInherit) ? s.underY * k : 0, up = Math.min(...ends) + Math.min(0, under), down = Math.max(...ends) + Math.max(0, under);
+  return [x, y + up, w, h + down - up];
+};
+
 // The toast and the QR card put at one place of the frame. The card stands on the toast's line and steps aside, to the middle of the frame, while the
 // toast is up. t, c: where the sources stand (place_json() in tunatoast.lua); plate, own: what is drawn in them, [x, y, w, h] in the source's pixels.
-// rest, aside: how far the card moves from where it stands alone; fits: there is room for both in the card's source; touch: standing alone it lies on the toast.
-// null: they have nothing to share
+// rest, aside: how far the card moves from where it stands alone; over: the same sideways, to end where the toast ends;
+// fits: there is room for both in the card's source; touch: standing alone it lies on the toast. null: they have nothing to share
 window.toastStack = (t, plate, c, own) => {
   if (!t || !c || t.turned || c.turned) return null;
   const GAP = 12, EDGE = 8, q = (c.l + c.w + c.r) / (t.l + t.w + t.r); // the toast's pixels in the card's
@@ -103,5 +111,7 @@ window.toastStack = (t, plate, c, own) => {
   if (!(q > 0) || x >= own[0] + own[2] || x + w <= own[0] || middle < 0 || middle > c.h) return null;
   const up = middle >= c.h / 2 - 1, last = Math.max(EDGE, c.h - EDGE - own[3]);
   const rest = Math.max(EDGE, Math.min(last, up ? y + h - own[3] : y)), aside = up ? y - GAP - own[3] : y + h + GAP;
-  return { rest: rest - own[1], aside: aside - own[1], fits: aside >= EDGE && aside <= last, touch: y < own[1] + own[3] && y + h > own[1] };
+  const flush = [x - own[0], x + w - own[0] - own[2], x + (w - own[2]) / 2 - own[0]].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+  const over = Math.abs(flush) > 40 ? 0 : Math.max(EDGE - own[0], Math.min(c.w - EDGE - own[2] - own[0], flush)); // further off they were put apart on purpose
+  return { rest: rest - own[1], aside: aside - own[1], over, fits: aside >= EDGE && aside <= last, touch: y < own[1] + own[3] && y + h > own[1] };
 };

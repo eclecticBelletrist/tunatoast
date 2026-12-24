@@ -325,7 +325,7 @@ const stackNow = (s) => {
   const p = LIVE.place, c = LIVE.card.place;
   if (!p?.w || !c?.w) return null;
   const plate = plateAt(p, LIVE.size.map((v) => v * s.size), LIVE.aim.at, PAD * s.size), own = plateAt(c, LIVE.card.size, LIVE.card.aim.at, PAD);
-  return toastStack(p, plate, c, own);
+  return toastStack(p, toastSeen(s, plate, s.size, 'c'), c, toastSeen(s, own, 1, LIVE.card.aim.wall, true));
 };
 const PAD = 40; // --pad in toast.html
 // what is drawn in a source: its box in the source's pixels
@@ -342,7 +342,7 @@ const sideNow = (s, card) => {
   if (side !== 'auto') return p && !p.turned && p[wall] > 2 && ['slide', 'drop'].includes(s.animation)
     ? say(WALLS[wall], `Источник не у ${edge} края, ${whom} обрежет. С «Авто» такого не будет.`) : say(WALLS[wall], 'Всегда, где бы ни стоял источник.');
   const one = card && stackNow(s);
-  if (one) return one.fits ? say('Вместе с тостом', 'Место одно: карточка сторонится, когда тост выходит.') : say('По очереди с тостом', 'Вдвоём не поместятся: пока виден тост, карточка прячется.');
+  if (one) return one.fits ? say('Вместе с тостом', 'Место одно: карточка сторонится, когда тост выходит.') : say('По очереди с тостом', 'Вдвоём в источник карточки не поместятся: пока виден тост, она прячется.');
   if (!p) return say(WALLS[wall], !of.heard ? `Добавьте ${whom} в сцену, и здесь появится место.` : !LIVE.script ? `Скрипт OBS не отвечает, без него ${it} всегда справа.` : `В этой сцене ${its} нет.`);
   if (p.turned) return say(softNow(s, of) ? 'Короткий сдвиг' : WALLS[wall], `Источник повёрнут, отражён или их два. Выберите сторону сами.`);
   if (softNow(s, of)) return say('Короткий сдвиг', `До края далеко. Придвиньте источник, и ${it} будет выезжать.`);

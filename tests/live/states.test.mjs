@@ -503,8 +503,17 @@ add('one place for two', { settings: { ...quick, exitMs: 200, side: 'auto', anch
   await tell(); await s.t.wait('!!cur'); await sleep(500); await s.t.key('toast.show'); // past the start of the broadcast
   await is('the toast is up: the card stands above it', (ct, cb, tt, tb, on) => on && near(cb, tt - 12));
   await s.t.key('toast.hide'); await is('the toast has gone: the card is on its line', (ct, cb, tt, tb, on) => on && near(cb, tb));
+  await tell({ ...T, l: 640, r: 640 }, { ...C, l: 640, r: 640 }); await is('both moved to the bottom while it is away: the card is on the new line', (ct, cb, tt, tb) => near(cb, tb) && tb > 1030, 5000);
+  await tell(T, C);
   await s.t.key('toast.show'); await is('and up again', (ct, cb, tt) => near(cb, tt - 12));
   await tell({ ...T, t: 0, b: 820 }, { ...C, t: 0, b: 560 }, 'Вверху'); await is('at the top it steps down', (ct, cb, tt, tb) => near(ct, tb + 12));
+  await tell(T, C, 'Игра'); await s.each((x) => x.ev(`applySettings({ ...S, size: .8, rotate: 0, cardRotate: 4 }); 0`)); // the plate's margin follows its size, the card's does not
+  const ends = async () => [await c.ev('card.offsetLeft + card.offsetWidth + parseFloat(card.style.getPropertyValue("--over"))'), await s.t.ev('(el.offsetLeft + el.offsetWidth) * stageScale')];
+  s.check('a smaller toast: both end on one line', await until(async () => { const [a, b] = await ends(); return near(a, b); }, 5000), await ends());
+  await s.t.key('toast.show'); // new settings put it back to where its mode rests
+  const top = async () => 820 + await s.t.ev('el.offsetTop * stageScale'); let gap;
+  s.check('a tilted card keeps the gap from its lowest corner', await until(async () => { gap = await top() - (await edges())[1]; return gap > 8 && gap < 16; }, 5000), gap);
+  await s.each((x) => x.ev(`applySettings({ ...S, size: 1, cardRotate: 0 }); 0`)); await s.t.key('toast.show');
   await tell({ ...T, l: 0, r: 1280 }, C, 'Порознь'); await is('apart: the card stands in the middle of its source', (ct, cb) => near((ct + cb) / 2, 820));
   await tell(T, C, 'Игра'); await is('together again', (ct, cb, tt) => near(cb, tt - 12));
   await tell(null, C, 'Без тоста'); await is('no toast in the scene: as if alone', (ct, cb) => near((ct + cb) / 2, 820));

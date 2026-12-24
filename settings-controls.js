@@ -898,7 +898,7 @@ const CONTROL = {
       const [left, top] = p ? [p.l, p.t] : [wall === 'l' ? 0 : wall === 'r' ? full[0] - w : (full[0] - w) / 2, wall === 't' ? 0 : wall === 'b' ? full[1] - h : qr ? 90 : full[1] - h - 90];
       Object.assign(source.style, { left: left * k + 'px', top: top * k + 'px', width: w * k + 'px', height: h * k + 'px' });
       const [x, y, pw, ph] = plateAt({ w, h }, qr ? LIVE.card.size : LIVE.size.map((v) => v * z), at, PAD * z), both = qr && S.cardSide === 'auto' && stackNow(S);
-      Object.assign(plate.style, { left: x * k + 'px', top: (y + (both?.fits ? both.aside : 0)) * k + 'px', width: pw * k + 'px', height: ph * k + 'px' });
+      Object.assign(plate.style, { left: (x + (both?.fits ? both.over : 0)) * k + 'px', top: (y + (both?.fits ? both.aside : 0)) * k + 'px', width: pw * k + 'px', height: ph * k + 'px' });
       return full[1] * k;
     };
     return [box, () => {

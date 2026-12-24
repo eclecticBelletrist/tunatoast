@@ -43,8 +43,8 @@
   /* the card with a QR code: the toast's colours, type, shadow and motion */
   .card { position: absolute; z-index: 5; box-sizing: border-box; width: max-content; max-width: 560px; color: var(--text);
     transition: --c1 .9s, --c2 .9s, opacity var(--exit) var(--ease-gone, ease-in), transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), visibility 0s linear var(--exit);
-    opacity: var(--o-from); transform: translateY(var(--aside, 0px)) var(--base) var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
-  .card.show { opacity: 1; transform: translateY(var(--aside, 0px)) var(--base) var(--pose); filter: var(--fx); visibility: visible;
+    opacity: var(--o-from); transform: translate(var(--over, 0px), var(--aside, 0px)) var(--base) var(--from); filter: var(--fx-from); transform-origin: var(--origin); visibility: hidden; isolation: isolate; }
+  .card.show { opacity: 1; transform: translate(var(--over, 0px), var(--aside, 0px)) var(--base) var(--pose); filter: var(--fx); visibility: visible;
     transition: --c1 .9s, --c2 .9s, opacity calc(var(--enter) * .6) ease-out, transform var(--step, var(--enter)) var(--ease-enter), filter var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), visibility 0s; }
   /* no translate, rotate or scale properties: OBS 28 (Chromium 103) ignores them */
   .card { --base: rotate(var(--card-rot, 0deg)); }
@@ -575,7 +575,9 @@ function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim
   } else if (A === 'drop') {
     if (V === 'sticker') { from = { sx: 1.35, sy: 1.35, rz: -7 }; to = { sx: 0.8, sy: 0.8, rz: 5 }; }
     else if (V === 'toss') { from = { x: `${-side * 36 || -36}px`, y: away * 90 + 'px', sx: 0.9, sy: 0.9, rz: 9 }; to = { ...from, x: `${side * 36 || 36}px`, y: away * -90 + 'px', rz: -9 }; }
-    else { from = { y: '-1100px', rz: 4 }; o = 1; to = { y: '80px', rz: -3 }; }
+    else { // from above the source, and no higher: a springy curve overshoots by a part of the way
+      const H = document.body.clientHeight, [own, way] = anchor === 't' ? [100, gap] : anchor === 'b' ? [0, H + gap] : [50, H / 2 + gap];
+      from = { y: `calc(${-own}% - ${way}px)`, rz: 4 }; o = 1; to = { y: '80px', rz: -3 }; }
   }
   return {
     '--from': T(from), '--pose': T(), '--origin': origin,
@@ -1680,7 +1682,11 @@ function cardEnds(passed) {
 }
 // Is it to be seen: it may be on and still have no link, or give its place to the toast
 const cardUp = () => cardOn && !noLink() && !cardYields;
-function cardLeave() { if (card.classList.contains('show')) cardEnds(cardAim.on); card.classList.remove('show'); }
+function cardLeave() {
+  if (card.classList.contains('show')) cardEnds(cardAim.on);
+  card.style.setProperty('--exit', (cardYields ? Math.min(S.exitMs, 120) : S.exitMs) + 'ms'); // the toast is already coming to its place
+  card.classList.remove('show');
+}
 function cardEnter() {
   if (cardPassed && cardUp()) { card.style.transition = 'none'; cardEnds(false); void card.offsetWidth; card.style.transition = ''; }
   if (!card.classList.contains('show')) card.style.removeProperty('--step');
@@ -1689,12 +1695,13 @@ function cardEnter() {
 // ---- one place for the toast and the card: the toast's page tells where its plate stands and whether it is up, the card's page makes way (toastStack in look.js)
 const pages = 'BroadcastChannel' in window && !EMBED && !DEMO ? new BroadcastChannel('tunatoast') : null;
 let toastSays = null, toastPlace = null, cardYields = false, leftTimer = 0;
+const boxOf = (e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].map((v) => v * stageScale);
 function tellPlate() {
   if (!pages || ONLY !== 'toast' || offscene()) return;
-  const up = el.classList.contains('show'), turn = Math.abs(S.rotate) * Math.PI / 180, more = Math.sin(turn) * el.offsetWidth * stageScale; // a tilted plate is taller
-  const say = () => pages.postMessage({ type: 'plate', up, stays: pinned || S.showMode === 'always' || ['mini', 'dim'].includes(view), plate: [el.offsetLeft * stageScale, el.offsetTop * stageScale - more / 2, el.offsetWidth * stageScale, el.offsetHeight * stageScale + more] });
-  clearTimeout(leftTimer);
-  if (up) say(); else leftTimer = setTimeout(say, S.exitMs + 200); // once it has gone; a toast that enters again at once has not
+  const up = el.classList.contains('show');
+  const say = () => pages.postMessage({ type: 'plate', up, stays: pinned || S.showMode === 'always' || ['mini', 'dim'].includes(view), plate: toastSeen(S, boxOf(el), stageScale, el.style.getPropertyValue('--origin')) });
+  if (up) { clearTimeout(leftTimer); leftTimer = 0; say(); }
+  else leftTimer ||= setTimeout(() => { leftTimer = 0; if (view === 'hidden') reaim(); say(); }, S.exitMs + 200); // once it has gone, and from where it will stand next; a toast that enters again at once has not
 }
 if (pages) {
   pages.onmessage = (e) => {
@@ -1707,15 +1714,15 @@ if (pages) {
 function makeWay() {
   if (ONLY !== 'card') return;
   const known = S.cardSide === 'auto' && toastSays && Date.now() - toastSays.at < 6000;
-  const both = known && toastStack(toastPlace, toastSays.plate, place, [card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight].map((v) => v * stageScale));
+  const both = known && toastStack(toastPlace, toastSays.plate, place, toastSeen(S, boxOf(card), stageScale, cardMove['--origin'], true));
   const up = both && toastSays.up, to = !both || (up && !both.fits && toastSays.stays) ? 0 : up && both.fits ? both.aside : both.rest;
-  const aside = (to / stageScale).toFixed(1) + 'px';
+  const aside = (to / stageScale).toFixed(1) + 'px', over = ((both?.over ?? 0) / stageScale).toFixed(1) + 'px';
   cardYields = !!(up && !both.fits && !toastSays.stays);
-  if (card.style.getPropertyValue('--aside') !== aside) {
+  if (card.style.getPropertyValue('--aside') !== aside || card.style.getPropertyValue('--over') !== over) {
     const seen = card.classList.contains('show'); // out of sight it does not travel
     if (!seen) card.style.transition = 'none';
     card.style.setProperty('--step', up ? S.enterMs * .5 + 'ms' : 'var(--enter)'); // out of the way before the toast is there
-    card.style.setProperty('--aside', aside);
+    card.style.setProperty('--aside', aside); card.style.setProperty('--over', over);
     if (!seen) { void card.offsetWidth; card.style.transition = ''; }
   }
   if (card.classList.contains('show') !== cardUp()) { if (cardUp()) cardEnter(); else cardLeave(); }
