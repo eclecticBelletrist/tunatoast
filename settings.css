@@ -11,7 +11,7 @@
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--app); color: var(--fg); font: 12px/1.4 'Golos Text', 'Segoe UI', system-ui, sans-serif;
          display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-  button, input, select { font: inherit; color: inherit; }
+  button, input { font: inherit; color: inherit; }
   button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   [hidden] { display: none !important; }
@@ -412,8 +412,6 @@
   .num input:focus { cursor: text; }
   .num .u { padding-inline-end: 8px; color: var(--faint); }
   .sel { position: relative; }
-  .sel select { appearance: none; width: 100%; height: 100%; padding: 0 26px 0 8px; background: none; border: 0; outline: 0; cursor: pointer; }
-  .sel select option { background: var(--field); }
   .sel .i { position: absolute; inset-inline-end: 6px; color: var(--muted); pointer-events: none; }
   .clr { gap: 8px; padding-inline-start: 4px; }
   .clr .sw { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: var(--v); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); cursor: pointer; }
@@ -681,9 +679,9 @@ dialog.conflict .cact { display: grid; grid-template-columns: max-content minmax
 dialog.conflict .cact span { color: var(--muted); font-size: 12px; }
 dialog.conflict .cact button { min-height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--field); }
 dialog.conflict .cact button:hover { background: var(--field-hi); }
-dialog.conflict .cact.danger { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-dialog.conflict #c-later { background: var(--fill); color: #fff; }
-dialog.conflict .danger button:hover { background: var(--field-hi); }
+dialog.conflict h2:focus { outline: none; }
+dialog.conflict .error { margin: 12px 0 0; color: #ff8a80; } dialog.conflict .error:empty { display: none; }
+dialog.conflict .later { margin: 14px 0 0; color: var(--muted); font-size: 12px; }
 @media (max-width: 480px) { dialog.conflict .cact { grid-template-columns: minmax(0, 1fr); gap: 4px; } dialog.conflict .cact span { margin-bottom: 8px; } }
 #nap { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgb(20 21 26 / .8); color: #fff; font-size: 18px; text-align: center; }
 #nap[hidden] { display: none; }

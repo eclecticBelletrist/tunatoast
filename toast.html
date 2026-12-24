@@ -38,7 +38,8 @@
     transform var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter), width var(--enter) var(--ease-enter), visibility 0s; }
   .toast .meta { transition: opacity calc(var(--enter) * .5) ease-out; }
   .toast.show.mini .meta { opacity: 0; transition: opacity calc(var(--exit) * .5) ease-in; }
-  .toast.show.dim { opacity: calc(var(--dim-o) * var(--op)); transition: --c1 .9s, --c2 .9s, --c3 .9s, opacity .9s ease; }
+  .toast.show.dim { opacity: calc(var(--dim-o) * var(--op)); transition: --c1 .9s, --c2 .9s, --c3 .9s, opacity .9s ease,
+    transform var(--enter) var(--ease-enter), clip-path var(--enter) var(--ease-enter), filter var(--enter) var(--ease-enter); } /* the list replaces that of .show: what is not named here jumps */
 
   /* the card with a QR code: the toast's colours, type, shadow and motion */
   .card { position: absolute; z-index: 5; box-sizing: border-box; width: max-content; max-width: 560px; color: var(--text);
@@ -1235,7 +1236,7 @@ setInterval(() => { report(); tellPlate(); makeWay(); }, 2000);
 // a trigger (a new track, a resume, a reminder, a hotkey) brings it up in full for showSec, then it
 // settles back to that rest.
 // a pin survives a reload of the source (OBS can unload it between scenes), but not until tomorrow's stream
-let view = 'hidden', pinned = false, scenario = false;
+let view = 'hidden', pinned = false;
 try { pinned = !EMBED && Date.now() - localStorage.getItem('tunatoast:pinned') < 12 * 3600e3; } catch { /* storage is off */ }
 function keepPin() { try { if (pinned) localStorage.setItem('tunatoast:pinned', Date.now()); else localStorage.removeItem('tunatoast:pinned'); } catch { /* storage is off */ } }
 let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
@@ -1245,7 +1246,6 @@ let raised = '';
 let scene = '', live = null, scriptSeen = 0, keys = {}, lastAnnounce = Date.now(), midDone = '';
 const REST = { change: 'hidden', mini: 'mini', dim: 'dim', always: 'full', hotkey: 'hidden' };
 const VIEW_RU = { hidden: 'скрыт', full: 'показан', mini: 'свёрнут', dim: 'притушен' };
-const preview = () => EMBED && !scenario; // the settings preview keeps the card up while you edit it
 
 // a quiet scene hides everything of ours, the toast and the card; a hotkey and the dock still show
 function quiet() {
@@ -1260,10 +1260,10 @@ function blocked() {
 }
 function restView() {
   if (!cur) return 'hidden';
-  if (cur.key === hiddenKey && !preview()) return 'hidden'; // «Спрятать» is stronger than a pin, until the next track or an explicit show
+  if (cur.key === hiddenKey) return 'hidden'; // «Спрятать» is stronger than a pin, until the next track or an explicit show
   if (pinned) return 'full';
   if (!cur.playing && S.hideOnPause) return 'hidden';
-  if (preview()) return 'full';
+  if (EMBED) return 'full';
   if (blocked()) return 'hidden';
   return REST[S.showMode] || 'hidden';
 }
@@ -1273,7 +1273,7 @@ function restView() {
 function wanted() {
   if (!cur) return 'hidden';
   if (raised === 'hand') return 'full';
-  if (cur.key === hiddenKey && !preview()) return 'hidden';
+  if (cur.key === hiddenKey) return 'hidden';
   if (!cur.playing && S.hideOnPause && !pinned) return 'hidden';
   return raised ? 'full' : restView();
 }
@@ -1339,7 +1339,7 @@ function announce(why, force = false) {
   present('full', why, true);
   lastAnnounce = Date.now();
   clearTimeout(settleTimer);
-  if (S.showSec > 0 && !pinned && !preview()) settleTimer = setTimeout(() => { lower(); sync(`прошло ${S.showSec} с`); }, S.showSec * 1000);
+  if (S.showSec > 0 && !pinned && !EMBED) settleTimer = setTimeout(() => { lower(); sync(`прошло ${S.showSec} с`); }, S.showSec * 1000);
 }
 
 let quietWas = false, cardPlan = '';
@@ -1362,7 +1362,7 @@ function replanCard() {
   else { cardMuted = false; if (cardOn && S.cardShowSec > 0) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000); }
 }
 function settingsChanged() {
-  if (preview()) return;
+  if (EMBED) return;
   replanCard();
   const was = quietWas;
   if (!!blocked() !== was) quietCard();
@@ -1416,20 +1416,20 @@ function onTrack(t) {
     unannounced = null;
     clearTimeout(playTimer); playTimer = 0;
     const key = t.key, wait = (S.minPlaySec || 0) * 1000;
-    if (S.showMode === 'hotkey' && !preview()) lower();
-    else if (wait > 0 && !preview()) playTimer = setTimeout(() => { playTimer = 0; if (!cur || cur.key !== key) return; if (cur.playing) announce('новый трек'); else unannounced = key; }, wait);
+    if (S.showMode === 'hotkey' && !EMBED) lower();
+    else if (wait > 0 && !EMBED) playTimer = setTimeout(() => { playTimer = 0; if (!cur || cur.key !== key) return; if (cur.playing) announce('новый трек'); else unannounced = key; }, wait);
     else announce('новый трек');
   } else if (resumed) {
     const away = (Date.now() - pausedAt) / 1000;
     if (away >= (S.resumeSec || 0) && S.showMode !== 'hotkey') announce(`продолжение после паузы ${Math.round(away)} с`);
   }
   // nothing comes out of hiding while a new track still waits for its «Отыграет»
-  if (!preview() && !(playTimer && view === 'hidden' && !pinned)) sync(changed ? 'новый трек' : resumed ? 'продолжение' : 'покой');
+  if (!EMBED && !(playTimer && view === 'hidden' && !pinned)) sync(changed ? 'новый трек' : resumed ? 'продолжение' : 'покой');
 }
 
 // reminders, the middle of the track, the card on a schedule
 setInterval(() => {
-  if (cur && cur.playing && !preview() && view !== 'full' && !blocked()) {
+  if (cur && cur.playing && !EMBED && view !== 'full' && !blocked()) {
     if (S.remindMin > 0 && Date.now() - lastAnnounce > S.remindMin * 60000) announce('напоминание');
     else if (S.remindMid && cur.durationMs >= 120000 && midDone !== cur.key &&
       cur.positionMs + (performance.now() - cur.sampledAt) > cur.durationMs / 2) { midDone = cur.key; announce('середина трека'); }
@@ -1586,15 +1586,15 @@ function sample(again) {
 function command(cmd, from, id, again) {
   // each source answers its own commands: both toggling the shared pin would undo each other
   if (ONLY && cmd.startsWith(ONLY === 'card' ? 'toast.' : 'card.')) return;
-  if (cmd !== 'card.peek') log(`команда «${cmd}» (${from})`);
+  log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.sample': sample(again); break;
     // off air the dock's button, and without a track the hotkey too, is how the streamer looks at the toast: the sample, the same as in the script window
     case 'toast.show': if (live === false && (from === 'пульт' || !cur)) sample(true); else announce(from, true); break;
-    case 'toast.hide': if (cur && !preview()) hiddenKey = cur.key; lower(); present('hidden', from); break;
+    case 'toast.hide': if (cur && !EMBED) hiddenKey = cur.key; lower(); present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
-      if (cur && cur.key === hiddenKey && !preview()) { pinned = false; hiddenKey = ''; } // hidden by hand, then «pin»: show it and pin it
+      if (cur && cur.key === hiddenKey) { pinned = false; hiddenKey = ''; } // hidden by hand, then «pin»: show it and pin it
       pinned = !pinned;
       keepPin();
       lower();
@@ -1607,7 +1607,6 @@ function command(cmd, from, id, again) {
       break;
     case 'card.sample': if (noLink() && live !== true) cardSample(); break;
     case 'card.show': if (noLink() && S.cardSource === 'custom' && live === false) cardSample(); else cardShow(from); break; // as the toast: off air a press shows how it looks
-    case 'card.peek': if (!cardOn) cardShow(from); break; // the editor: show it, without replaying it on every key
     case 'card.hide': cardHide(from); break;
     case 'card.toggle': cardOn && !noLink() ? cardHide(from) : cardShow(from); break; // one that waits for a link stays on
     // Spotify itself: through server.ps1, by Spicetify or by Windows
@@ -1681,7 +1680,7 @@ function cardEnds(passed) {
   for (const k of ['from', 'o-from', 'clip-from', 'origin']) card.style.setProperty('--' + k, cardMove['--' + (passed ? { from: 'to', 'o-from': 'o-to', 'clip-from': 'clip-to', origin: 'origin-to' }[k] : k)]);
 }
 // Is it to be seen: it may be on and still have no link, or give its place to the toast
-const cardUp = () => cardOn && !noLink() && !cardYields;
+const cardUp = () => cardOn && !noLink() && !cardYields && !('away' in card.dataset);
 function cardLeave() {
   if (card.classList.contains('show')) cardEnds(cardAim.on);
   card.style.setProperty('--exit', (cardYields ? Math.min(S.exitMs, 120) : S.exitMs) + 'ms'); // the toast is already coming to its place
@@ -1757,6 +1756,7 @@ function renderCard() {
   const layout = { ticket: 'side', capsule: 'side', sticker: 'stack', minimal: 'stack', brackets: 'stack' }[st] || S.cardLayout;
   // the entrance of the toast, toward the card's own corner
   const inh = S.cardInherit, mv = motion(FX, cardAim.wall, inh ? S.skew : 0, 0, cardAim.at, cardAim.soft);
+  if (crot || (inh && S.skew)) mv['--origin-to'] = mv['--origin']; // a tilted card turns about its origin: another one for the exit would throw it aside at once
   for (const k of ['--pose', '--clip', '--fx', '--fx-from', '--to', '--o-to', '--clip-to', '--origin-to']) card.style.setProperty(k, mv[k]);
   card.style.setProperty('--ease-gone', cardAim.on ? 'var(--ease-exit)' : 'ease-in');
   cardMove = mv; cardEnds(cardPassed);
@@ -2065,17 +2065,40 @@ function demoLoop() {
 }
 
 // The settings page drives the preview through postMessage.
-let cycleTimer = 0;
+// Its «Повторить»: the toast or the card, whichever this page shows, leaves and enters again as it does on air, slow times longer.
+// The view stays what it was, so a changed setting may cut this short; data-away tells the editor that it is not hidden.
+let cycleTimers = [];
+const cycleNode = () => (document.documentElement.classList.contains('only-card') ? card : el);
+function cycleBack() {
+  delete cycleNode().dataset.away;
+  if (cycleNode() === card) cardEnter();
+  else if (view !== 'hidden') { reaim(); el.classList.add('show'); } // a pause may have hidden it meanwhile
+}
+function cyclePace(slow) { for (const [k, ms] of [['--exit', S.exitMs], ['--enter', S.enterMs]]) cycleNode().style.setProperty(k, ms * slow + 'ms'); }
+function cycle(slow = 1) {
+  stopCycle();
+  const done = () => { cycleTimers = []; cyclePace(1); parent.postMessage({ type: 'cycled' }, '*'); };
+  if (!cycleNode().classList.contains('show')) return done();
+  cycleNode().dataset.away = '';
+  if (cycleNode() === card) cardLeave(); else { reaim(true); el.classList.remove('show'); }
+  cyclePace(slow);
+  const ms = (k) => parseFloat(getComputedStyle(cycleNode()).getPropertyValue(k)); // not S: with reduced motion the editor's stylesheet shortens both
+  const back = ms('--exit') + 500;
+  cycleTimers = [setTimeout(() => { cycleBack(); cyclePace(slow); }, back), setTimeout(done, back + ms('--enter'))];
+}
+function stopCycle() { // at once on screen, wherever it was
+  if (!cycleTimers.length) return;
+  cycleTimers.forEach(clearTimeout); cycleTimers = [];
+  if ('away' in cycleNode().dataset) cycleBack();
+  cyclePace(1);
+  for (const a of cycleNode().getAnimations({ subtree: true })) if (a.transitionProperty && !a.transitionProperty.startsWith('--c')) a.finish();
+}
 window.addEventListener('message', (e) => {
   // only the settings page around us (a file:// page reports origin "null", and no web page can frame a file)
   if (e.source !== window.parent || (e.origin !== location.origin && location.protocol !== 'file:')) return;
   const m = e.data || {};
   // The latest explicit preview command wins, even during the exit animation.
-  if (['replay', 'hide', 'rest', 'cycle', 'scenario', 'next', 'track'].includes(m.type)) {
-    clearTimeout(cycleTimer);
-    lower();
-    scenario = m.type === 'scenario';
-  }
+  if (['replay', 'rest', 'next', 'track'].includes(m.type)) lower();
   if (m.type === 'place') setPlace(m.value);
   if (m.type === 'settings') { applySettings(m.settings); requestAnimationFrame(reportState); }
   if (m.type === 'replay' && cur) { if (!cur.playing) cur.playing = true; announce('кнопка «Показать»', true); }
@@ -2088,10 +2111,7 @@ window.addEventListener('message', (e) => {
     paintSettings();
   }
   if (m.type === 'rest') present(REST[S.showMode] || 'hidden', 'кнопка «В покое»');
-  if (m.type === 'hide') present('hidden', 'кнопка «Спрятать»');
-  if (m.type === 'cycle' && cur) { present('hidden', 'повтор'); cycleTimer = setTimeout(() => announce('повтор', true), S.exitMs + 250); }
-  // play the mode once in the preview: the entrance, showSec, then where the mode rests
-  if (m.type === 'scenario' && cur) { if (!cur.playing) cur.playing = true; present('hidden', 'сценарий'); cycleTimer = setTimeout(() => announce('сценарий: новый трек'), S.exitMs + 250); }
+  if (m.type === 'cycle') { if (m.stop) stopCycle(); else cycle(m.slow); }
   if (m.type === 'cmd') command(m.cmd, 'настройки');
 });
 

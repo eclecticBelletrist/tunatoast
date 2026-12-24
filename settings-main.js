@@ -26,12 +26,12 @@ const STEPS = [
   { t: 'seg', key: 'anchor', label: 'Положение в источнике', opts: PLACES, when: placeOnly },
   ] },
   { title: '4. Внешний вид', fixed: true, when: simple, rows: [
-  { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', min: 0.7, max: 2, step: 0.05 },
+  { t: 'range', key: 'size', cap: 'Размер', label: 'Размер плашки целиком', ...limits('size'), step: 0.05 },
   [{ t: 'flip', label: 'Обложка', read: (s) => s.media === 'cover', write: (on) => ({ media: on ? 'cover' : 'none' }) },
    { t: 'flip', label: 'Полоса прогресса', read: (s) => s.progress !== 'none', write: (on) => ({ progress: !on ? 'none' : baseOf().settings.progress !== 'none' ? baseOf().settings.progress : 'inline' }) }],
-  num('width', 'Ширина', 'width', 200, 760, 4, 'px', { word: 'Ширина' }),
+  num('width', 'Ширина', 'width', 4, 'px', { word: 'Ширина' }),
   { t: 'font', key: 'tFont', also: ['aFont'], cap: 'Шрифт названия и исполнителя' },
-  [num('titleSize', 'Размер названия', 'Название', 9, 72, 1, 'px'), num('artistSize', 'Размер исполнителя', 'Исполнитель', 9, 72, 1, 'px')],
+  [num('titleSize', 'Размер названия', 'Название', 1, 'px'), num('artistSize', 'Размер исполнителя', 'Исполнитель', 1, 'px')],
   [{ t: 'color', key: 'textColor', label: 'Цвет названия' }, { t: 'color', key: 'subColor', label: 'Цвет исполнителя' }],
   [{ t: 'color', key: 'accent', label: 'Акцентный цвет' },
    { t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' }],
@@ -326,6 +326,11 @@ Promise.all([...ready, load()]).then(() => {
     style.textContent = `
       @media (prefers-reduced-motion: reduce) {
         .toast, .card, .toast *, .card *, ::before, ::after { animation: none !important; transition: none !important; }
+        .toast:not(.show), .card:not(.show) { opacity: 0 !important; transform: var(--at) !important; filter: var(--fx) !important; clip-path: none !important;
+          transition: opacity var(--exit) ease-in, visibility 0s linear var(--exit) !important; }
+        .toast.show, .card.show { transition: opacity var(--enter) ease-out !important; }
+        .toast, .card { --exit: 120ms !important; --enter: 150ms !important; } /* cycle() in toast.html waits by these */
+        .toast { --at: var(--pose); } .card { --at: translate(var(--over, 0px), var(--aside, 0px)) var(--base) var(--pose); }
       }`;
     doc.head.append(style);
   }

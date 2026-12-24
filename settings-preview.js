@@ -31,94 +31,37 @@ function measureBlock(el) {
   const dy = oy + m.b*(w/2-ox) + m.d*(h/2-oy) - height/2;
   return { width, height, dx, dy };
 }
-// The source stays logically visible. A replay owns only its temporary keyframes,
-// so changing a setting can cancel the preview without leaving either source hidden.
+// «Повторить»: each source plays its own way out and in (cycle() in toast.html) and says when it is done.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const playingEntries = new Map();
+const playingEntries = new Set();
 const repeatPreview = document.getElementById('repeatPreview');
+const entrySource = (button) => (button.id === 'toastEntry' ? frame : qrFrame);
+function entryDone(button) {
+  playingEntries.delete(button);
+  entrySource(button).classList.remove('replaying');
+  button.removeAttribute('aria-busy');
+  if (!playingEntries.size) repeatPreview.removeAttribute('aria-busy');
+}
 function stopEntries() {
   clearTimeout(cycleTimer);
-  for (const stop of playingEntries.values()) stop();
+  for (const button of playingEntries) { entrySource(button).contentWindow.postMessage({ type: 'cycle', stop: true }, '*'); entryDone(button); }
 }
 function replayEntries(only, slow = false) {
   clearTimeout(cycleTimer);
-  const buttons = only ? [only] : stage.querySelectorAll('.entry');
   if (!only && playingEntries.size === 2) return;
   if (!only) stopEntries();
-  for (const button of buttons) {
+  for (const button of only ? [only] : stage.querySelectorAll('.entry')) {
     if (button.disabled || playingEntries.has(button)) continue;
-    const source = button.id === 'toastEntry' ? frame : qrFrame;
-    const target = source.contentDocument.getElementById(source === frame ? 'toast' : 'card');
-    const css = getComputedStyle(target);
-    const prop = key => css.getPropertyValue('--' + key).trim();
-    const reduced = reducedMotion.matches;
-    const factor = slow ? 4 : 1;
-    const exit = reduced ? 120 : factor * Math.max(100, Math.min(1500, previewSettings.exitMs));
-    const enter = reduced ? 150 : factor * Math.max(100, Math.min(1500, previewSettings.enterMs));
-    const duration = exit + 500 + enter;
-    const easing = key => CSS.supports('animation-timing-function', prop(key)) ? prop(key) : 'ease';
-    const out = easing('ease-exit'), into = easing('ease-enter');
-    const opacity = css.opacity;
-    const animations = [];
-    // gone: where it leaves to, when that is not where it comes from
-    function sequence(node, visible, hidden, leave = out, arrive = into, delay = 0, fadeOut = exit, fadeIn = enter, gone = hidden) {
-      const start = exit + 500 + delay, total = Math.max(duration, start + fadeIn);
-      animations.push(node.animate([
-        { ...visible, easing: leave }, { ...gone, offset: fadeOut/total },
-        { ...hidden, offset: start/total, easing: arrive }, { ...visible, offset: (start+fadeIn)/total }, visible
-      ], { duration: total, fill: 'forwards' }));
-    }
-    const idle = target.getAnimations({subtree:true}).filter(a =>
-      a.playState === 'running' && ['i-idle','i-cidle','i-glint','i-glint-c'].includes(a.animationName));
-    const stop = () => {
-      if (playingEntries.get(button) !== stop) return;
-      playingEntries.delete(button);
-      source.classList.remove('replaying');
-      for (const a of animations) a.cancel();
-      for (const a of idle) if (a.playState === 'paused') a.play();
-      button.removeAttribute('aria-busy');
-      if (!playingEntries.size) repeatPreview.removeAttribute('aria-busy');
-    };
-    playingEntries.set(button, stop);
-    source.classList.toggle('replaying', button.classList.contains('travels'));
-    button.setAttribute('aria-busy','true');
-    repeatPreview.setAttribute('aria-busy','true');
-    try {
-      for (const a of idle) {
-        a.pause();
-        // A coin held edge-on would be invisible for the whole replay.
-        const loop = source === frame || previewSettings.cardIdle === 'toast' ? previewSettings.idle : previewSettings.cardIdle;
-        if (loop === 'flip') {
-          const node = a.effect.target;
-          node.animate([{ transform:getComputedStyle(node).transform, offset:0 }], {duration:exit, easing:'ease-out'});
-          a.currentTime = 0;
-        }
-      }
-      if (!reduced && previewSettings.animation === 'reveal') {
-        sequence(target, {clipPath: prop('clip')}, {clipPath: prop('clip-from')}, out, into, 0, exit, enter, {clipPath: prop('clip-to') || prop('clip-from')});
-      } else if (!reduced) {
-        const base = prop('base') + ' ';
-        const origin = prop('origin');
-        sequence(target, {transform: base + prop('pose'), filter: prop('fx'), transformOrigin: prop('origin-to') || origin},
-          {transform: base + prop('from'), filter: prop('fx-from'), transformOrigin: origin}, out, into, 0, exit, enter,
-          {transform: base + (prop('to') || prop('from')), filter: prop('fx-from'), transformOrigin: prop('origin-to') || origin});
-      }
-      const faint = reduced ? '0' : prop('o-from'), gone = reduced ? '0' : prop('o-to') || faint;
-      if (faint === '0' || gone === '0') {
-        sequence(target, {opacity}, {opacity: faint === '0' ? 0 : opacity}, reduced ? 'ease-in' : prop('ease-gone') || 'ease-in', 'ease-out', 0, exit, reduced ? enter : enter * .6, {opacity: gone === '0' ? 0 : opacity});
-      }
-      sequence(target, {visibility:'visible'}, {visibility:'hidden'}, 'linear', 'linear');
-      if (!reduced && target.classList.contains('stagger')) {
-        for (const node of target.querySelectorAll('.media,.meta')) {
-          const delay = enter * (node.matches('.media') ? .3 : .42);
-          sequence(node, {opacity: getComputedStyle(node).opacity}, {opacity:0}, 'ease', 'ease-out', delay, exit*.5, enter*.7);
-          sequence(node, {transform:'none'}, {transform:'translateY(6px)'}, 'steps(1, end)', into, delay);
-        }
-      }
-      Promise.all(animations.map(a => a.finished)).then(stop, stop);
-    } catch (error) { stop(); throw error; }
+    playingEntries.add(button);
+    entrySource(button).classList.toggle('replaying', button.classList.contains('travels'));
+    button.setAttribute('aria-busy', 'true');
+    repeatPreview.setAttribute('aria-busy', 'true');
+    entrySource(button).contentWindow.postMessage({ type: 'cycle', slow: slow && !reducedMotion.matches ? 4 : 1 }, '*');
   }
 }
+addEventListener('message', (e) => {
+  if (e.data?.type === 'cycled') for (const button of playingEntries) if (e.source === entrySource(button).contentWindow) entryDone(button);
+});
 const motionNote = make('small', '', 'Система сократила анимацию превью. Эфир без изменений.');
 repeatPreview.parentElement.before(motionNote);
 motionNote.hidden = !reducedMotion.matches;
@@ -265,7 +208,7 @@ function entryControl(el, side, x, y, w, h, gap, u, box) {
   const hint = name + (direction ? ' ' + walls[side][2] : '');
   button.setAttribute('aria-label', 'Повторить анимацию ' + what + '. ' + hint);
   button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
-  button.disabled = !el.classList.contains('show') || !el.offsetWidth;
+  button.disabled = !(el.classList.contains('show') || 'away' in el.dataset) || !el.offsetWidth;
   const { go, out, bars, dots, faint, gate } = motionSign({ ...previewSettings, animation, animVariant }, side, w, h, gap, u,
     (own ? LIVE.card : LIVE).aim.on, !own && !!(previewSettings.rotate || previewSettings.skew));
   const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';

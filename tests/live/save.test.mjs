@@ -37,8 +37,6 @@ try {
   check('A sent the revision it was based on', (await posts()).at(-1)?.rev !== '', await posts());
   check('A tells about the conflict', /изменились в другом окне/.test(await statusOf(a)), await statusOf(a));
   check('A keeps the draft', (await a.ev(`S.resumeSec`)) === 77, await a.ev(`S.resumeSec`));
-  check('a copy can be taken', (await a.ev(`typeof draftCopy === 'function' && draftCopy().includes('"resumeSec": 77') && draftCopy().includes('tunatoast-draft')`)) === true, await a.ev(`typeof draftCopy`));
-  check('the copy is not a public template', (await a.ev(`!draftCopy().includes('tunatoast-presets')`)) === true);
   // take the fresh version
   await a.ev(`takeFresh()`); await sleep(500);
   check('fresh version loaded', (await a.ev(`S.showSec`)) === 33, await a.ev(`S.showSec`));
@@ -100,9 +98,37 @@ try {
   await mock({ settingsFail: false });
   await retry.ev('save()');
   check('failed initial read: keep both versions until a decision', await retry.ev('conflict.open && S.resumeSec === 99') && (await server()).resumeSec === 201, await statusOf(retry));
-  await retry.ev("conflict.querySelector('#c-later').click(); save()");
+  await retry.ev("conflict.close(); save()");
   check('deferring still protects the server version', await retry.ev('conflict.open') && (await server()).resumeSec === 201, await statusOf(retry));
   await retry.close();
+
+  // the same failure, but nobody touched the form: there is nothing of the user's to choose, the saved settings just come
+  await mock({ settingsFail: true });
+  const idle = await tab();
+  await mock({ settingsFail: false });
+  await idle.ev('save()');
+  check('failed initial read, form untouched: the saved settings load without a question', await idle.ev('!conflict.open && loaded && !dirty && S.resumeSec === 201 && !UNDO.length') && (await server()).resumeSec === 201, await statusOf(idle));
+
+  // «Загрузить сохранённые»: a failure is said in the dialog, the draft is one undo away and saves without a second conflict
+  await idle.ev('set({ resumeSec: 88 }); 0');
+  await fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ ...(await server()), resumeSec: 202 }) });
+  await idle.ev('save()');
+  await idle.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true })); 0`);
+  check('undo does nothing behind the dialog', await idle.ev('conflict.open && S.resumeSec === 88'), await idle.ev('S.resumeSec'));
+  await mock({ settingsFail: true });
+  await idle.ev(`conflict.querySelector('#c-fresh').click(); 0`); await sleep(300);
+  check('a failed load is said in the dialog', await idle.ev('conflict.open && conflictError.checkVisibility() && /не загрузились/.test(conflictError.textContent)'), await idle.ev('conflict.innerText'));
+  await mock({ settingsFail: false });
+  await idle.ev(`conflict.querySelector('#c-fresh').click(); 0`); await sleep(300);
+  check('then it loads', await idle.ev('!conflict.open && !dirty && S.resumeSec === 202'), await statusOf(idle));
+  await idle.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true })); save()`);
+  check('undo brings the draft back, and it saves at the first try', await idle.ev('!conflict.open && S.resumeSec === 88') && (await server()).resumeSec === 88, await statusOf(idle));
+  await idle.ev(`(() => { const was = S.preset || 'quiet'; usePreset('neon'); usePreset(was); })()`);
+  await idle.ev(`save()`);
+  await idle.ev(`(() => { const was = S.preset; usePreset('neon'); usePreset(was); })()`);
+  check('another template and back is not a change', await idle.ev('!dirty'), await statusOf(idle));
+  await idle.close();
+  await fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ ...(await server()), resumeSec: 201 }) });
 
   // 409 in the middle of a chain: what is queued behind it does not leave after the conflict
   const e = await tab();
@@ -114,7 +140,7 @@ try {
   check('409: the queued second snapshot did not leave', after.filter((p) => p.status === 200).length === 0, after);
   check('409: the other page\'s write is intact', (await server()).cardLink === 'elsewhere', await server());
 
-  // ---- «Заменить своими» sends the form as it was at the click, not as it is when the GET answers
+  // ---- «Оставить мои» sends the form as it was at the click, not as it is when the GET answers
   const f = await tab();
   await f.ev(`set({ resumeSec: 1 }); 0`);
   await fetch(BASE + '/api/settings', { method: 'POST', body: JSON.stringify({ ...(await server()), cardLink: 'other-1' }) });
@@ -135,7 +161,7 @@ try {
   await g.ev(`save(); 0`); await sleep(800);
   await g.ev(`set({ resumeSec: 5 }); 0`);
   await g.ev(`conflict.querySelector('#c-over').click(); 0`); await sleep(800);
-  check('«Заменить своими» writes even when the draft equals the old base', (await server()).cardLink !== 'other-2', (await server()).cardLink);
+  check('«Оставить мои» writes even when the draft equals the old base', (await server()).cardLink !== 'other-2', (await server()).cardLink);
 
   // ---- after a resolved conflict the lost write is forgotten, the next edit is compared again
   for (const [btn, name] of [['#c-over', 'put over'], ['#c-fresh', 'take fresh']]) {

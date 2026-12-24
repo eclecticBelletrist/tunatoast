@@ -8,7 +8,7 @@ const server = fork(new URL('./server.mjs', import.meta.url), ['0']);
 let browser;
 try {
   const [url] = await once(server, 'message');
-  browser = await page('/visual.html', url);
+  browser = await page('/visual.html', url + (args.quick ? '?quick' : args.part ? '?part=' + args.part : ''));
   const { call, ev } = browser;
   await call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 720, deviceScaleFactor: 1, mobile: false });
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });

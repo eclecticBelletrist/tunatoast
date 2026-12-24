@@ -83,6 +83,7 @@ document.getElementById('redo').onclick = () => stepHistory(REDO, UNDO);
 addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY') && !e.target.closest?.('input, textarea, select, [contenteditable]')) { // a text field keeps its own undo
     e.preventDefault();
+    if (conflict.open) return; // the draft is behind the dialog: it must not change unseen
     if (e.code === 'KeyY' || e.shiftKey) stepHistory(REDO, UNDO); else stepHistory(UNDO, REDO);
     return;
   }

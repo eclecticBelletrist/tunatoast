@@ -1,5 +1,6 @@
 // ---- load / save
 let loaded = false;   // saving over settings that did not load would lose them
+let unread = null;    // the form as it was put up in place of settings that did not load: still the same means that nobody edited it
 async function load() {
   let saved = null, text = '';
   try {
@@ -23,6 +24,7 @@ async function load() {
     usePreset(TOAST_PRESETS[0].id);
     // no settings yet: what is on air is the defaults, the very thing just put into the form
     if (SERVED && loaded) { confirmed = snap(); draftChanged(); }
+    if (!loaded) unread = snap();
   }
 }
 
@@ -119,7 +121,10 @@ async function saveNow(body, epoch) {
         const check = await fetch('/api/settings', { cache: 'no-store' });
         if (!check.ok || !check.headers.get('X-Rev')) throw new Error(check.status);
         const saved = await check.json();
-        if (Object.keys(saved).length) { halt(); showConflict(); return; }
+        if (Object.keys(saved).length) {
+          if (snap() === unread) { await takeFresh(); return; } // nothing of the user's in the form: no choice to offer
+          halt(); showConflict(); return;
+        }
         settingsRev = check.headers.get('X-Rev');
         loaded = true;
       }
@@ -158,21 +163,25 @@ const save = () => {
   }));
 };
 
-// ---- the settings were changed elsewhere: the draft stays here, a copy can be taken, the fresh version loaded, or the draft put over it
-const draftCopy = () => JSON.stringify({ format: 'tunatoast-draft', v: 1, note: 'Личная копия несохранённых настроек. Это не шаблон: в «Импорт» шаблонов она не подходит', settings: S }, null, 1);
-async function takeFresh() { // the other window's settings replace the form; the draft is gone unless a copy was taken
+// ---- the settings were changed elsewhere: the draft stays here until it is put over the saved version or gives way to it
+async function takeFresh() { // the saved settings replace the form; the draft stays one «Отменить» away
   try {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     const rev = r.headers.get('X-Rev') || null, text = await r.text(), saved = JSON.parse(text);
+    if (!loaded && snap() === unread) UNDO.length = 0; else pushHistory(UNDO);
+    REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns();
     S = { preset: typeof saved.preset === 'string' ? saved.preset : '', ...cleanSettings(saved) };
-    UNDO.length = 0; REDO.length = 0; updateUndoBtns();
     refresh(); push();
     loaded = true; settingsRev = rev; fromFile(saved, text); unknownBody = null; stopped = false; dirty = false;
-    status('Загружена свежая версия настроек');
+    status('Сохранённые настройки загружены');
     if (confirmed !== snap()) draftChanged();
     return true;
-  } catch (e) { status('Свежая версия не загрузилась: ' + why(e), true); return false; }
+  } catch (e) {
+    const text = 'Сохранённые настройки не загрузились: ' + why(e);
+    status(text, true); conflictError.textContent = text; // the open dialog hides the status line
+    return false;
+  }
 }
 function putOver() { // the draft over the other window's settings, on the owner's word: the form as it was at the click
   lastSet = { keys: '', at: 0 };
@@ -188,24 +197,31 @@ function putOver() { // the draft over the other window's settings, on the owner
 }
 const conflict = make('dialog', 'conflict');
 conflict.setAttribute('aria-labelledby', 'conflict-title');
-conflict.innerHTML = `<h2 id="conflict-title">Настройки изменились в другом окне</h2>
-  <p>Сохранение отменено: иначе чужие правки затрутся. Ваши правки остались в редакторе.</p>
-  <div class="cact"><button type="button" id="c-copy" aria-describedby="h-copy">Скачать мою копию</button><span id="h-copy">Ваши правки сохранятся в личный файл (это не шаблон). Настройки не изменятся.</span>
-  <button type="button" autofocus id="c-later" aria-describedby="h-later">Решу позже</button><span id="h-later">Правки останутся в этом редакторе, сохранённое не изменится.</span></div>
-  <div class="cact danger"><button type="button" id="c-fresh" aria-describedby="h-fresh">Взять свежую версию</button><span id="h-fresh">В редакторе и на сервере останется версия из другого окна. Ваши правки пропадут.</span>
-  <button type="button" id="c-over" aria-describedby="h-over">Заменить своими</button><span id="h-over">На сервере и в OBS останутся ваши настройки. Правки из другого окна пропадут.</span></div>`;
+conflict.setAttribute('aria-describedby', 'conflict-text conflict-later');
+conflict.innerHTML = `<h2 id="conflict-title" tabindex="-1" autofocus></h2>
+  <p id="conflict-text"></p>
+  <div class="cact"><button type="button" id="c-over" aria-describedby="h-over">Оставить мои</button><span id="h-over"></span>
+  <button type="button" id="c-fresh" aria-describedby="h-fresh">Загрузить сохранённые</button><span id="h-fresh">В редакторе откроется сохранённая версия. Вернуть свои правки: <kbd>Ctrl+Z</kbd>.</span></div>
+  <p class="error" role="alert"></p>
+  <p class="later" id="conflict-later"><kbd>Esc</kbd> закроет окно, выбрать можно позже</p>`;
 document.body.append(conflict);
+const conflictError = conflict.querySelector('.error');
 // while another tab has the control the dialog is put away (a modal would block that screen); the draft stays in S
 let conflictWaits = false, conflictFocus = null;
 function showConflict() {
   status(loaded ? 'Настройки изменились в другом окне. Сохранение отменено: ваши правки остались здесь'
     : 'Настройки найдены. Выберите версию перед сохранением. Черновик остался здесь.', true);
   if (asleep) { conflictWaits = true; return; }
-  conflict.querySelector('h2').textContent = loaded ? 'Настройки изменились в другом окне' : 'На сервере уже есть настройки';
+  // not loaded: the form was filled with the default look, so «Оставить мои» costs everything saved, not only what was changed here
+  const [title, text, over] = loaded
+    ? ['Настройки изменились в другом окне', 'Сохранение отменено, ваши правки остались в редакторе. Какую версию оставить?', 'В OBS пойдут ваши правки, сохранённая версия пропадёт.']
+    : ['Есть сохранённые настройки', 'При открытии они не прочитались, поэтому в редакторе стандартный вид с вашими правками. Какую версию оставить?', 'Заменит всё сохранённое, включая ссылку QR и тихие сцены.'];
+  conflict.querySelector('h2').textContent = title;
+  conflict.querySelector('#conflict-text').textContent = text;
+  conflict.querySelector('#h-over').textContent = over;
+  conflictError.textContent = '';
   if (!conflict.open) conflict.showModal();
 }
-conflict.querySelector('#c-copy').onclick = () => download(draftCopy(), 'tunatoast-draft-' + new Date().toISOString().slice(0, 16).replace(':', '-'));
 conflict.querySelector('#c-fresh').onclick = async () => { if (await takeFresh()) conflict.close(); };
 conflict.querySelector('#c-over').onclick = async () => { conflict.close(); await putOver(); };
-conflict.querySelector('#c-later').onclick = () => conflict.close();
 

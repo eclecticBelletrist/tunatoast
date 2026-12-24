@@ -1,7 +1,6 @@
 const qrFrame = document.getElementById('qrPreview');
 const frame = document.getElementById('preview');
 const stage = document.getElementById('stage');
-const presetSel = document.getElementById('preset');
 let statusTimer = 0, statusVersion = 0;
 const status = (t, error = false, short = '') => {
   const box = document.getElementById('status');
@@ -43,7 +42,7 @@ function send(msg) {
   if (['replay', 'rest', 'next', 'track', 'playing'].includes(msg.type)) stopEntries();
   if (msg.type === 'settings') {
     const next = TOAST_NORMALIZE(msg.settings);
-    if (MOTION_KEYS.some(k => String(next[k]) !== String(previewSettings[k]))) stopEntries();
+    if (TOAST_MOTION.some(k => String(next[k]) !== String(previewSettings[k]))) stopEntries();
     if (!reducedMotion.matches && Object.keys(next).some(k =>
       (k.startsWith('idle') || k === 'cardIdle' || k === 'calm') && next[k] !== previewSettings[k])) {
       // Blend the previous pose into the running loop, including changes to speed and pivot.
@@ -72,9 +71,6 @@ function tryOnHover(b, fn, ms = 0) {
   b.addEventListener('pointerleave', () => { if (on) clearTimeout(tryTimer); on = false; });
 }
 
-// changing how the card arrives or leaves plays the exit and the entrance once
-const MOTION_KEYS = ['side', 'cardSide', 'exitTo', 'animation', 'animVariant', 'enterMs', 'exitMs', 'animDistance', 'animScale', 'animBlur', 'stagger',
-  'enterCurve', 'exitCurve', 'enterBezier', 'exitBezier'];
 let cycleTimer = 0;
 function cycle(keys) {
   clearTimeout(cycleTimer);
@@ -111,7 +107,7 @@ function set(values) {
   push();
   draftChanged();
   if (Object.keys(values).join() === 'size') holdScale();
-  const motion = Object.keys(values).filter(k => MOTION_KEYS.includes(k));
+  const motion = Object.keys(values).filter(k => TOAST_MOTION.includes(k));
   if (motion.length) cycle(motion);
   // the preview follows the block being set up
   const keys = Object.keys(values), of = keys.some((k) => k.startsWith('card')) ? 'card' : keys.some((k) => ['anchor', 'side', 'width', 'size', 'media', 'progress', 'showMode', 'showSec'].includes(k)) ? 'toast' : '';
@@ -925,7 +921,7 @@ const CONTROL = {
     mini.style.gridArea = 'mini';
     const H = 72, P = 9; // sketch height and padding
     const fields = KEYS.map((k, i) => {
-      const [node, sync] = CONTROL.num({ keys: () => (S.cornersSplit ? [k] : KEYS), label: NAMES[i], icon: 'corner', turn: i * 90, min: 0, max: 100, step: 1, unit: '%' });
+      const [node, sync] = CONTROL.num({ keys: () => (S.cornersSplit ? [k] : KEYS), label: NAMES[i], icon: 'corner', turn: i * 90, ...limits(k), step: 1, unit: '%' });
       node.style.gridArea = ['tl', 'tr', 'br', 'bl'][i];
       box.append(node);
       return sync;
@@ -1153,7 +1149,6 @@ function refresh() {
     v.sync?.();
   }
   document.getElementById('rest').disabled = !['mini', 'dim'].includes(S.showMode);
-  presetSel.value = S.preset || '';
   syncPresetBtn();
   afterRefresh();
 }

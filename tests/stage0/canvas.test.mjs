@@ -33,13 +33,25 @@ check('the toast marker replays only the toast', await ev(`playingEntries.size =
 await ev(`document.getElementById('repeatPreview').click()`);
 check('the main replay starts both objects', await ev('playingEntries.size === 2'));
 await ev(`stopEntries(); document.querySelector('[data-expert="1"]').click()`);
-check('Shift on the graph slows both objects but keeps the 500 ms pause', await ev(`(() => {
+check('Shift on the graph slows both objects, and stopping brings both back at once', await ev(`(async () => {
   document.querySelector('.graph .foot button').dispatchEvent(new MouseEvent('click', { shiftKey: true }));
-  const duration = 500 + 4 * (S.exitMs + S.enterMs);
-  const ok = [[frame, 'toast'], [qrFrame, 'card']].every(([source, id]) =>
-    source.contentDocument.getElementById(id).getAnimations().some(a => Math.abs(a.effect.getTiming().duration - duration) < 1));
-  stopEntries();
-  return ok;
+  const nodes = [[frame, 'toast'], [qrFrame, 'card']].map(([source, id]) => source.contentDocument.getElementById(id));
+  await new Promise(r => setTimeout(r, 100));
+  const slow = nodes.every(n => !n.classList.contains('show') && n.getAnimations().some(a => a.transitionProperty === 'opacity' && Math.abs(a.effect.getTiming().duration - 4 * S.exitMs) < 1));
+  stopEntries(); await new Promise(r => setTimeout(r, 100));
+  return slow && nodes.every(n => n.classList.contains('show') && getComputedStyle(n).opacity === '1' && n.style.getPropertyValue('--exit') === S.exitMs + 'ms');
+})()`));
+await ev(`document.getElementById('toastEntry').click()`);
+check('a toast put away during its replay stays away', await ev(`(async () => {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), pause = document.getElementById('pause'), shown = () => frame.contentDocument.getElementById('toast').classList.contains('show');
+  pause.click(); await wait(1700); document.getElementById('toastEntry').click(); await wait(S.exitMs + S.enterMs + 1100);
+  const away = !shown() && !playingEntries.size; pause.click(); await wait(400);
+  return away && shown();
+})()`));
+await ev(`document.getElementById('toastEntry').click()`);
+check('a replay ends by itself, the toast is back', await ev(`(async () => {
+  await new Promise(r => setTimeout(r, S.exitMs + S.enterMs + 900));
+  return !playingEntries.size && !document.querySelector('.stage [aria-busy]') && frame.contentDocument.getElementById('toast').classList.contains('show');
 })()`));
 for (const focus of ['card', 'toast']) {
   await ev(`document.querySelector('[data-focus="${focus}"]').click()`); await sleep(250);
@@ -72,9 +84,9 @@ check('«Авто» at the left edge', au[0] === 0 && /Слева/.test(au[1]) &
 au = await placed({ l: 600, r: 640, t: 700, b: 60, turned: false });
 check('«Авто» away from the edges: a short move, and why', au[0] === -90 && /До края далеко/.test(au[1]) && /Сдвиг/.test(au[2]), JSON.stringify(au));
 await ev(`stopEntries(); set({ side: 'r', anchor: 'l', exitTo: 'on' })`); await sleep(500);
-const way = JSON.parse(await ev(`(() => { stopEntries(); replayEntries(document.getElementById('toastEntry'));
-  const a = frame.contentDocument.getElementById('toast').getAnimations().map((x) => x.effect.getKeyframes?.()).find((k) => k?.[1]?.transform);
-  stopEntries(); return JSON.stringify([a[1].transform, a[2].transform]); })()`));
+const way = JSON.parse(await ev(`(async () => { const node = frame.contentDocument.getElementById('toast'), from = () => node.style.getPropertyValue('--from');
+  stopEntries(); replayEntries(document.getElementById('toastEntry')); await new Promise(r => setTimeout(r, 100)); const out = from();
+  await new Promise(r => setTimeout(r, S.exitMs + 500)); const into = from(); stopEntries(); return JSON.stringify([out, into]); })()`));
 check('the replay of «Дальше по ходу» leaves by the other edge', /-100%/.test(way[0]) && !/-/.test(way[1].split(')')[0]), way.join(' | '));
 const map = JSON.parse(await ev(`(() => { set({ side: 'auto', anchor: 'auto' }); send({ type: 'place', value: { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260, turned: false } });
   return new Promise((r) => setTimeout(() => { const b = [...document.querySelectorAll('.frame-map')].find((x) => x.offsetParent), s = b.querySelector('.source:not(.other)'), f = b.querySelector('.screen');
@@ -98,11 +110,6 @@ await ev(`document.getElementById('pause').click()`); await sleep(1100);
 check('pause is reflected before hiding', await ev(`document.getElementById('pause').title === 'Продолжить'`));
 await ev(`document.getElementById('pause').click()`); await sleep(300);
 check('a second click resumes immediately', await ev(`frame.contentWindow.eval('cur.playing') && document.getElementById('pause').title === 'Пауза'`));
-for (const type of ['scenario', 'cycle']) {
-  await ev(`send({ type: '${type}' })`); await sleep(120);
-  await ev(`send({ type: 'hide' })`); await sleep(1200);
-  check(`hiding during ${type} cancels the queued entrance`, await ev(`frame.contentWindow.eval('view') === 'hidden'`));
-}
 await ev(`send({ type: 'replay' })`); await sleep(800);
 for (const bg of ['paper', 'checker', 'acid', 'custom', 'plan']) {
   await ev(bg === 'custom' ? `document.getElementById('bg-own').click()` : `document.querySelector('.bgb[data-bg="${bg}"]').click()`);

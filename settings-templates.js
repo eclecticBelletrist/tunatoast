@@ -70,7 +70,6 @@ const ICO = {
   save: I.save, plus: '<path d="M8 3.5v9M3.5 8h9"/>', pen: '<path d="m10.5 3.5 2 2-7 7H3.5v-2z"/>', out: '<path d="M8 10V2.5M5 5l3-3 3 3M3 9.5v3h10v-3"/>', in: '<path d="M8 2.5V10M5 7l3 3 3-3M3 9.5v3h10v-3"/>', del: '<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/>',
 };
 const ico = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICO[n]}</svg>`;
-const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i; // with or without opacity
 // the lists of values each setting may hold, read off the controls themselves; the numbers are TOAST_RANGES
 let rules = null;
 function settingRules() {
@@ -94,32 +93,18 @@ function settingRules() {
   delete lists.animation; // TOAST_MIGRATE knows the names of older versions
   return (rules = { lists });
 }
-// imported files are untrusted: keep only the keys the toast knows, with the type and the values the editor itself offers
+// Imported files are untrusted. Types, limits, colours and pictures are checked by TOAST_NORMALIZE, the same as on air;
+// here only what the editor knows: the lists of values, font names, the reach of a drawn curve.
 function cleanSettings(raw) {
-  raw = TOAST_NORMALIZE(raw) || {}; // the types are the toast's too: one check for both
-  const { lists } = settingRules();
-  const o = {};
-  for (const k in TOAST_DEFAULTS) {
-    const d = TOAST_DEFAULTS[k], v = raw && raw[k];
-    if (typeof d === 'number') o[k] = v; // TOAST_NORMALIZE has held it to TOAST_RANGES
-    else if (Array.isArray(d)) { // a hand-drawn easing curve: two points
-      o[k] = Array.isArray(v) && v.length === 4 && v.every((n, i) => typeof n === 'number' && n >= (i % 2 ? -.5 : 0) && n <= (i % 2 ? 1.5 : 1)) ? [...v] : d;
-    }
-    else if (typeof d === 'boolean') o[k] = typeof v === 'boolean' ? v : d;
-    else if (typeof v !== 'string') o[k] = d;
-    else if (COLOR.test(d)) o[k] = COLOR.test(v) ? v : d;
-    else if (lists[k] && !lists[k].includes(v)) o[k] = d;
-    else if (/Font$/.test(k)) o[k] = /^[\p{L}\p{N} _'-]{1,60}$/u.test(v) ? v : d;
-    else if (/Data$/.test(k)) o[k] = v.length <= 700000 && /^data:image\//i.test(v) ? v : d; // no pictures from the net
-    else o[k] = v.length > 2000 ? d : v;
+  const o = TOAST_NORMALIZE(raw) || TOAST_NORMALIZE({}), { lists } = settingRules();
+  for (const k in o) {
+    const d = TOAST_DEFAULTS[k], v = o[k];
+    if (Array.isArray(d)) { if (!v.every((n, i) => (i % 2 ? n >= -.5 && n <= 1.5 : n >= 0 && n <= 1))) o[k] = [...d]; }
+    else if (typeof d === 'string' && (lists[k] ? !lists[k].includes(v) : /Font$/.test(k) && !/^[\p{L}\p{N} _'-]{1,60}$/u.test(v))) o[k] = d;
   }
-  return TOAST_MIGRATE(o);
+  return o;
 }
-// what the streamer set up for the stream: a template changes the look and leaves these alone
-const OWN_KEYS = ['size', 'anchor', 'side', 'cardSide', 'waveOnPause', 'showMode', 'showSec', 'dimOpacity', 'minPlaySec', 'resumeSec', 'remindMin', 'remindMid',
-  'hideOnPause', 'onLive', 'onScene', 'onlyLive', 'quietScenes', 'cleanTitle', 'hideAds', 'calm',
-  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardTitleOn', 'cardTextOn', 'cardQR', 'cardShowSec', 'cardEvery']; // the size of the code is fitted to phones, not to a look
-const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!OWN_KEYS.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
+const sameSettings = (a, b) => { for (const k in TOAST_DEFAULTS) if (!TOAST_OWN.includes(k) && String(a[k]) !== String(b[k])) return false; return true; };
 let USER = [], LASTBASE = store.get('tunatoast:base') || '';
 const setBase = (id) => { LASTBASE = id; store.set('tunatoast:base', id); };
 const ALL = () => TOAST_PRESETS.concat(USER);
@@ -160,7 +145,7 @@ async function loadUser() {
   return userRev !== null;
 }
 const pack = (list) => JSON.stringify({ format: 'tunatoast-presets', v: 1, presets: list.map(({ id, name, settings }) => ({ id, name, settings })) }, null, 1);
-const shared = (list) => pack(list.map((p) => ({ ...p, settings: Object.fromEntries(Object.entries(p.settings).filter(([k]) => !OWN_KEYS.includes(k))) })));
+const shared = (list) => pack(list.map((p) => ({ ...p, settings: Object.fromEntries(Object.entries(p.settings).filter(([k]) => !TOAST_OWN.includes(k))) })));
 // every change is applied to the list as it is saved now: when another page saved meanwhile (409),
 // its list is read again and the change applied on top, so both survive. Changes go by id.
 let userQueue = Promise.resolve();
@@ -255,7 +240,7 @@ function pcard(p, mine) {
   b.onpointerover = () => { const nm = b.querySelector('.nm'); delete b.dataset.tip; if (nm && nm.scrollWidth > nm.clientWidth) b.title = p.name; else b.removeAttribute('title'); };
   b.onclick = () => { clearTimeout(tryTimer); hoverShown = false; usePreset(p.id); closeDrawer(); };
   // a look to try: the preview takes it after a pause, the settings stay as they are
-  const look = () => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) })); };
+  const look = () => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(TOAST_OWN.filter((k) => k in S).map((k) => [k, S[k]])) })); };
   tryOnHover(b, look, 350);
   b.onfocus = () => { b.onpointerover(); tryLater(look, 350); };
   b.onblur = () => clearTimeout(tryTimer);
@@ -386,7 +371,7 @@ async function importFile(file) {
   try {
     const j = JSON.parse(await file.text());
     let list = Array.isArray(j) ? j : j && j.presets ? j.presets : j && typeof j === 'object' && ('bg' in j || 'side' in j || 'position' in j) ? [{ name: file.name.replace(/\.json$/i, ''), settings: j }] : [];
-    list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object');
+    list = list.filter((x) => x && typeof x === 'object' && x.settings && typeof x.settings === 'object' && !Array.isArray(x.settings));
     if (!list.length) return note('В файле нет шаблонов');
     // what would be saved is counted before anything is built or changed: the number of cards, then the bytes, one entry at a time
     const have = USER.length, haveBytes = new Blob([pack(USER)]).size;
@@ -442,16 +427,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.
 document.addEventListener('pointerdown', (e) => { if (drawer.classList.contains('open') && !drawer.contains(e.target) && !presetBtn.contains(e.target) && !drawerFrom.contains(e.target)) closeDrawer(false); });
 
 // ---- templates
-for (const p of TOAST_PRESETS) presetSel.add(new Option(p.name, p.id));
-presetSel.add(new Option('Свой', ''));
 renderDrawer();
 
 function usePreset(id) {
   const p = ALL().find((x) => x.id === id) || TOAST_PRESETS[0];
   const had = 'bg' in S; // a first run has nothing to keep
   if (had) { pushHistory(UNDO); REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns(); }
-  const own = had ? Object.fromEntries(OWN_KEYS.filter((k) => k in S).map((k) => [k, S[k]])) : {};
-  S = { ...p.settings, ...own, preset: p.id };
+  const own = had ? Object.fromEntries(TOAST_OWN.filter((k) => k in S).map((k) => [k, S[k]])) : {};
+  S = { preset: p.id, ...p.settings, ...own }; // the order load() makes: «не сохранено» compares the text
   setBase(p.id);
   refresh();
   if (!had) push(); // the first run: nothing on view yet

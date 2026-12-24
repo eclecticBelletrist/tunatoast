@@ -20,7 +20,7 @@ export async function until(fn, ms = 8000) {
 }
 
 export async function mock() {
-  const env = { ...process.env, TMPDIR: dir('mock') }; // its own presets file
+  const own = dir('mock'), env = { ...process.env, TMPDIR: own, TEMP: own, TMP: own }; // its own presets file; Windows does not read TMPDIR
   const k = child('node', [ROOT + '/tests/live/srv.mjs', '0', '600'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   const port = await new Promise((r, no) => { k.stdout.once('data', (d) => r(+d)); k.once('exit', (c) => no(new Error('mock exited ' + c))); });
   const base = 'http://127.0.0.1:' + port;

@@ -12,7 +12,7 @@ aside{position:absolute;top:60px;left:932px}
 footer{position:absolute;left:20px;top:670px;color:#ccd1db}
 </style>
 <header><b id="label">Загрузка</b><span id="clock"></span></header>
-<aside>Источники · 900×340 и 640×520</aside>
+<aside>Источники</aside>
 <iframe id="editor" width="1440" height="900" src="/settings.html"></iframe>
 <iframe id="source" width="900" height="340" src="/toast.html?only=toast"></iframe>
 <iframe id="qr" width="640" height="520" src="/toast.html?only=card"></iframe>
@@ -28,11 +28,12 @@ const cases = [
   ...'none float paper sway breathe drift flip glint'.split(' ').map(x=>'idle/'+x)
 ];
 const quick = ['drop/fall','reveal/center','reveal/center/cut','idle/flip','idle/glint'];
-const plan = params.has('quick') ? quick : cases;
+const part = params.get('part')?.split('/').map(Number); // 1/2: the first half
+const plan = params.has('quick') ? quick : part ? cases.filter((_,i)=>i%part[1]===part[0]-1) : cases;
 const entry = 860;
 const durations = plan.map(key=>({'idle/float':8800,'idle/sway':7600,'idle/breathe':6400,
   'idle/drift':9000,'idle/glint':2400})[key] || 2000);
-let targets, idle, animations, name;
+let pages, targets, idle, animations, name;
 const all = () => targets.flatMap(el=>el.getAnimations({subtree:true}));
 function freeze(list) { for (const a of list) { a.pause(); a.currentTime=0; } }
 async function prepare(key) {
@@ -42,18 +43,25 @@ async function prepare(key) {
   const [family,variant,extra] = key.split('/');
   idle = family === 'idle';
   const s = {...editor.TOAST_DEFAULTS, showMode:'always', progress:'none', cardIdle:'toast',
+    cardSource:'custom', cardLink:'https://example.com/', // without a link the card stays hidden
     enterMs:520, exitMs:360, idleEvery:1, idleSpeed:1, idle:idle?variant:'none',
     animation:idle?'fade':family, animVariant:idle?'fade':variant, stagger:extra==='stagger',
     corner:extra==='cut'?'cut':'round', side:({left:'l',top:'t',bottom:'b'})[extra]||'r'};
   editor.stopEntries();
   editor.set(s);
   editor.eval('clearTimeout(cycleTimer)');
+  // the sources take the size of the previews: the editor decides how big a source is
+  for (const [own,id] of [['source','preview'],['qr','qrPreview']]) {
+    const f = editor.document.getElementById(id);
+    $(own).width = f.clientWidth; $(own).height = f.clientHeight;
+  }
   toast.applySettings(s); qr.applySettings(s);
   toast.present('full','test'); qr.cardShow('test');
   await wait(750);
   const preview = id=>editor.document.getElementById(id).contentWindow;
   const windows = [preview('preview'),preview('qrPreview'),toast,qr];
   await Promise.all(windows.map(w=>w.document.fonts.ready));
+  pages = windows;
   targets = windows.map((w,i)=>w.document.getElementById(i%2?'card':'toast'));
   for (const w of windows) {
     const got = w.eval('S');
@@ -65,25 +73,25 @@ async function prepare(key) {
   const title = idle ? 'Покой' : familyName.label+' · '+familyName.variants[s.animVariant];
   $('label').textContent = title+' / '+key + (live?' · реальное время':' · контрольные кадры');
 }
+// All four pages are told directly, in one tick. «Повторить» is not pressed here: it starts by a message and waits by timers,
+// which a frozen clock cannot steer; tests/stage0/canvas.test.mjs checks it.
+const leave = () => pages.forEach((w,i)=>i%2 ? w.cardHide('test') : w.present('hidden','test'));
+const come = () => pages.forEach((w,i)=>i%2 ? w.cardShow('test') : w.present('full','test'));
 function begin() {
   if (idle) {
     animations = all().filter(a=>a.animationName?.startsWith('i-'));
     if (name!=='idle/none' && !animations.length) throw Error('No idle animation '+name);
     for (const a of animations) a.currentTime=0;
   } else {
-    editor.document.getElementById('repeatPreview').click();
-    toast.present('hidden','test'); qr.cardHide('test');
+    leave();
     animations = all();
-    if (!targets[0].getAnimations().length) throw Error('Replay failed '+name);
+    if (!targets.every(t=>t.getAnimations().length)) throw Error('Nothing moves '+name);
   }
   if (!live) freeze(animations);
 }
 function enter() {
-  toast.present('full','test'); qr.cardShow('test');
-  if (!live) {
-    animations = all();
-    freeze(animations.filter(a=>a.effect.target.ownerDocument===toast.document || a.effect.target.ownerDocument===qr.document));
-  }
+  come();
+  if (!live) { animations = all(); freeze(animations); }
 }
 function stamp(ms) {
   $('clock').textContent = (idle?'Покой':ms<360?'Выход':ms<entry?'Пауза':ms<1380?'Вход':'После входа')+' · '+ms+' мс';
@@ -91,10 +99,7 @@ function stamp(ms) {
 function sample(ms) {
   if (!ms) begin();
   if (!idle && ms===entry) enter();
-  for (const a of animations) {
-    const d = a.effect.target.ownerDocument;
-    a.currentTime = ms - (!idle && ms>=entry && (d===toast.document || d===qr.document) ? entry : 0);
-  }
+  for (const a of animations) a.currentTime = ms - (!idle && ms>=entry ? entry : 0);
   stamp(ms);
   return targets.map(t=>{
     const r=t.getBoundingClientRect(), c=getComputedStyle(t);
