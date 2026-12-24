@@ -86,6 +86,20 @@ add('modes', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: t
   ]);
 });
 
+// a hidden toast comes out together with its cover, but does not wait for it for long
+add('waits for the cover', { settings: { ...quick, showMode: 'change', showSec: 1 }, track: { cover: '#c33,#fd0' } }, async (s) => {
+  await s.t.wait(`view === 'hidden'`);
+  await s.t.ev(`(() => { window.__at = {}; const p = present; present = (v, ...a) => { if (v === 'full' && view === 'hidden') __at[cur.title] = [performance.now() - coverAt, $('.art').classList.contains('loading')]; return p(v, ...a); }; })()`);
+  await s.m.set({ title: 'Late', positionMs: 0, cover: '' }); await s.t.wait(`cur.title === 'Late'`); await s.m.set({ cover: '#3c3,#0df' });
+  await s.t.wait(`__at.Late`);
+  const late = await s.t.ev(`__at.Late`);
+  check('a late cover brings the toast', late[1] === false && late[0] < 590, late);
+  await s.t.wait(`view === 'hidden'`);
+  await s.m.set({ title: 'None', positionMs: 0, cover: '' }); await s.t.wait(`__at.None`);
+  const none = await s.t.ev(`__at.None`);
+  check('without one it comes by itself', none[1] === true && none[0] >= 590 && none[0] < 1500, none);
+});
+
 add('quiet and live', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true } }, async (s) => {
   const always = set({ showMode: 'always', quietScenes: 'Перерыв*, начало' });
   await s.run([
@@ -449,6 +463,7 @@ add('auto side', { settings: { ...quick, side: 'auto', anchor: 'auto', animation
   const aim = async (label, want) => { await sleep(150); const got = await s.t.ev(`(() => { const [x, y] = el.style.getPropertyValue('--from').match(/translate\\((.*?), (.*?)\\) scale/).slice(1);
     const sign = (v) => (v === '0px' ? 0 : v.includes('-') ? -1 : 1);
     return [el.className.match(/side-(.)/)[1], sign(x), sign(y), +el.style.getPropertyValue('--o-from')].join(); })()`); s.check(label, got === want, got); };
+  await s.run([['up', [], full]]);
   await aim('nothing known: from the right', 'r,1,0,1');
   await s.run([['at the left edge, on screen', [live(false), at(0, 1280, 400, 420)], full]]);
   await aim('it does not jump while it is up', 'r,1,0,1');

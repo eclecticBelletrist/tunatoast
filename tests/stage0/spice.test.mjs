@@ -7,8 +7,8 @@ const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name +
 const src = readFileSync(ROOT + '/tunatoast-spicetify.js', 'utf8');
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-function world() {
-  const w = { sockets: [], fetches: [], handlers: {}, data: null, timers: [] };
+function world(worker) {
+  const w = { asked: [], sockets: [], fetches: [], handlers: {}, data: null, timers: [] };
   class WS { constructor(url) { this.url = url; this.readyState = 0; this.sent = []; w.sockets.push(this); } send(m) { this.sent.push(JSON.parse(m)); } }
   const player = { addEventListener: (e, f) => { w.handlers[e] = f; }, getProgress: () => 1000, getHeart: () => false, get data() { return w.data; } };
   const ctx = {
@@ -17,8 +17,9 @@ function world() {
     localStorage: { getItem: () => null },
     setTimeout: (f) => { w.timers.push(f); return 0; }, setInterval: () => 0,
     WebSocket: WS,
-    fetch: (url) => new Promise((res) => w.fetches.push({ url, done: () => res({ ok: true, blob: async () => ({ type: 'image/jpeg' }) }) })),
-    FileReader: class { readAsDataURL() { this.result = 'data:image/jpeg;base64,QQ=='; Promise.resolve().then(() => this.onload()); } },
+    fetch: (url) => new Promise((res) => w.fetches.push({ url, done: () => res({ ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => new Uint8Array([65]).buffer }) })),
+    btoa, Uint8Array, URL: { createObjectURL: () => '' }, Blob: class {},
+    ...(worker && { Worker: class { constructor() { w.worker = this; } postMessage(url) { w.asked.push(url); } } }),
     Spicetify: { Player: player, Platform: { version: 't' } },
   };
   ctx.window = ctx;
@@ -51,11 +52,10 @@ const img = (id, label = 'large') => ({ label, url: 'spotify:image:' + id });
 { // A -> B -> A: an old answer never replaces the current one
   const w = world(); w.open();
   w.set('spotify:track:A', [img('a')]); w.set('spotify:track:B', [img('b')]); w.set('spotify:track:A', [img('a')]);
-  check('three requests for three changes', w.fetches.length === 3, w.fetches.map((f) => f.url));
-  w.fetches[0]?.done(); await tick(); await tick();
+  check('a picture still on its way is not asked for again', w.fetches.length === 2, w.fetches.map((f) => f.url));
   w.fetches[1]?.done(); await tick(); await tick();
-  check('stale answers send nothing', w.covers().length === 0, w.covers());
-  w.fetches[2]?.done(); await tick(); await tick();
+  check('a stale answer sends nothing', w.covers().length === 0, w.covers());
+  w.fetches[0]?.done(); await tick(); await tick();
   check('the current one is sent', w.covers().length === 1 && w.covers()[0].key === 'spotify:track:A', w.covers());
 }
 { // sizes: the largest known first, an unknown label last
@@ -113,11 +113,26 @@ const img = (id, label = 'large') => ({ label, url: 'spotify:image:' + id });
   w.fetches[1]?.done(); await tick(); await tick();
   check('a picture that comes after the queue moved on is dropped', pics().length === 1, pics());
   w.ws().readyState = 3; w.ws().onclose(); w.timers.pop()(); w.open();
-  check('a new connection gets the picture again', w.fetches.at(-1).url === 'https://i.scdn.co/image/NEW' && w.fetches.length === 4, w.fetches.map((f) => f.url));
+  w.fetches.at(-1).done(); await tick(); await tick();
+  check('a new connection gets the picture', pics().at(-1)?.url === 'https://i.scdn.co/image/NEW', pics());
   w.data.nextItems = [track('spotify:ad:x', 'Buy', [], { type: 'ad' })]; w.handlers.songchange();
   check('an ad is not named as the next song', state().next === null, state().next);
   w.data.nextItems = [{ uri: 'spotify:delimiter' }, track('spotify:track:3', 'Later', [])]; w.handlers.songchange();
   check('the end of the context is the end', state().next === null, state().next);
+}
+{ // right after a change Spotify names the same track as the next one too; and the worker reads the pictures once it has spoken
+  const w = world(true); w.worker.onmessage({ data: 0 }); w.open();
+  const same = { type: 'track', uri: 'spotify:track:1', name: 'T', artists: [{ name: 'A' }], images: [img('AAA')], metadata: {} };
+  w.set('spotify:track:1', [img('AAA')]); w.data.nextItems = [same]; w.handlers.songchange();
+  check('one request for both, and it is the worker\'s', w.asked.length === 1 && w.fetches.length === 0, [w.asked, w.fetches.length]);
+  w.worker.onmessage({ data: { url: 'https://i.scdn.co/image/AAA', picture: { mime: 'image/png', data: 'Qg==' } } }); await tick();
+  const got = w.ws().sent.filter((m) => m.data).map((m) => m.type + m.data);
+  check('the cover goes first', got.join() === 'coverQg==,nextcoverQg==', got);
+  w.set('spotify:track:2', [img('BBB')]);
+  w.worker.onmessage({ data: { url: 'https://i.scdn.co/image/BBB', picture: null } }); await tick();
+  check('a worker kept from the network: the page reads it', w.fetches.length === 1, w.fetches.length);
+  w.fetches[0]?.done(); await tick(); await tick();
+  check('and the cover arrives', w.covers().at(-1)?.key === 'spotify:track:2', w.covers());
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

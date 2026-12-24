@@ -1035,6 +1035,8 @@ function extractPalette(img) {
 }
 // the note means «there is no cover», so it waits: between two tracks the cover is often just late
 let coverSrc = null, noteTimer = 0, coverAt = 0;
+const COVER_WAIT = 600; // the longest a new track waits for its cover
+let coverIn = null; // brings that track in
 function noteLater() {
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => $('.art').classList.add('empty'), 1500);
@@ -1045,6 +1047,7 @@ $('.cover').addEventListener('load', () => {
   $('.art').classList.remove('empty', 'loading');
   PAL = extractPalette($('.cover')) || PAL;
   paint(); renderCard();
+  if (coverIn && playTimer) coverIn();
 });
 $('.cover').addEventListener('error', () => { noteLater(); PAL = PAL0; paint(); renderCard(); });
 function setCover(src = '') {
@@ -1445,8 +1448,12 @@ function onTrack(t) {
     unannounced = null;
     clearTimeout(playTimer); playTimer = 0;
     const key = t.key, wait = (S.minPlaySec || 0) * 1000;
+    const enter = () => { clearTimeout(playTimer); playTimer = 0; coverIn = null; if (!cur || cur.key !== key) return; if (cur.playing) announce('новый трек'); else unannounced = key; };
+    coverIn = null;
     if (S.showMode === 'hotkey' && !EMBED) lower();
-    else if (wait > 0 && !EMBED) playTimer = setTimeout(() => { playTimer = 0; if (!cur || cur.key !== key) return; if (cur.playing) announce('новый трек'); else unannounced = key; }, wait);
+    else if (wait > 0 && !EMBED) playTimer = setTimeout(enter, wait);
+    // a hidden toast comes out with its cover, not before it; one that is up already has changed its words, so it goes on at once
+    else if (!EMBED && view === 'hidden' && !pinned && !t.ad && $('.art').classList.contains('loading')) { coverIn = enter; playTimer = setTimeout(enter, COVER_WAIT); }
     else announce('новый трек');
   } else if (resumed) {
     const away = (Date.now() - pausedAt) / 1000;
@@ -2093,7 +2100,7 @@ async function poll() {
       durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
     } : now.ad && !S.hideAds ? {
       key: 'ad\u0000' + now.ad.title, title: now.ad.title, artist: now.ad.artist, cover: '',
-      durationMs: 0, positionMs: 0, playing: true,
+      durationMs: 0, positionMs: 0, playing: true, ad: true,
     } : null;
     if (track || !cur || cur.key !== SAMPLE) onTrack(track); // «nothing plays» does not take the sample away
     // a command from the dock: run new ones only, not the last one again after a reload. The counter is the server's: with a new server

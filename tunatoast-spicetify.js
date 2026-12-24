@@ -102,17 +102,26 @@
       if (current()) send({ type: 'cover', key, url }); // let the server download it
     }
   }
-  async function read(url) {
+  // Spotify's own page is busy just after a change: there a picture that has already come waits half a second for its turn, in a worker it does
+  // not. No worker, or one that is not let out to the network: the page does it. Runs in both places, so it uses nothing from around it
+  async function grab(url) {
     const r = await fetch(url);
     if (!r.ok) throw new Error(r.status);
-    const blob = await r.blob();
-    const data = await new Promise((ok, fail) => {
-      const fr = new FileReader();
-      fr.onload = () => ok(String(fr.result).split(',')[1]);
-      fr.onerror = fail;
-      fr.readAsDataURL(blob);
-    });
-    return { mime: blob.type || 'image/jpeg', data };
+    const b = new Uint8Array(await r.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+    return { mime: r.headers.get('content-type') || 'image/jpeg', data: btoa(s) };
+  }
+  let worker = null;
+  const reading = new Map(); // address -> { answer, done }: right after a change Spotify names the same track as the next one too
+  function read(url) {
+    if (!reading.has(url)) {
+      const one = {};
+      const asked = worker && new Promise((done) => { one.done = done; worker.postMessage(url); });
+      one.answer = (asked ? asked.then((picture) => picture || grab(url)) : grab(url)).finally(() => reading.delete(url));
+      reading.set(url, one);
+    }
+    return reading.get(url).answer;
   }
   // the dock cannot count on reaching Spotify's picture servers itself. No picture: the dock shows the words alone
   async function sendNext(url) {
@@ -165,8 +174,11 @@
   // Chromium throttles a hidden window's timers to one a minute, and Spotify is usually minimised while streaming:
   // the server would take the silence for a closed Spotify. A worker's timer is not throttled.
   try {
-    const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' })));
-    tick.onmessage = push;
+    const code = `${grab}
+      setInterval(() => postMessage(0), 1000);
+      onmessage = async ({ data: url }) => postMessage({ url, picture: await grab(url).catch(() => null) });`;
+    const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    w.onmessage = ({ data }) => { worker = w; if (data) reading.get(data.url)?.done?.(data.picture); else push(); };
   } catch { setInterval(push, 1000); }
   connect();
 })();
