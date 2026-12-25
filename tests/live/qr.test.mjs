@@ -1,14 +1,14 @@
 // one capacity rule for the page and the editor, the QR's real size and density in the editor
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { OUT, ROOT } from '../out.mjs';
+import { APP, OUT } from '../out.mjs';
 import { chromium, mock as startMock, editorReady } from '../lib.mjs';
 const BASE = (await startMock()).base;
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
 // ---- the encoder alone
 const ctx = { TextEncoder, Array, Math, Object, String, Number, JSON }; ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(readFileSync(ROOT + '/qr.js', 'utf8'), ctx);
+vm.runInContext(readFileSync(APP + '/qr.js', 'utf8'), ctx);
 const info = (t) => ctx.toastQRInfo(t), pre = 'https://t.me/';
 const ascii = (n) => pre + 'a'.repeat(n - pre.length);
 check('666 ASCII bytes fit (version 20)', info(ascii(666)).version === 20 && ctx.toastQR(ascii(666)) !== null, info(ascii(666)));

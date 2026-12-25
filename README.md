@@ -1,4 +1,4 @@
-<img src="logo.svg" width="72" alt="">
+<img src="app/logo.svg" width="72" alt="">
 
 # TunaToast
 
@@ -110,17 +110,21 @@ QR ведёт на вашу ссылку, а со Spicetify ещё и на иг�
 - лайк горячей клавишей;
 - следующий трек из очереди в пульте.
 
-Установка:
+Установка: откройте в Spotify вкладку Marketplace, найдите TunaToast и нажмите Install. Обновляется расширение само. Если вкладки нет, [установите Marketplace](https://spicetify.app/docs/customization/marketplace).
 
-1. Скопируйте `tunatoast-spicetify.js` в папку `%appdata%\spicetify\Extensions`.
-2. Откройте PowerShell (Пуск → «PowerShell») и выполните команды. Spicetify к этому моменту уже должен быть установлен и применён:
+<details>
+<summary>Без Marketplace</summary>
 
-   ```
-   spicetify config extensions tunatoast-spicetify.js
-   spicetify apply
-   ```
+Положите `tunatoast-spicetify.js` из папки `spicetify` в папку `Extensions` (она внутри папки, которую открывает команда `spicetify config-dir`) и выполните в PowerShell:
 
-   Если Spicetify ответит, что нужна резервная копия, выполните `spicetify backup apply`.
+```
+spicetify config extensions tunatoast-spicetify.js
+spicetify apply
+```
+
+Если Spicetify ответит, что нужна резервная копия, выполните `spicetify backup apply`. Такая копия сама не обновляется: после обновления TunaToast замените файл и повторите `spicetify apply`. Ставить её вместе с расширением из Marketplace не нужно.
+
+</details>
 
 Каждое обновление Spotify стирает правки Spicetify. Чтобы не возиться с этим вручную, запускайте Spotify командой `spicetify auto` (в ярлыке вместо пути к Spotify): она сама применяет Spicetify, когда нужно. Если Spicetify ещё не поддерживает вашу версию Spotify, ничего страшного: TunaToast работает через Windows, пропадают только ссылки для QR, лайк и точное распознавание рекламы.
 
@@ -156,23 +160,22 @@ QR ведёт на вашу ссылку, а со Spicetify ещё и на иг�
 
 ## Обновление и удаление
 
-**Обновление:** закройте OBS (и окно `start.cmd`), иначе продолжит работать старый сервер, затем замените файлы в папке программы новыми. Настройки и свои шаблоны останутся. Расширение Spicetify при установке копируется в `%appdata%\spicetify\Extensions` и само не обновляется: если в новой версии TunaToast изменился `tunatoast-spicetify.js`, скопируйте его туда ещё раз и выполните `spicetify apply`.
+**Обновление:** закройте OBS (и окно `start.cmd`), иначе продолжит работать старый сервер, затем удалите всё из папки программы и распакуйте туда новую версию. Папку не переименовывайте и не переносите: OBS помнит путь к `tunatoast.lua`. Настройки и свои шаблоны останутся, они лежат отдельно.
 
 **Удаление:**
 
 1. Удалите источники TunaToast из сцен, пульт из пользовательских док-панелей и скрипт в «Сервис → Скрипты».
-2. Закройте OBS. Удалите папку программы и `%APPDATA%\obs-studio\tunatoast`.
-3. Если стоит Spicetify, выполните команды:
+2. Если ставили расширение Spicetify, удалите его в Marketplace. Если ставили без Marketplace, выполните команды и удалите `tunatoast-spicetify.js` из папки `Extensions`:
 
    ```
    spicetify config extensions tunatoast-spicetify.js-
    spicetify apply
    ```
 
-   и удалите `tunatoast-spicetify.js` из `%appdata%\spicetify\Extensions`.
+3. Закройте OBS. Удалите папку программы и `%APPDATA%\obs-studio\tunatoast`.
 
 ## Лицензии
 
 TunaToast распространяется по GNU GPL версии 3 или любой более новой, текст в файле `LICENSE`.
 
-Чтение медиасессий Windows в `server.ps1` основано на коде плагина lingeriegoat/OBSSpotifyPlugin (GPL-2.0 или новее). Шрифты из Google Fonts лежат в `fonts` под своими лицензиями (SIL Open Font License 1.1 и Ubuntu Font Licence 1.0), значки в `icons.js` взяты из Lucide (ISC), Tabler и Phosphor (MIT), Material Symbols (Apache 2.0). Тексты лицензий и авторы: `fonts/LICENSES.md` и `licenses/`.
+Чтение медиасессий Windows в `app/server.ps1` основано на коде плагина lingeriegoat/OBSSpotifyPlugin (GPL-2.0 или новее). Шрифты из Google Fonts лежат в `app/fonts` под своими лицензиями (SIL Open Font License 1.1 и Ubuntu Font Licence 1.0), значки в `app/icons.js` взяты из Lucide (ISC), Tabler и Phosphor (MIT), Material Symbols (Apache 2.0). Тексты лицензий и авторы: `app/fonts/LICENSES.md` и `app/licenses/`.

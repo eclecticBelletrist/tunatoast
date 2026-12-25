@@ -1,0 +1,9 @@
+{
+  "name": "TunaToast",
+  "description": "Расширение для TunaToast, плашки «Сейчас играет» в OBS на Windows: точная позиция, обложка, ссылки и лайк. Без самой программы ничего не делает.",
+  "preview": "spicetify/preview.png",
+  "main": "spicetify/tunatoast-spicetify.js",
+  "readme": "spicetify/README.md",
+  "branch": "release",
+  "tags": ["obs", "now playing", "streaming"]
+}

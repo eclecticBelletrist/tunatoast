@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ROOT } from '../out.mjs';
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
-const src = readFileSync(ROOT + '/tunatoast-spicetify.js', 'utf8');
+const src = readFileSync(ROOT + '/spicetify/tunatoast-spicetify.js', 'utf8');
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 function world(worker) {
@@ -25,6 +25,7 @@ function world(worker) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
+  w.ctx = ctx;
   w.ws = () => w.sockets.at(-1);
   w.open = () => { const s = w.ws(); s.readyState = 1; s.onopen(); };
   w.set = (uri, images = []) => { w.data = { isPaused: false, duration: 200000, item: { type: 'track', uri, name: 'T', artists: [{ name: 'A' }], album: { name: 'B' }, images, metadata: {}, duration: { milliseconds: 200000 } } }; w.handlers.songchange(); };
@@ -41,6 +42,10 @@ const img = (id, label = 'large') => ({ label, url: 'spotify:image:' + id });
   check('the late picture of the same track is asked for, once', w.fetches.length === 1 && w.fetches[0].url === 'https://i.scdn.co/image/AAA', w.fetches);
   w.fetches[0]?.done(); await tick(); await tick();
   check('and arrives once', w.covers().length === 1 && w.covers()[0].key === 'spotify:track:1', w.covers());
+}
+{ // by hand and from Marketplace at once
+  const w = world(); vm.runInContext(src, w.ctx);
+  check('a second copy does not connect', w.sockets.length === 1, w.sockets.length);
 }
 { // no connection: nothing is downloaded, the connection brings it
   const w = world();

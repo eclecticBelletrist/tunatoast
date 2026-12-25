@@ -1,6 +1,6 @@
 // what the page shows for each address of tests/stage0/only-urls.txt (buttons.lua reads the same table for the Lua side), and as a local file
 import { readFileSync } from 'node:fs';
-import { ROOT, OUT } from '../out.mjs';
+import { APP, ROOT, OUT } from '../out.mjs';
 import { chromium, mock } from '../lib.mjs';
 const BASE = (await mock()).base;
 const ch = await chromium(), port = ch.port;
@@ -25,9 +25,9 @@ try {
     check(url, await part(), want === 'card' ? 'card' : 'toast'); // in a live page no «only» is the toast
   }
   await open(BASE + '/toast.html?demo'); check('?demo shows both', await part(), 'both');
-  await open('file://' + ROOT + '/toast.html'); check('a local file in a browser is the demo', await ev('DEMO'), true);
+  await open('file://' + APP + '/toast.html'); check('a local file in a browser is the demo', await ev('DEMO'), true);
   await call('Page.enable'); await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.obsstudio = { pluginVersion: "2.24" };' });
-  await open('file://' + ROOT + '/toast.html?x'); check('a local file in OBS is not the demo', await ev('DEMO'), false);
+  await open('file://' + APP + '/toast.html?x'); check('a local file in OBS is not the demo', await ev('DEMO'), false);
 } catch (e) { console.log('FAIL exception', e); fails++; }
 ch.kill();
 console.log(fails ? `${fails} FAILED` : 'all passed');

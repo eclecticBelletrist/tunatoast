@@ -1,5 +1,5 @@
 // what the test server (srv.mjs) may hand out: the pages and their scripts by name, nothing else, and only on loopback
-import { ROOT } from '../out.mjs';
+import { APP } from '../out.mjs';
 import { existsSync } from 'node:fs';
 export const HOST = '127.0.0.1';
 const FILES = new Set(['settings.html', 'settings.css', 'settings-data.js', 'settings-controls.js', 'settings-templates.js', 'settings-save.js', 'settings-preview.js', 'settings-tools.js', 'settings-main.js', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-covers.js', 'logo.svg']);
@@ -11,6 +11,6 @@ export function publicFile(p) {
   if (!name.startsWith('/')) return null;
   name = name.slice(1);
   if (!FILES.has(name)) return null; // by whole name: no folders, no dots between, nothing the list does not know
-  const file = ROOT + '/' + name;
+  const file = APP + '/' + name;
   return existsSync(file) ? file : null;
 }

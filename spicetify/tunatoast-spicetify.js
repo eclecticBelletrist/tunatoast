@@ -27,6 +27,9 @@
     setTimeout(tunaToast, 300);
     return;
   }
+  // installed both by hand and from Marketplace: the server keeps one connection, two copies would throw each other out for ever
+  if (window.tunatoastLoaded) return;
+  window.tunatoastLoaded = true;
   const VERSION = 2;
   const PORT = +localStorage.getItem('tunatoast:port') || 8787;
   let ws = null, wait = 1000;

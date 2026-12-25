@@ -1,10 +1,10 @@
 // The table of settings (SETTINGS in presets.js) against the mistakes that show nowhere: each check says what would go wrong
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { ROOT } from '../out.mjs';
+import { APP, ROOT } from '../out.mjs';
 const box = { window: {} };
 vm.createContext(box);
-vm.runInContext(readFileSync(ROOT + '/presets.js', 'utf8') + ';window.SETTINGS = SETTINGS;', box);
+vm.runInContext(readFileSync(APP + '/presets.js', 'utf8') + ';window.SETTINGS = SETTINGS;', box);
 const { SETTINGS, TOAST_DEFAULTS, TOAST_PRESETS } = box.window, all = Object.entries(SETTINGS);
 let fails = 0;
 const none = (name, bad) => { console.log((bad.length ? 'FAIL ' : 'ok   ') + name + (bad.length ? ': ' + bad.join(', ') : '')); fails += !!bad.length; };

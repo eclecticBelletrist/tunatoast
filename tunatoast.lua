@@ -105,7 +105,7 @@ local function start_server()
   if not IS_WINDOWS then
     return
   end
-  local server = script_path() .. "server.ps1"
+  local server = script_path() .. "app/server.ps1"
   local params = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' .. server .. '" -ParentPid '
     .. tostring(ffi.C.GetCurrentProcessId())
   shell_open("powershell.exe", params, 0)

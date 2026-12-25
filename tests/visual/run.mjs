@@ -5,13 +5,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { args, page, sleep } from './lib.mjs';
-import { ROOT } from '../out.mjs';
+import { APP, ROOT } from '../out.mjs';
 
 if (!args.out || args.cdp || args.mock) throw Error('Use --out=NEW_DIRECTORY with a private browser');
 const ff = process.env.FFMPEG || 'ffmpeg';
 if (spawnSync(ff,['-version']).status!==0) throw Error('Set FFMPEG to ffmpeg with libx264');
 const out=args.out, fps=25, step=1000/fps;
-const hash=file=>createHash('sha256').update(readFileSync(ROOT+'/'+file)).digest('hex');
+const hash=file=>createHash('sha256').update(readFileSync((file.startsWith('tests/')?ROOT:APP)+'/'+file)).digest('hex');
 const files=['settings.html','settings.css','settings-data.js','settings-controls.js','settings-templates.js','settings-save.js','settings-preview.js','settings-tools.js','settings-main.js','toast.html','presets.js','look.js','demo-covers.js','fonts.js','tests/visual/visual.html','tests/visual/server.mjs','tests/visual/run.mjs'];
 const hashes=Object.fromEntries(files.map(f=>[f,hash(f)]));
 const before=args.before && JSON.parse(readFileSync(join(args.before,'run.json')));

@@ -1,5 +1,5 @@
 // the test servers hand out the pages and their scripts, and nothing beside them; a control file outside the list is refused
-import { OUT, ROOT } from '../out.mjs';
+import { APP, OUT, ROOT } from '../out.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { publicFile, HOST } from './pub.mjs';
 import { mock } from '../lib.mjs';
@@ -16,7 +16,7 @@ for (const f of ['/CLAUDE.md', '/README.md', '/LICENSE', '/server.ps1', '/tunato
 const control = OUT.replace(/\/$/, '') + '/control.txt', up = ROOT.split('/').filter(Boolean).map(() => '..').join('/');
 for (const f of [`/../${control.slice(1)}`, `/${up}${control}`, `/%2e%2e/%2e%2e/${control.slice(1)}`, `/..%2f..%2f${control.slice(1)}`, '/fonts/../server.ps1', '/./settings.html/../server.ps1', '//etc/passwd', '/settings.html%00.js'])
   check(`a way round: ${f}`, (await raw(f)) === 404, await raw(f));
-check('the pages are the real files', (await (await fetch(BASE + '/qr.js')).text()) === readFileSync(ROOT + '/qr.js', 'utf8'));
+check('the pages are the real files', (await (await fetch(BASE + '/qr.js')).text()) === readFileSync(APP + '/qr.js', 'utf8'));
 check('loopback only: HOST', HOST === '127.0.0.1', HOST);
 for (const f of ['srv.mjs']) check(`${f} listens on HOST`, /\.listen\(port, HOST\b/.test(readFileSync(ROOT + '/tests/live/' + f, 'utf8')));
 check('the file list function: a name it does not know', publicFile('/package.json') === null && publicFile('/../x') === null && publicFile('/toast.html')?.endsWith('/toast.html') === true);
