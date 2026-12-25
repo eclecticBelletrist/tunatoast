@@ -1023,7 +1023,7 @@ function script_description()
     .. "1. Нажмите <b>«Добавить тост в сцену»</b> и перетащите источник мышью, куда нужно.<br>"
     .. "2. <b>«Показать тост для примера»</b> ещё раз покажет, как и где он появляется.<br>"
     .. "3. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>.<br>"
-    .. "4. Пульт внутри OBS: меню <b>«Док-панели» → «Пользовательские док-панели браузера»</b>, адрес<br>" .. BASE .. "/dock"
+    .. "4. Пульт внутри OBS: меню <b>«Док-панели» → «Пользовательские док-панели браузера»</b>, адрес возьмите из поля внизу"
 end
 
 function script_properties()
@@ -1031,11 +1031,17 @@ function script_properties()
   obs.obs_properties_add_text(props, "status", status_text(), obs.OBS_TEXT_INFO)
   obs.obs_properties_add_button(props, "add", "Добавить тост в сцену", add_to_scene)
   obs.obs_properties_add_button(props, "sample", "Показать тост для примера", show_sample)
-  obs.obs_properties_add_button(props, "addcard", "Добавить QR-карточку в сцену", add_card_to_scene)
   local open = obs.obs_properties_add_button(props, "open", "Открыть настройки", open_settings)
-  obs.obs_property_set_long_description(open, "Пульт внутри OBS: Док-панели → Пользовательские док-панели браузера, адрес "
-    .. BASE .. "/dock. Горячие клавиши: Настройки → Горячие клавиши, поиск «TunaToast».")
+  obs.obs_property_set_long_description(open, "Горячие клавиши: Настройки → Горячие клавиши, поиск «TunaToast».")
+  obs.obs_properties_add_button(props, "addcard", "Добавить QR-карточку в сцену", add_card_to_scene)
+  -- a field and not a line of text: from here the address can be copied
+  local dock = obs.obs_properties_add_text(props, "dock", "Адрес пульта", obs.OBS_TEXT_DEFAULT)
+  obs.obs_property_set_long_description(dock, "Пульт внутри OBS: Док-панели → Пользовательские док-панели браузера. Вставьте этот адрес в столбец URL.")
   return props
+end
+
+function script_defaults(settings)
+  obs.obs_data_set_default_string(settings, "dock", BASE .. "/dock")
 end
 
 function script_load(settings)

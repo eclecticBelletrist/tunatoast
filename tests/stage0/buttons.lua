@@ -45,7 +45,7 @@ local buttons, timer = {}, nil
 obs.obs_properties_create = function() return {} end
 obs.obs_properties_add_button = function(_, id, _, fn) buttons[id] = fn end
 local said = {}
-obs.obs_properties_add_text = function(_, _, text) said.text = text end
+obs.obs_properties_add_text = function(_, id, text) if id == "status" then said.text = text end end
 obs.obs_properties_get = function() return said end
 obs.obs_property_set_long_description = function() end
 obs.obs_property_set_description = function(p, text) p.text = text end
