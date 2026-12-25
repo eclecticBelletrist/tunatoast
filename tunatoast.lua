@@ -839,9 +839,25 @@ end
 local NO_SERVER = "Сервер TunaToast не отвечает. Подождите 15 секунд и нажмите ещё раз. Если не помогло, "
   .. "запустите start.cmd из папки TunaToast: в его окне будет причина."
 local STARTING = "Запускаем сервер…"
+-- what the server wrote before it quit, if it did so since this script was loaded
+local function failure()
+  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/server-error.log") or ""
+  local at, reason
+  for stamp, line in text:gmatch("(%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d) ([^\r\n]+)") do
+    at, reason = stamp, line
+  end
+  return at and at >= os.date("%Y-%m-%d %H:%M:%S", started) and reason or nil
+end
 -- a start can take 15 s waiting for the port: no word of a failure before that has passed
 local function no_server()
+  local reason = failure()
+  if reason then
+    return "Сервер TunaToast не запустился. " .. reason
+  end
   return os.time() - started < 20 and STARTING or NO_SERVER
+end
+if TUNATOAST_TEST then
+  TUNATOAST_TEST.no_server = no_server
 end
 local function status_text()
   if not IS_WINDOWS then

@@ -26,8 +26,14 @@ $Version = '1.0.0'
 # what the user changes lives with OBS's settings, so replacing the program folder keeps it
 if (-not $DataDir) { $DataDir = if ($env:APPDATA) { Join-Path $env:APPDATA 'obs-studio\tunatoast' } else { $Root } }
 $null = New-Item -ItemType Directory -Force -Path $DataDir
-# the window is hidden when OBS starts the server: leave the reason of a crash on disk
-trap { try { Add-Content -LiteralPath (Join-Path $DataDir 'server-error.log') -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $_ $($_.InvocationInfo.PositionMessage)" -Encoding UTF8 } catch { }; break }
+# the window is hidden when OBS starts the server: leave the reason of a crash on disk. The script window of OBS
+# shows the first line of the last entry, so the reason goes there and the place in the code below it.
+function Save-Failure($reason, $where) { try { Add-Content -LiteralPath (Join-Path $DataDir 'server-error.log') -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $reason`r`n$where" -Encoding UTF8 } catch { } }
+trap { Save-Failure "$_" $_.InvocationInfo.PositionMessage; break }
+# an application control policy (Smart App Control, a work computer) leaves PowerShell without what the server needs
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    throw 'Windows запустил PowerShell в ограниченном режиме. Проверьте Smart App Control («Безопасность Windows», «Управление приложениями и браузером») или спросите администратора компьютера.'
+}
 $SettingsFile = Join-Path $DataDir 'settings.json'
 $PresetsFile = Join-Path $DataDir 'presets.json'   # the user's own saved templates
 $NowFile = Join-Path $DataDir 'now-playing.txt'
@@ -934,7 +940,11 @@ for ($i = 1; ; $i++) {
         if ($i -ge $tries) {
             $ours = try { (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$Port/api/now" -TimeoutSec 3).Content -match '"version"' } catch { $false }
             if ($ours) { Write-Host "Порт $Port уже занят: TunaToast уже запущен (например, скриптом в OBS). Это окно можно закрыть." }
-            else { Write-Host "Порт $Port занят другой программой: закройте её, иначе TunaToast не заработает." }
+            else {
+                $busy = "Порт $Port занят другой программой: закройте её, иначе TunaToast не заработает."
+                Write-Host $busy
+                Save-Failure $busy ''
+            }
             exit 0
         }
         Start-Sleep -Seconds 1

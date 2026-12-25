@@ -14,7 +14,12 @@ obs.obs_sceneitem_group_get_scene = function(i) return i.group end
 local written
 local alive = "11 3"
 local saved -- settings.json
-obs.os_quick_read_utf8_file = function(path) if path:find("settings.json", 1, true) then return saved end return alive end
+local errors -- server-error.log
+obs.os_quick_read_utf8_file = function(path)
+  if path:find("settings.json", 1, true) then return saved end
+  if path:find("server-error.log", 1, true) then return errors end
+  return alive
+end
 obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
 obs.obs_scene_find_source = function(_, name) for _, i in ipairs(items) do if i.source.name == name then return i end end end
 obs.obs_get_source_by_name = function(name) for _, s in ipairs(sources) do if s.name == name then return s end end end
@@ -380,6 +385,16 @@ local removed = 0
 obs.timer_remove = function() removed = removed + 1 end
 script_unload()
 check("unloading does not call timer_remove", removed == 0)
+-- why the server is not there, in the script window: only what it wrote since the script was loaded
+local function stamp(ago) return os.date("%Y-%m-%d %H:%M:%S", os.time() - ago) end
+errors = nil
+check("no log: still starting", TUNATOAST_TEST.no_server():find("Запускаем", 1, true) ~= nil)
+errors = stamp(3600) .. " старая причина\r\nplace\r\n"
+check("a failure of an earlier run is not shown", not TUNATOAST_TEST.no_server():find("старая", 1, true))
+errors = errors .. stamp(-1) .. " первая\r\nplace\r\n" .. stamp(-2) .. " порт занят\r\nAt server.ps1:1 char:1\r\n+ code\r\n"
+local told = TUNATOAST_TEST.no_server()
+check("the last reason is shown, without the place in the code", told:find("не запустился. порт занят", 1, true) ~= nil and not told:find("server.ps1", 1, true))
+errors = nil
 -- at a warning OBS opens its script log window over whatever is on screen
 items, sources = {}, {}; press.tunatoast_show(true)
 check("the log is written, and never as a warning", lines > 0 and loud == 0)
