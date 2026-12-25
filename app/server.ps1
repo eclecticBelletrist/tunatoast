@@ -37,6 +37,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 $SettingsFile = Join-Path $DataDir 'settings.json'
 $PresetsFile = Join-Path $DataDir 'presets.json'   # the user's own saved templates
 $NowFile = Join-Path $DataDir 'now-playing.txt'
+$SavedFile = Join-Path $DataDir 'saved.txt'
 $RelayFile = Join-Path $DataDir 'script.json'   # OBS 28 to 29.0: what the hotkeys script cannot tell the page itself
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -579,7 +580,12 @@ function Save-Json([string]$path, [string]$text) {
     $bytes = $Utf8.GetBytes($text)
     $file = [System.IO.File]::Create($tmp)
     try { $file.Write($bytes, 0, $bytes.Length); $file.Flush($true) } finally { $file.Dispose() }   # on the disk, not in the cache
-    if ($null -ne (Read-JsonFile $path)) { [System.IO.File]::Replace($tmp, $path, "$path.bak"); return }
+    if ($null -ne (Read-JsonFile $path)) {
+        for ($i = 1; ; $i++) {   # Windows does not replace a file somebody has open: OBS's script or a virus scanner, for a moment
+            try { [System.IO.File]::Replace($tmp, $path, "$path.bak"); return }
+            catch { if ($i -ge 20) { throw }; Start-Sleep -Milliseconds 10 }
+        }
+    }
     if (Test-Path -LiteralPath $path) { Move-Item -LiteralPath $path "$path.broken" -Force }   # the good .bak stays
     [System.IO.File]::Move($tmp, $path)
 }
@@ -893,6 +899,8 @@ function Handle($client, $req) {
                 if ($null -eq $text) { return }
                 Note-Settings $text
                 $State.settingsRev++
+                # the OBS script watches this small file and opens settings.json only when it changes
+                try { [System.IO.File]::WriteAllText($SavedFile, "$Born $($State.settingsRev)") } catch { }
                 Log "настройки сохранены ($($req.body.Length) байт)"
                 Send $stream 200 'application/json' $Utf8.GetBytes('{"ok":true}') "X-Rev: $(Get-Rev $text)`r`n"
             } else {

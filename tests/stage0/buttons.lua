@@ -15,9 +15,11 @@ local written
 local alive = "11 3"
 local saved -- settings.json
 local errors -- server-error.log
+local mark -- saved.txt
 obs.os_quick_read_utf8_file = function(path)
   if path:find("settings.json", 1, true) then return saved end
   if path:find("server-error.log", 1, true) then return errors end
+  if path:find("saved.txt", 1, true) then return mark end
   return alive
 end
 obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
@@ -74,8 +76,8 @@ obs.obs_sceneitem_get_rot = function(i) return i.rot or 0 end
 obs.obs_sceneitem_get_pos = function(i, v) v.x, v.y = i.pos.x, i.pos.y end
 obs.obs_sceneitem_get_alignment = function(i) return i.align or 5 end
 obs.obs_sceneitem_group_enum_items = function(i) return i.group.items end
-local later, follow
-obs.timer_add = function(fn, ms) if ms == 3000 then later = fn elseif ms == 100 then follow = fn else timer = fn end end
+local later, follow, look
+obs.timer_add = function(fn, ms) if ms == 3000 then later = fn elseif ms == 100 then follow = fn elseif ms == 120 then look = fn else timer = fn end end
 -- an item's matrix is worked out from its place and size; «map» gives one directly: { xx, xy, yx, yy, tx, ty }
 obs.matrix4 = function() return { x = {}, y = {}, t = {} } end
 local function fill(m, v) m.x.x, m.x.y, m.y.x, m.y.y, m.t.x, m.t.y = v[1], v[2], v[3], v[4], v[5], v[6] end
@@ -122,7 +124,14 @@ check("720p: still inside the canvas", math.abs(items[1].pos.x - (1280 - 640 * 2
 
 -- «Размер»: the box follows, the corner stays
 local function added() items, sources, saved, canvas = {}, {}, nil, { 1920, 1080 }; buttons.add(); return sources[1].settings, items[1] end
-local box, item = added()
+local box, item = added(); saved = '{"size":1.5}'; look()
+check("no mark from the server: the box waits for the tick", sources[1].updates == 0)
+mark = "1 2"; look()
+check("«Размер» saved: the box follows without waiting for the tick", box.width == 960 and sources[1].updates == 1)
+saved = '{"size":2}'; look(); check("the same mark: settings.json is not opened", sources[1].updates == 1)
+mark = "1 3"; look(); check("a new mark: followed again", box.width == 1280)
+mark = nil
+box, item = added()
 timer()
 check("no saved settings: the box is left alone", sources[1].updates == 0)
 saved = '{"size":1.5,"width":400}'; timer(); timer()

@@ -914,6 +914,19 @@ local function fit_boxes()
   obs.source_list_release(sources)
 end
 
+-- The page takes a new «Размер» within half a second: the box must not wait for the 2 s tick, or the plate is cut off till then.
+-- The server marks every save in saved.txt. Not settings.json eight times a second: it can hold pictures, and the server
+-- cannot replace a file that is open here
+local LOOK_MS = 120
+local seen_save
+local function follow_save()
+  local mark = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
+  if mark and mark ~= seen_save then
+    seen_save = mark
+    fit_boxes()
+  end
+end
+
 local function open_settings(props)
   if IS_WINDOWS and not server_alive() then
     return say(props, no_server())
@@ -1080,6 +1093,7 @@ function script_load(settings)
   end
   obs.timer_add(tick, STATE_MS)
   obs.timer_add(follow, FOLLOW_MS)
+  obs.timer_add(follow_save, LOOK_MS)
 end
 
 function script_unload()

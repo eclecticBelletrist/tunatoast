@@ -2117,8 +2117,10 @@ fitStage();
 addEventListener('resize', () => { paintSettings(); }); // the room for the text follows the source
 
 // ---- live data from server.ps1
+let pollTimer = 0;
 let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, cmdGen = null, settingsFailed = false;
 async function poll() {
+  pollTimer = 0;
   try {
     const now = await (await fetch('/api/now?from=toast', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     fails = 0;
@@ -2156,8 +2158,10 @@ async function poll() {
     relayed(now.script);
   } catch (e) { if (e.message !== pollErr) { pollErr = e.message; log(`опрос не удался: ${pollErr}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   // the cover comes a moment after its title: ask often until it is here. A track without one stops being asked about after 3 s
-  setTimeout(poll, cur && cur.playing && $('.art').classList.contains('loading') && performance.now() - coverAt < 3000 ? 100 : 500);
+  pollTimer = setTimeout(poll, cur && cur.playing && $('.art').classList.contains('loading') && performance.now() - coverAt < 3000 ? 100 : 500);
 }
+// the script changes the box as soon as «Размер» is saved: ask at once, or the old size sits in the new box until the next poll
+addEventListener('resize', () => { if (pollTimer) { clearTimeout(pollTimer); poll(); } });
 
 // ---- demo mode
 // real tracks with their sleeves (demo-covers.js, loaded only for the preview); no cover, artist or length = a Spotify Free ad
