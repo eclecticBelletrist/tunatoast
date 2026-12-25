@@ -1250,13 +1250,18 @@ const offscene = () => sourceActive === false || (sourceActive === null && !!win
 const OFFSCENE = ['offscene', 'Источника нет на сцене в эфире'];
 const PAGE = Math.random().toString(36).slice(2, 8); // this page, among several toast sources
 // each source reports its own half: the toast its state, the card source the card's
+// `until`: when it will leave by itself and how long that was to take, for the dock's strip; null: it stays
+const toastUntil = () => settleTimer && view === 'full' && (restView() !== 'full' || cur.key === SAMPLE) ? [settleAt, settleMs] : null;
+const cardUntil = () => cardUp() && cardGoes ? [cardGoes, S.cardShowSec * 1000] : null;
+let told = 0;
+function tell() { clearTimeout(told); told = setTimeout(report); } // the dock shows what is on air: a change does not wait for the next round
 function report() {
   if (EMBED || DEMO) return;
   const off = offscene();
-  const mine = ONLY === 'card' ? { card: { on: !off && cardUp(), waiting: !off && cardOn && !cardUp(), nolink: noLink() && S.cardSource === 'custom', why: off ? OFFSCENE : cardWhy(), place, script: Date.now() - scriptSeen < 6000, obs: !!window.obsstudio } } : { state: {
+  const mine = ONLY === 'card' ? { card: { on: !off && cardUp(), waiting: !off && cardOn && !cardUp(), nolink: noLink() && S.cardSource === 'custom', why: off ? OFFSCENE : cardWhy(), until: off ? null : cardUntil(), place, script: Date.now() - scriptSeen < 6000, obs: !!window.obsstudio } } : { state: {
     place, page: PAGE, view: off ? 'hidden' : view, pinned, mode: S.showMode, scene, live, obs: !!window.obsstudio,
     script: Date.now() - scriptSeen < 6000, track: cur ? `${cur.title} — ${cur.artist}` : '',
-    why: off ? OFFSCENE : toastWhy(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
+    why: off ? OFFSCENE : toastWhy(), until: off ? null : toastUntil(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }
 setInterval(() => { report(); tellPlate(); makeWay(); }, 2000);
@@ -1269,7 +1274,7 @@ setInterval(() => { report(); tellPlate(); makeWay(); }, 2000);
 let view = 'hidden', pinned = false;
 try { pinned = !EMBED && Date.now() - localStorage.getItem('tunatoast:pinned') < 12 * 3600e3; } catch { /* storage is off */ }
 function keepPin() { try { if (pinned) localStorage.setItem('tunatoast:pinned', Date.now()); else localStorage.removeItem('tunatoast:pinned'); } catch { /* storage is off */ } }
-let settleTimer = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
+let settleTimer = 0, settleAt = 0, settleMs = 0, pauseTimer = 0, morphTimer = 0, playTimer = 0, pausedAt = 0;
 let replayTimers = []; // the sample's further entrances
 // brought up in full by a trigger ('auto') or asked for while the music was paused ('hand'), until its time is up or something takes it down
 let raised = '';
@@ -1309,6 +1314,11 @@ function wanted() {
 }
 function sync(why) { present(wanted(), why); }
 function lower() { raised = ''; clearTimeout(settleTimer); settleTimer = 0; }
+function settleIn(ms, why) {
+  clearTimeout(settleTimer);
+  settleAt = Date.now() + ms; settleMs = ms;
+  settleTimer = setTimeout(() => { lower(); sync(why); }, ms);
+}
 
 function miniWidth() { return (S.media === 'none' ? 40 : S.mediaSize) + 2 * S.padding; }
 // narrow to the picture or back: measure both widths, then let the width transition run between them
@@ -1354,7 +1364,7 @@ function present(next, why, replay = false) {
     el.classList.toggle('dim', next === 'dim');
     if ((prev === 'mini') !== (next === 'mini')) morph(next === 'mini');
   }
-  if (prev !== next) log(`${VIEW_RU[next]}: ${why}`);
+  if (prev !== next) { log(`${VIEW_RU[next]}: ${why}`); tell(); }
   reportState();
 }
 
@@ -1369,7 +1379,7 @@ function announce(why, force = false) {
   present('full', why, true);
   lastAnnounce = Date.now();
   clearTimeout(settleTimer);
-  if (S.showSec > 0 && !pinned && !EMBED) settleTimer = setTimeout(() => { lower(); sync(`прошло ${S.showSec} с`); }, S.showSec * 1000);
+  if (S.showSec > 0 && !pinned && !EMBED) settleIn(S.showSec * 1000, `прошло ${S.showSec} с`);
 }
 
 let quietWas = false, cardPlan = '';
@@ -1387,9 +1397,9 @@ function replanCard() {
   if (plan === cardPlan) return;
   cardPlan = plan;
   if (EMBED || settingsRev < 0) return; // the first settings: the page's start takes care of the card
-  clearTimeout(cardTimer);
+  cardFor(0);
   if (cardStays()) { if (blocked()) cardMuted = true; else if (!cardOn) cardShow('новое расписание'); }
-  else { cardMuted = false; if (cardOn && S.cardShowSec > 0) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000); }
+  else { cardMuted = false; if (cardOn) cardFor(S.cardShowSec); }
 }
 function settingsChanged() {
   if (EMBED) return;
@@ -1594,10 +1604,12 @@ let sampleTimer = 0, sampleUntil = 0, dragTimer = 0;
 function holdSample() {
   const ms = Math.max(SAMPLE_MS, S.showSec * 1000);
   sampleUntil = Date.now() + ms;
-  if (S.showSec > 0 && !pinned) {
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => { lower(); sync('пример кончился'); }, ms);
-  }
+  if (S.showSec > 0 && !pinned) settleIn(ms, 'пример кончился');
+  dropSample(ms);
+}
+// the made-up track for when nothing plays, and its end in `ms`
+function madeUp() { if (!cur) onTrack({ key: SAMPLE, title: 'Название трека', artist: 'Исполнитель', cover: '', durationMs: 180000, positionMs: 60000, playing: true }); }
+function dropSample(ms) {
   clearTimeout(sampleTimer);
   sampleTimer = setTimeout(() => { if (cur && cur.key === SAMPLE) onTrack(null); }, ms + S.enterMs);
 }
@@ -1612,7 +1624,7 @@ function enterAgain(...times) {
   ]);
 }
 function sample(again) {
-  if (!cur) onTrack({ key: SAMPLE, title: 'Название трека', artist: 'Исполнитель', cover: '', durationMs: 180000, positionMs: 60000, playing: true });
+  madeUp();
   clearTimeout(playTimer); playTimer = 0; unannounced = null; // a track waiting out «Отыграет» would enter a second time
   announce('пример', true);
   holdSample();
@@ -1625,8 +1637,14 @@ function command(cmd, from, id, again) {
   log(`команда «${cmd}» (${from})`);
   switch (cmd) {
     case 'toast.sample': sample(again); break;
-    // off air the dock's button, and without a track the hotkey too, is how the streamer looks at the toast: the sample, the same as in the script window
-    case 'toast.show': if (live === false && (from === 'пульт' || !cur)) sample(true); else announce(from, true); break;
+    // one plain showing for showSec, from the dock and from a hotkey alike; off air and without a track it is of the made-up one
+    case 'toast.show':
+      replayTimers.forEach(clearTimeout); sampleUntil = 0; // a sample still running: its further entrances are not asked for any more
+      if (live === false) madeUp();
+      if (playTimer) { clearTimeout(playTimer); playTimer = 0; unannounced = null; } // a track waiting out «Отыграет» would start the time over
+      announce(from, true);
+      if (cur && cur.key === SAMPLE) dropSample(S.showSec > 0 ? S.showSec * 1000 : SAMPLE_MS);
+      break;
     case 'toast.hide': if (cur && !EMBED) hiddenKey = cur.key; lower(); present('hidden', from); break;
     case 'toast.toggle': return command(view === 'full' ? 'toast.hide' : 'toast.show', from);
     case 'toast.pin':
@@ -1635,11 +1653,10 @@ function command(cmd, from, id, again) {
       keepPin();
       lower();
       if (pinned) announce('закреплён', true); else sync('откреплён');
-      report(); // the dock shows the pin: do not make it wait for the next round
       break;
     case 'toast.unpin': // the dock's box: it only ever unpins, so a toast hidden by hand stays hidden
       if (!pinned) break;
-      pinned = false; keepPin(); lower(); sync('откреплён'); report();
+      pinned = false; keepPin(); lower(); sync('откреплён');
       break;
     case 'card.sample': if (noLink() && live !== true) cardSample(); break;
     case 'card.show': if (noLink() && S.cardSource === 'custom' && live === false) cardSample(); else cardShow(from); break; // as the toast: off air a press shows how it looks
@@ -1653,6 +1670,7 @@ function command(cmd, from, id, again) {
       break;
     default: log(`неизвестная команда «${cmd}»`, 'warn');
   }
+  if (!cmd.startsWith('sp.')) tell();
 }
 
 // ---- readable text: with «Авто», a colour that would sink into the fill is swapped for black or white
@@ -1696,7 +1714,7 @@ function toastInk() { const plate = plateColors(); return inkOver(plate, !plate)
 
 // ---- the card: a QR code and two lines, in the toast's look
 const card = $('#card');
-let cardOn = false, cardTimer = 0, cardLast = Date.now(), cardKey = '';
+let cardOn = false, cardTimer = 0, cardGoes = 0, cardLast = Date.now(), cardKey = '';
 let cardMuted = false; // a card that stays up was put away by a quiet scene: bring it back after
 const cardStays = () => ONLY === 'card' && !S.cardEvery && !S.cardShowSec; // «висит: ∞» and no schedule
 // A source of its own for the card begins only once the first usable settings are in: before them the built-in plan (a card that stays) would be
@@ -1913,21 +1931,26 @@ function followPlace(now) {
     dragTimer = setTimeout(() => { if (cardOn) cardIn(); }, S.exitMs + 50);
   }, now ? 0 : 500);
 }
+// puts the card away in `sec` seconds; 0: it stays until something else does
+function cardFor(sec) {
+  clearTimeout(cardTimer);
+  cardGoes = sec > 0 ? Date.now() + sec * 1000 : 0;
+  if (sec > 0) cardTimer = setTimeout(() => cardHide(`прошло ${sec} с`), sec * 1000);
+}
 function cardShow(why) {
   if (ONLY === 'toast') return; // the card lives in its own source
   if (!cardOn && !sameAim(cardAimed(), cardAim)) cardIn(); // still out of sight: only takes its side
   cardOn = true; cardLast = Date.now();
   card.classList.remove('show'); void card.offsetWidth; cardEnter();
-  clearTimeout(cardTimer);
-  if (S.cardShowSec > 0 && !EMBED && !cardStays()) cardTimer = setTimeout(() => cardHide(`прошло ${S.cardShowSec} с`), S.cardShowSec * 1000);
-  log(`карточка показана: ${why}`); reportState();
+  cardFor(EMBED || cardStays() ? 0 : S.cardShowSec);
+  log(`карточка показана: ${why}`); reportState(); tell();
 }
 function cardHide(why) {
   if (why === 'горячая клавиша' || why === 'пульт') cardMuted = false; // put away by hand: stays away
   if (!cardOn) return;
-  cardOn = false; clearTimeout(cardTimer);
+  cardOn = false; cardFor(0);
   cardLeave();
-  log(`карточка спрятана: ${why}`); reportState();
+  log(`карточка спрятана: ${why}`); reportState(); tell();
 }
 
 // the M3 wavy indicator: amplitude 3/4 of the stroke, wavelength 10 strokes, moving one wavelength

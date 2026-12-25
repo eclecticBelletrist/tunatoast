@@ -14,12 +14,13 @@
   body { margin: 0; padding: 4px; background: var(--base); color: #fff; font: 13px/1.35 'Open Sans', 'Segoe UI', system-ui, sans-serif; overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
   /* what plays and what comes next share one grid: the pictures in one column, the words in another */
-  .track { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; align-items: center; padding: 2px 0; }
+  .track { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; align-items: center; min-height: 48px; padding: 2px 0; } /* as tall without a cover as with one */
   .track .txt { grid-column: 2; min-width: 0; } .now .art[hidden] + .txt { grid-column: 1 / -1; }
   .txt b, .txt span.line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .txt span.line, .k { color: var(--muted); }
   .art { grid-column: 1; justify-self: center; width: 44px; height: 44px; background: var(--edge); border-radius: 4px; overflow: hidden; } .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .next { font-size: 12px; } .next .art { width: 28px; height: 28px; } .next b { font-weight: 400; }
+  .txt span.line { min-height: 1.35em; }
+  .next { min-height: calc(2.7em + 4px); font-size: 12px; } .next.none { visibility: hidden; } .next .art { width: 28px; height: 28px; } .next b { font-weight: 400; }
   .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; }
   .row.sp { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; } .row.sp.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* the settings stay at the top; where there is no room beside the track, the gear takes a line of its own */
@@ -40,13 +41,15 @@
   button { width: 100%; height: 30px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; color: inherit; background: var(--button); border: 1px solid var(--button); border-radius: 4px; }
   button:hover { background: var(--button-hi); border-color: var(--edge-hi); }
   button:focus-visible, input:focus-visible, .now:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  button[aria-pressed=true] { background: var(--on); border-color: var(--on-edge); }
+  button[aria-pressed=true], button.sent { background: var(--on); border-color: var(--on-edge); }
   button:active { background: var(--down); border-color: var(--down); }
   button:disabled { background: var(--base); border-color: var(--edge); color: var(--muted); }
   kbd { margin-left: 5px; padding: 0 3px; font: 600 9px/13px ui-monospace, Consolas, monospace; color: #c3c7d1; border: 1px solid var(--edge-hi); border-radius: 3px; }
+  .row button, .check input { transition: background-color .15s ease-out, border-color .15s ease-out; }
   .sp button { position: relative; } .sp kbd { position: absolute; right: 1px; bottom: 1px; margin: 0; border: 0; line-height: 9px; }
   #toast kbd, #card kbd { display: block; width: max-content; margin: 2px auto 0; } /* a line of its own: beside the label a combo does not fit */
-  .air button { height: auto; min-height: 30px; } /* both grow together when one has a key; no :has(), OBS 28 does not know it */
+  .left { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #b9c8ff; transform: scaleX(0); transform-origin: left; } /* how long it still stays */
+  .air button { position: relative; height: auto; min-height: 30px; } /* both grow together when one has a key; no :has(), OBS 28 does not know it */
   #toast kbd:last-child, #card kbd:last-child { margin-bottom: 3px; }
   @media (max-width: 239px) { kbd { display: none; } }
   .check { display: flex; gap: 6px; align-items: center; margin: 6px 0 2px; white-space: nowrap; }
@@ -60,14 +63,14 @@
   .lamp::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); }
   .lamp.ok::before { background: var(--ok); border-color: var(--ok); } .lamp.warn::before { background: var(--warn); border-color: var(--warn); } .lamp.err::before { background: var(--err); border-color: var(--err); }
   .lamp.off, .lamp.plain { color: var(--muted); } .lamp.plain::before { visibility: hidden; }
-  /* the room is kept, so that a word about a button moves nothing */
-  #said.warn, #said.err { position: sticky; bottom: 0; background: var(--base); padding: 4px; z-index: 2; }
-  #said { margin: 4px 0; min-height: 2.7em; font-size: 12px; color: var(--muted); } #said.warn { color: var(--warn); } #said.err { color: var(--err); }
+  /* over the lower edge, so that a word about a button moves nothing and takes no room while there is none */
+  #said { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 5px 6px; font-size: 12px; background: var(--down); border-top: 1px solid var(--edge-hi); }
+  #said:empty { visibility: hidden; padding: 0; border: 0; } #said.warn { color: var(--warn); } #said.err { color: var(--err); }
   /* the connection is gone: what is shown is the last known, and the buttons cannot reach anything */
   body.lost :is(.now .art, #title) { opacity: .55; } body.lost #artist { color: #fff; }
   .short { display: none; }
   /* OBS opens a new dock about 80 CSS px wide on a 150 % screen: smaller type and short words */
-  @media (max-width: 179px) { .track { grid-template-columns: 32px minmax(0, 1fr); gap: 0 6px; } .art { width: 32px; height: 32px; } .next .art { width: 24px; height: 24px; } .long { display: none; } .short { display: inline; } }
+  @media (max-width: 179px) { .track { grid-template-columns: 32px minmax(0, 1fr); gap: 0 6px; min-height: 0; } .art { width: 32px; height: 32px; } .next .art { width: 24px; height: 24px; } .long { display: none; } .short { display: inline; } }
   @media (max-width: 130px) { .track { grid-template-columns: minmax(0, 1fr); } .art { display: none; } .track .txt { grid-column: 1; } #status, #said { overflow-wrap: break-word; hyphens: auto; } }
   /* from 111 px the track still has room beside the gear; narrower, the gear keeps a line of its own */
   @media (min-width: 111px) and (max-width: 130px) { .now { flex-basis: 40px; } }
@@ -77,7 +80,7 @@
 <body>
 <div class="top">
 <div class="now" id="now" tabindex="0" role="button" aria-expanded="false" aria-controls="full">
-  <div class="track"><div class="art" id="art" hidden></div><div class="txt"><b id="title">—</b><span class="line" id="artist">Трека нет</span></div></div>
+  <div class="track"><div class="art" id="art" hidden></div><div class="txt"><b id="title">Трека нет</b><span class="line" id="artist"></span></div></div>
   <div class="track next" id="next" hidden><div class="art" id="nextArt" hidden></div><div class="txt"><b id="nextTitle"></b><span class="line">Далее · <span id="nextArtist"></span></span></div></div>
 </div>
 <button id="editor" aria-label="Настройки TunaToast" title="Настройки TunaToast"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></button>
@@ -109,64 +112,31 @@
 const $ = (id) => document.getElementById(id);
 const lamp = (id, cls, text) => { const e = $(id); e.hidden = !text; e.className = 'lamp ' + cls; if (e.textContent !== text) e.textContent = text; };
 
-// What came of a press, in the status line. Sent, done, refused and unknown are told apart: Windows answers for itself, through Spicetify the
-// command is only handed over, and a change of the player proves nothing about whose it was, so only the change is told. Only the latest press speaks.
-let saidTimer = 0, presses = 0, watch = null, now = null, air = null, held = null;
+// A press answers on the button itself, at once; the line under the buttons speaks only of what did not work. Only the latest press speaks.
+let saidTimer = 0, presses = 0, now = null, air = null;
 function said(text, cls = '') {
   $('said').textContent = text; $('said').className = cls;
   clearTimeout(saidTimer);
-  if (text && !watch) saidTimer = setTimeout(() => said(''), cls ? 8000 : 5000);
+  if (text) saidTimer = setTimeout(() => said(''), cls ? 8000 : 5000);
 }
-const unsure = 'неизвестно, выполнилась ли команда, не нажимайте повторно';
-// what to say once the player shows the change the command would make; nothing while it does not
-const track = (was, is) => (was.title !== is.title || was.artist !== is.artist ? 'Трек сменился' : '');
-const seen = {
-  toggle: (was, is) => (was.playing === is.playing ? '' : is.playing ? 'Плеер играет' : 'Плеер на паузе'),
-  next: track,
-  prev: (was, is) => track(was, is) || (is.positionMs < was.positionMs - 1500 ? 'Трек пошёл сначала' : ''),
-  like: (was, is) => (was.liked === is.liked ? '' : is.liked ? 'Добавлено в любимые' : 'Убрано из любимых'),
-  'toast.unpin': (was, is) => (was.pinned === is.pinned ? '' : 'Тост откреплён'),
-  'toast.pin': (was, is) => (was.pinned === is.pinned ? '' : is.pinned ? 'Тост закреплён' : 'Тост откреплён'),
-};
-function settle(text, cls) { watch = null; said(text, cls); }
-function look() { // every answer of /api/now is held against what was there at the press
-  if (!watch || !watch.sent) return;
-  const changed = now && now.hasTrack !== undefined ? seen[watch.cmd](watch.was, now) : '';
-  if (changed) settle(changed);
-  else if (Date.now() - watch.sent > 4000) settle('Отправлено, подтверждения нет', 'warn');
-}
-async function post(url, cmd, refused) {
-  const n = ++presses, latest = () => n === presses;
-  // a second press of the same button before the first has shown itself: the change could be either one's
-  const mixed = watch && watch.cmd === cmd;
-  watch = seen[cmd] && now ? { cmd, was: now, sent: 0 } : null;
-  said('Отправляю…');
+async function post(k, url, cmd, refused) {
+  const { n } = pressed[k], latest = () => n === presses;
+  const undo = () => { if (pressed[k] && pressed[k].n === n) { delete pressed[k]; draw(); } }; // it did not arrive: the button goes back
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }), signal: AbortSignal.timeout(5000) });
     const res = await r.json().catch(() => ({}));
-    if (!latest()) return; // a late answer of an earlier press, good or bad, leaves the newer one its line and its watch
-    if (r.status === 202) return settle('Spotify не ответил: ' + unsure, 'warn');
-    if (!r.ok) return settle(refused, 'err');
-    const toast = url === '/api/cmd', forCard = cmd.startsWith('card.');
-    if (toast && !(forCard ? cardHeard() : toastHeard())) return settle(`Отправлено, но ${forCard ? 'карточка' : 'тост'} в OBS не отвечает`, 'warn');
-    if (res.confirmed) return settle('Выполнено');
-    if (mixed) return settle('Отправлено: по быстрым нажатиям результат не различить', 'warn');
-    for (const ms of [300, 900, 1800]) setTimeout(tick, ms);
-    const to = !toast ? 'в Spotify' : forCard ? 'карточке' : 'тосту';
-    if (!watch) return said('Отправлено ' + to);
-    watch.sent = Date.now();
-    said(`Отправлено ${to}, жду…`);
-  } catch {
-    if (!latest()) return;
-    // a timeout or a cut connection is not a refusal: the command may well have been done, and a second press of a toggle or a like would undo it
-    settle('Ответа нет: ' + unsure, 'warn');
-  }
+    if (!r.ok) { undo(); if (latest()) said(refused, 'err'); return; }
+    const card = k === 'card';
+    if (url === '/api/cmd' && !(card ? cardHeard() : toastHeard())) { undo(); if (latest()) said(`${card ? 'QR-карточка' : 'Тост'} в OBS не отвечает`, 'warn'); return; }
+    if (res.confirmed && pressed[k] && pressed[k].n === n) pressed[k].sure = true;
+    for (const ms of [250, 600, 1100, 1800, 2600]) setTimeout(tick, ms);
+  } catch { /* no answer is not a refusal, it may well have been done: the button waits its time and shows what is there */ }
 }
 const toastHeard = () => !!now && now.toastAgoMs >= 0 && now.toastAgoMs < 6000;
 const cardHeard = () => !!(air && air.card && air.card.obs);
 // one button for each source: it says what a press will do, and is lit while the thing is on screen
 const onAir = { toast: () => toastHeard() && !!air && !!air.toast && air.toast.view === 'full', card: () => cardHeard() && !!(air.card.on || (air.card.waiting && !air.card.nolink)) }; // without a link of the streamer's own nothing is up, and none will come
-const airWords = { toast: ['тост', 'Тост'], card: ['карточку', 'QR'] };
+const airWords = { toast: ['тост', 'Тост'], card: ['QR', 'QR'] };
 const name = (b, label, tip = label) => { b.setAttribute('aria-label', label); b.title = tip; };
 function toggleDraw(word, playing) { name($('toggle'), word); $('toggle').classList.toggle('playing', playing); }
 // the first set key of those that would do what the button does
@@ -180,29 +150,100 @@ function keyDraw(b, key) {
 }
 function keysDraw() {
   for (const sp of ['prev', 'toggle', 'next', 'like']) keyDraw(document.querySelector(`[data-sp="${sp}"]`), keyOf(`sp.${sp}`));
-  for (const k of ['toast', 'card']) keyDraw($(k), keyOf(`${k}.${onAir[k]() ? 'hide' : 'show'}`, `${k}.toggle`));
+  for (const k of ['toast', 'card']) keyDraw($(k), keyOf(`${k}.${lit(k) ? 'hide' : 'show'}`, `${k}.toggle`));
   keyDraw($('pin').parentElement, keyOf('toast.pin'));
+}
+// A button changes at the press and keeps that until the source has had time to say the same; one that says otherwise by then takes it back.
+// A toast that hears a press answers within a second, Spotify can take longer.
+const pressed = {}, answerMs = (k) => (k === 'toast' || k === 'card' ? 2500 : 4000);
+const isOn = { ...onAir, toggle: () => !!now && !!now.hasTrack && !!now.playing, like: () => !!now && !!now.liked, pin: () => !!now && !!now.pinned };
+const LATE = 'Spotify не отвечает, команда может выполниться позже';
+function lit(k) {
+  const p = pressed[k], is = isOn[k]();
+  if (!p) return is;
+  if (Date.now() - p.at < (p.v === is ? 1000 : answerMs(k))) return p.v; // a second at least: the answer to the press before this one may still be on its way
+  delete pressed[k];
+  if (p.v !== is && p.n === presses) {
+    const s = air && air[k], why = s && Array.isArray(s.why) ? `: ${low(s.why[1])}` : '';
+    if (k === 'toast') said(p.v ? `Тост не появился${why}` : 'Тост не спрятался', 'warn');
+    else if (k === 'card') said(p.v ? `QR-карточка не появилась${why}` : 'QR-карточка не спряталась', 'warn');
+    else if (k === 'pin') said('Тост в OBS не отвечает', 'warn');
+    else if (!p.sure) said(LATE, 'warn');
+  }
+  return is;
+}
+// «Назад» and «Дальше» have no state of their own: they stay lit until the track has changed
+const other = (was, is) => !!was && !!is && (was.title !== is.title || was.artist !== is.artist);
+const moved = { next: other, prev: (was, is) => other(was, is) || (!!was && !!is && is.positionMs < was.positionMs - 1500) };
+function waits(k) {
+  const p = pressed[k];
+  if (!p) return false;
+  const done = moved[k](p.was, now);
+  if (!done && Date.now() - p.at < answerMs(k)) return true;
+  delete pressed[k];
+  if (!done && !p.sure && p.n === presses) said(LATE, 'warn');
+  return false;
+}
+function press(k, v, url, cmd, refused) {
+  pressed[k] = { v, at: Date.now(), n: ++presses, was: now };
+  said('');
+  draw();
+  post(k, url, cmd, refused);
+}
+function draw() {
+  if (document.body.classList.contains('lost')) return;
+  airDraw(true); playerDraw(); keysDraw();
+}
+function playerDraw() {
+  if (!now) return;
+  for (const k of ['prev', 'next']) document.querySelector(`[data-sp="${k}"]`).classList.toggle('sent', waits(k));
+  const playing = lit('toggle'), liked = lit('like'), spice = now.source === 'spicetify';
+  $('artist').textContent = now.hasTrack ? (playing ? '' : 'Пауза · ') + now.artist : '';
+  toggleDraw(playing ? 'Пауза' : 'Играть', playing);
+  $('pin').indeterminate = false; $('pin').checked = lit('pin');
+  $('like').setAttribute('aria-pressed', String(liked));
+  $('like').disabled = !spice;
+  const like = liked ? 'Убрать из любимых' : 'Добавить в любимые';
+  $('like').setAttribute('aria-label', like);
+  $('like').title = spice ? like : 'Лайк работает только со Spicetify';
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// the strip: runs in, then goes down to nothing by the time the source leaves; one step for each pixel, so that OBS draws no more than can be seen
+function leftDraw(k, on) {
+  const bar = $(k).querySelector('.left'), until = on && onAir[k]() && air[k].until, [end, all] = Array.isArray(until) ? until : [0, 0];
+  const ms = Math.min(end - Date.now(), all), key = ms > 0 ? String(end) : '';
+  if ((bar.dataset.end || '') === key) return;
+  bar.dataset.end = key;
+  bar.getAnimations().forEach((a) => a.cancel());
+  if (!key) return;
+  const part = (n) => `scaleX(${n / all})`, run = calm.matches || ms < 500 ? 0 : 250;
+  if (run) bar.animate([{ transform: 'scaleX(0)' }, { transform: part(ms - run) }], { duration: run, easing: 'cubic-bezier(.2, 0, 0, 1)' });
+  bar.animate([{ transform: part(ms - run) }, { transform: 'scaleX(0)' }], { delay: run, duration: ms - run, easing: `steps(${Math.max(1, Math.round(bar.offsetWidth * devicePixelRatio * (ms - run) / all))})` })
+    .onfinish = () => setTimeout(tick, 200); // it has just left: do not wait for the next poll
 }
 function airDraw(known) {
   for (const k of ['toast', 'card']) {
-    const b = $(k), on = known && onAir[k](), text = `${on ? 'Спрятать' : 'Показать'} ${airWords[k][0]}`;
+    const b = $(k), on = known && lit(k), text = `${on ? 'Спрятать' : 'Показать'} ${airWords[k][0]}`;
     if (b.dataset.text !== text) {
-      b.dataset.text = text; b.innerHTML = '<span class="long"></span><span class="short" aria-hidden="true"></span>';
-      b.firstChild.textContent = text; b.lastChild.textContent = airWords[k][1]; b.setAttribute('aria-label', text);
+      b.dataset.text = text; b.innerHTML = '<span class="long"></span><span class="short" aria-hidden="true"></span><i class="left"></i>';
+      b.children[0].textContent = text; b.children[1].textContent = airWords[k][1]; b.setAttribute('aria-label', text);
     }
     if (known) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
+    leftDraw(k, on);
     if (known && k === 'toast') b.title = text;
     if (known && k === 'card') b.title = `${text}. Ручное скрытие действует до перезагрузки источника`;
   }
 }
-for (const k of ['toast', 'card']) $(k).onclick = () => post('/api/cmd', `${k}.${onAir[k]() ? 'hide' : 'show'}`, 'Команда не принята');
-// the box keeps what was clicked until the toast has had time to say the same
-$('pin').onchange = () => { held = { v: $('pin').checked, until: Date.now() + 4000 }; post('/api/cmd', $('pin').checked ? 'toast.pin' : 'toast.unpin', 'Команда не принята'); };
+for (const k of ['toast', 'card']) $(k).onclick = () => { const v = !lit(k); press(k, v, '/api/cmd', `${k}.${v ? 'show' : 'hide'}`, 'Команда не принята'); };
+$('pin').onchange = () => { const v = $('pin').checked; press('pin', v, '/api/cmd', v ? 'toast.pin' : 'toast.unpin', 'Команда не принята'); };
 $('editor').onclick = async () => {
   try { const r = await fetch('/api/open', { method: 'POST', signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(); said('Редактор открывается в отдельном окне'); }
   catch { window.open('/?dock', '_blank'); }
 };
-document.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = () => post('/api/control', b.dataset.sp, 'Spotify не выполнил команду, см. «Журнал» в редакторе'); });
+document.querySelectorAll('[data-sp]').forEach((b) => {
+  const k = b.dataset.sp;
+  b.onclick = () => press(k, isOn[k] ? !lit(k) : true, '/api/control', k, 'Spotify не выполнил команду, см. «Журнал» в редакторе');
+});
 
 // A picture is asked for once per address, and shown once it has come. For another track the old one goes at once; for the same track it stays
 // until the new one is there. A picture that does not come takes no room.
@@ -223,7 +264,8 @@ function music(n) {
   const id = n.hasTrack ? `${n.title}\n${n.artist}` : '';
   picture($('art'), n.hasTrack ? `/api/art?g=${n.gen || 0}&a=${n.art}` : '', id);
   const next = n.hasTrack ? n.next : null;
-  $('next').hidden = !next;
+  $('next').hidden = !next && ($('next').hidden || n.source !== 'spicetify'); // once there, its room is kept: an ad moves no button
+  $('next').classList.toggle('none', !next);
   if (!next) return picture($('nextArt'), '', '');
   $('nextTitle').textContent = next.title; $('nextArtist').textContent = next.artist;
   picture($('nextArt'), next.cover || '', `${next.title}\n${next.artist}`);
@@ -231,8 +273,8 @@ function music(n) {
 
 // The whole names: in the tip on hover, and in a box on focus or a press.
 function fullDraw() {
-  const next = $('next').hidden ? '' : `\nДалее: ${$('nextTitle').textContent} · ${$('nextArtist').textContent}`;
-  const text = `${$('title').textContent}\n${$('artist').textContent}${next}`;
+  const next = $('next').hidden || $('next').classList.contains('none') ? '' : `Далее: ${$('nextTitle').textContent} · ${$('nextArtist').textContent}`;
+  const text = [$('title').textContent, $('artist').textContent, next].filter(Boolean).join('\n');
   if ($('full').textContent !== text) $('full').textContent = $('now').title = text;
 }
 function fullShow(on) { $('full').hidden = !on; $('now').setAttribute('aria-expanded', String(on)); }
@@ -259,16 +301,17 @@ new ResizeObserver(([e]) => {
 // One poll at a time, and the answer that comes is always the newest: a slow one is not let to overlap the next.
 // After a failed poll the lamp says so at once; after two in a row (about three seconds) what is shown is marked as the last known and the buttons,
 // which can reach nothing, are put away. The first good answer brings everything back without a reload.
-let busy = false, misses = 0;
+let busy = false, misses = 0, lostAt = 0;
+const RESTART_MS = 60000; // the OBS script looks after the server and starts it again within half a minute; later than this it will not
 function lost(on) {
   document.body.classList.toggle('lost', on);
   const buttons = [...document.querySelectorAll('[data-sp]'), $('toast'), $('card'), $('pin')];
   for (const b of buttons) b.disabled = on;
   for (const b of buttons) b.title = on ? 'Нет связи с сервером: команда не дойдёт' : b.dataset.sp ? b.getAttribute('aria-label') : '';
   if (!on) return;
-  $('next').hidden = true; // what comes after is not known any more
+  $('next').classList.add('none'); // what comes after is not known any more
   $('artist').textContent = 'Нет связи · данные устарели';
-  toggleDraw('Пауза / Играть', false); $('toggle').title = 'Нет связи с сервером: команда не дойдёт'; $('pin').checked = false; $('pin').indeterminate = true; held = null;
+  toggleDraw('Пауза / Играть', false); $('toggle').title = 'Нет связи с сервером: команда не дойдёт'; $('pin').checked = false; $('pin').indeterminate = true; for (const k of Object.keys(pressed)) delete pressed[k]; for (const b of document.querySelectorAll('.sent')) b.classList.remove('sent');
   $('like').removeAttribute('aria-pressed'); airDraw(false); fullDraw();
 }
 // what is on air and why: the pages' own reasons (they report them with the journal every two seconds).
@@ -276,12 +319,12 @@ function lost(on) {
 const low = (s) => s.charAt(0).toLowerCase() + s.slice(1); // a reason is a sentence of its own, here it follows a colon
 function statusDraw() {
   const t = air && air.toast, toasts = now.toasts > 1 ? ` (тостов в OBS: ${now.toasts}, это один из них)` : '';
-  if (!toastHeard()) lamp('l-toast', 'warn', 'Тост в OBS не отвечает: источник добавлен и включён?');
+  if (!toastHeard()) lamp('l-toast', 'warn', 'Тост в OBS не отвечает. Включите источник или добавьте: Сервис → Скрипты → «Добавить тост в сцену»');
   else if (!t || !Array.isArray(t.why)) lamp('l-toast', 'plain', 'Тост: причина неизвестна');
   else if (t.why[0] === 'offscene') lamp('l-toast', 'off', `Тоста нет в этой сцене${toasts}`);
   else lamp('l-toast', t.view === 'hidden' ? 'off' : 'ok', `Тост: ${low(t.why[1])}${toasts}`);
   if (!air) lamp('l-card', 'off', '');
-  else if (!cardHeard()) lamp('l-card', 'off', 'Карточки нет в OBS: источник добавлен и включён?');
+  else if (!cardHeard()) lamp('l-card', 'off', 'QR-карточки в OBS нет. Добавить: Сервис → Скрипты → «Добавить QR-карточку в сцену»');
   else if (air.card.why?.[0] === 'offscene') lamp('l-card', 'off', 'Карточки нет в этой сцене');
   else lamp('l-card', air.card.on ? 'ok' : 'off', `Карточка: ${Array.isArray(air.card.why) ? low(air.card.why[1]) : 'причина неизвестна'}`);
   const stale = toastHeard() && t && t.sceneKnown === false; // the scene and the broadcast come from the OBS script, which has gone quiet
@@ -299,32 +342,20 @@ async function tick() {
       const l = await fetch('/api/log?brief', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
       air = l.ok ? await l.json() : null;
     } catch { air = null; }
-    misses = 0;
+    misses = lostAt = 0;
     if (document.body.classList.contains('lost')) lost(false);
     const spice = now.source === 'spicetify';
     lamp('l-server', 'err', '');
     lamp('l-spotify', 'err', spice || now.player ? '' : 'Spotify не найден: он запущен?');
-    $('title').textContent = now.hasTrack ? now.title : '—';
+    $('title').textContent = now.hasTrack ? now.title : 'Трека нет';
     music(now);
-    const paused = now.hasTrack && !now.playing;
-    $('artist').textContent = now.hasTrack ? (paused ? 'Пауза · ' : '') + now.artist : 'Трека нет';
-    toggleDraw(paused || !now.hasTrack ? 'Играть' : 'Пауза', !paused && !!now.hasTrack);
-    if (held && (held.v === !!now.pinned || Date.now() > held.until)) held = null;
-    $('pin').indeterminate = false; $('pin').checked = held ? held.v : !!now.pinned;
-    $('like').setAttribute('aria-pressed', String(!!now.liked));
-    $('like').disabled = !spice;
-    const like = now.liked ? 'Убрать из любимых' : 'Добавить в любимые';
-    $('like').setAttribute('aria-label', like);
-    $('like').title = spice ? like : 'Лайк работает только со Spicetify';
     $('editor').title = 'Открыть редактор в отдельном окне' + (now.version ? ` · TunaToast ${now.version}` : '');
-    airDraw(true);
-    keysDraw();
+    draw();
     fullDraw();
     statusDraw();
-    look();
   } catch {
-    look();
-    lamp('l-server', 'err', 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?');
+    lostAt ||= Date.now();
+    lamp('l-server', 'err', Date.now() - lostAt < RESTART_MS ? 'Сервер не отвечает. Скрипт в OBS сам запустит его снова, это до минуты' : 'Сервер не отвечает: скрипт TunaToast добавлен в OBS?');
     for (const id of ['l-spotify', 'l-toast', 'l-card', 'l-scene']) lamp(id, '', '');
     if (++misses >= 2) lost(true);
   } finally { busy = false; }

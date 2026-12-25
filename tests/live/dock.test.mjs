@@ -85,11 +85,14 @@ add('lost and slow', async (s) => {
   const usable = async () => (await dis()).every((d) => !d);
   await s.is('connected: pinned, liked, buttons usable', async () => [await pinned(), await s.ev(`document.getElementById('like').getAttribute('aria-pressed')`), await usable()], (v) => v[0] === true && v[1] === 'true' && v[2]);
   await s.m.set({ nowFail: true });
+  await s.is('a server that has just gone: the script will start it', () => s.txt('l-server'), (v) => /сам запустит/.test(v), 2500);
   await s.is('one failed poll: the server lamp says so at once', () => s.ev(`document.getElementById('l-server').className`), (v) => v === 'lamp err', 2500);
   s.check('and the data is not yet written off', await lost() === false);
   await s.is('two in a row: marked as old, "no connection"', async () => [await lost(), await s.txt('artist')], (v) => v[0] && /Нет связи/.test(v[1]));
   s.check('the pin and the air buttons do not claim a state and the like does not claim to be liked', await s.ev(`document.getElementById('pin').indeterminate && !document.getElementById('toast').hasAttribute('aria-pressed') && !document.getElementById('like').hasAttribute('aria-pressed')`) === true);
   s.check('every command button is put away', (await dis()).every(Boolean), await dis());
+  await s.ev(`lostAt -= 60000; 1`);
+  await s.is('gone for a minute: asks about the script', () => s.txt('l-server'), (v) => /скрипт TunaToast добавлен/.test(v));
   await s.m.set({ nowFail: false });
   await s.is('back without a reload: current data, buttons usable', async () => [await lost(), await s.txt('title'), await pinned(), await usable()], (v) => !v[0] && v[1] === 'Song A' && v[2] && v[3]);
   s.check('the like button is back with its tip', await s.ev(`document.getElementById('like').title`) === 'Убрать из любимых');
@@ -112,7 +115,7 @@ add('what is on air', async (s) => {
   const btn = (i) => s.ev(`document.getElementById('${i}').querySelector('.long').textContent + ' ' + document.getElementById('${i}').getAttribute('aria-pressed')`);
   await says('toast and QR are named separately', /Тост: показан, закреплён[\s\S]*Карточка: появляется по клавише/);
   await says('the scene is named when it is known', /Сцена «Игра», идёт эфир/);
-  s.check('each button says what a press will do', await btn('toast') === 'Спрятать тост true' && await btn('card') === 'Показать карточку false', [await btn('toast'), await btn('card')]);
+  s.check('each button says what a press will do', await btn('toast') === 'Спрятать тост true' && await btn('card') === 'Показать QR false', [await btn('toast'), await btn('card')]);
   await s.ev(`window.__sent = []; const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'POST') window.__sent.push(String(u) + ' ' + (o.body || '')); return f0(u, o); }; document.getElementById('toast').click(); document.getElementById('card').click(); document.getElementById('pin').click(); document.getElementById('editor').click(); 1`);
   await sleep(1800);
   s.check('the presses send hide, show, pin and ask for the editor window', await s.ev(`window.__sent.join('|')`) === '/api/cmd {"cmd":"toast.hide"}|/api/cmd {"cmd":"card.show"}|/api/cmd {"cmd":"toast.unpin"}|/api/open ', await s.ev(`window.__sent.join('|')`));
@@ -123,15 +126,15 @@ add('what is on air', async (s) => {
   await reason({ ...base, why: quiet }, /Тост: тихая сцена[\s\S]*Карточка: тихая сцена/, 'a quiet scene: for the toast and, said apart, for the card', { ...waits, why: quiet });
   await reason({ ...base, why: ['hand', 'Спрятан вручную до следующего трека'] }, /Тост: спрятан вручную/, 'hidden by hand');
   await s.report(base, { ...waits, waiting: true, nolink: true, why: ['nolink', 'Нет ссылки'] });
-  await s.is('a card without a link is not called shown', () => btn('card'), (v) => v === 'Показать карточку false');
+  await s.is('a card without a link is not called shown', () => btn('card'), (v) => v === 'Показать QR false');
   await s.report(base, { ...waits, waiting: true, why: ['nolink', 'Ждёт ссылку от Spotify'] });
-  await s.is('one that waits for Spotify can be hidden', () => btn('card'), (v) => v === 'Спрятать карточку true');
+  await s.is('one that waits for Spotify can be hidden', () => btn('card'), (v) => v === 'Спрятать QR true');
   await reason({ ...base, why: ['wait', 'Режим «По клавише»: ждёт клавишу или пульт'] }, /ждёт клавишу или пульт/, 'waiting for a hotkey');
   await reason({ ...base, why: ['done', 'Показ закончился: появится на следующем треке или по напоминанию'] }, /показ закончился/, 'a finished show');
   await reason({ ...base, why: ['no-track', 'Трека нет: Spotify ничего не играет или не найден'] }, /трека нет/, 'no track');
   await reason({ ...base, sceneKnown: false, script: false, why: quiet }, /Скрипт OBS не отвечает: сцена и эфир неизвестны/, 'the OBS script gone quiet: the scene is unknown');
   await sleep(5500); await s.report({ ...base, why: ['hand', 'Спрятан вручную'] });
-  await says('a card source that stopped reporting is not guessed at', /Карточки нет в OBS/);
+  await says('a card source that stopped reporting is not guessed at', /QR-карточки в OBS нет/);
   await s.set({ toastAgoMs: 9000 });
   await s.is('a toast that is silent: said so, with no old reason', why, (v) => /Тост в OBS не отвечает/.test(v) && !/спрятан вручную/.test(v));
   // two toast sources: the status line says there are two, not only the one that spoke last
@@ -151,7 +154,7 @@ add('music block', async (s) => {
   await s.size(300, 700);
   // what a box shows: hidden, a picture's address, or an empty place
   const art = (i) => s.ev(`(() => { const b = document.getElementById('${i}'); if (!b.offsetWidth) return 'hidden'; const m = b.querySelector('img'); return m ? m.getAttribute('src') : 'empty'; })()`);
-  const up = (i) => s.ev(`document.getElementById('${i}').offsetHeight > 0`);
+  const up = (i) => s.ev(`(() => { const e = document.getElementById('${i}'); return e.offsetHeight > 0 && getComputedStyle(e).visibility === 'visible'; })()`);
   await s.is('the cover of the current track', () => art('art'), (v) => /^\/api\/art\?/.test(v));
   s.check('it is 44 px', await s.ev(`document.getElementById('art').offsetWidth`) === 44);
   s.check('the words of both tracks start at one place', await s.ev(`new Set([...document.querySelectorAll('.track .txt')].map((e) => e.getBoundingClientRect().left)).size`) === 1);
@@ -169,10 +172,14 @@ add('music block', async (s) => {
   await s.is('while the new picture is coming the old one is not shown', () => art('nextArt'), (v) => v === 'empty');
   await s.set({ next: next('Broken picture', 'data:image/png;base64,AAAA') });
   await s.is('a broken picture leaves no empty square', () => art('nextArt'), (v) => v === 'hidden');
-  for (const [why, patch] of [['an old extension', { source: 'spicetify' }], ['Windows instead of Spicetify', { source: 'windows' }], ['an ad', { hasTrack: false, ad: { title: 'Ad' } }]]) {
+  for (const [why, patch] of [['the queue has ended', { source: 'spicetify' }], ['Windows instead of Spicetify', { source: 'windows' }], ['an ad', { hasTrack: false, ad: { title: 'Ad' } }]]) {
     await s.set({ hasTrack: true, source: 'spicetify', ad: null, next: next('Back') });
+    const top = () => s.ev(`document.getElementById('toast').getBoundingClientRect().top`);
+    await s.is('«Далее» is back', () => up('next'), (v) => v === true);
+    const was = await top();
     await s.set({ next: null, ...patch });
-    await s.is(`«Далее» is gone with no empty space: ${why}`, () => s.ev(`document.getElementById('next').offsetHeight`), (v) => v === 0);
+    await s.is(`«Далее» is gone: ${why}`, () => up('next'), (v) => v === false);
+    s.check(`and ${patch.source === 'windows' ? 'leaves no empty space' : 'no button moves'}: ${why}`, patch.source === 'windows' ? await top() < was : await top() === was, [was, await top()]);
   }
   await s.is('during an ad there is no cover either', () => art('art'), (v) => v === 'hidden');
   await s.set({ hasTrack: true, source: 'windows', next: null, ad: null });
@@ -187,58 +194,98 @@ add('music block', async (s) => {
   await s.is('and is back', () => up('next'), (v) => v === true);
 });
 
+// a press shows on the button at once; the line speaks only of what did not work
 add('what a button says', async (s) => {
-  await s.open({ controlLag: 700 });
-  const said = () => s.txt('said');
-  const top = () => s.ev(`Math.round(document.getElementById('editor').getBoundingClientRect().top)`);
-  const says = (label, test, within) => s.is(label, said, test, within);
-  const t0 = await top();
-  await s.click('[data-sp=toggle]'); await sleep(200);
-  s.check('sending is said at once', (await said()).startsWith('Отправляю'), await said());
-  s.check('and nothing below jumps', await top() === t0, [t0, await top()]);
-  await says('through Spicetify: sent, not yet done', (v) => /Отправлено.*жду/.test(v));
-  await s.m.set({ controlLag: 0, playing: false });
-  await says('once the player shows it, only what is seen is said', (v) => v === 'Плеер на паузе');
-  await s.click('[data-sp=next]');
-  await says('nothing changed: no confirmation, not a success', (v) => v === 'Отправлено, подтверждения нет', 7000);
-  await s.click('[data-sp=next]'); await sleep(600); await s.m.set({ title: 'The next one' });
-  await says('next: another title is told as such', (v) => v === 'Трек сменился');
-  await s.m.set({ control: { ok: true, how: 'windows', confirmed: true } });
-  await s.click('[data-sp=prev]');
-  await says('Windows says done: done', (v) => v === 'Выполнено');
-  await s.m.set({ control: { ok: false, unknown: true }, controlCode: 202 });
-  await s.click('[data-sp=toggle]');
-  await says('unknown outcome: neither success nor refusal', (v) => /неизвестно.*не нажимайте/.test(v));
-  await s.m.set({ control: null, controlCode: 0, refuse: true });
-  await s.click('[data-sp=next]');
-  await says('a refusal', (v) => v.startsWith('Spotify не выполнил'));
-  await s.m.set({ refuse: false, controlDrop: true });
-  await s.click('[data-sp=like]');
-  await says('a connection cut after sending: unknown', (v) => /неизвестно.*не нажимайте/.test(v));
-  await s.set({ controlDrop: false, playing: true, liked: false });
-  await s.click('[data-sp=toggle]'); await sleep(100); await s.click('[data-sp=toggle]'); await sleep(300); await s.m.set({ playing: false });
-  await says('two quick toggles: no claim which of them is seen', (v) => /по быстрым нажатиям/.test(v));
-  await s.click('[data-sp=like]'); await sleep(300); await s.m.set({ liked: true });
-  await says('like: the heart is told, not claimed', (v) => v === 'Добавлено в любимые');
-  await s.click('#toast');
-  await says('a command for the toast is only «sent»', (v) => v === 'Отправлено тосту');
+  await s.open({ controlLag: 700, positionMs: 60000, durationMs: 180000 }, shown);
+  const LATE = /^Spotify не отвечает, команда может выполниться позже$/;
+  const said = () => s.txt('said'), says = (label, re, within) => s.is(label, said, (v) => re.test(v), within);
+  const press = (k) => s.ev(`document.querySelector('[data-sp=${k}]').click(); 1`);
+  const word = () => s.ev(`document.getElementById('toggle').getAttribute('aria-label')`), heart = () => s.ev(`document.getElementById('like').getAttribute('aria-pressed')`);
+  const sent = (k) => s.ev(`document.querySelector('[data-sp=${k}]').classList.contains('sent')`);
+  // everything the line has said since it was asked last
+  await s.ev(`window.__said = []; new MutationObserver(() => { const v = document.getElementById('said').textContent; if (v) __said.push(v); }).observe(document.getElementById('said'), { childList: true }); 1`);
+  const quiet = async (label) => { const v = await s.ev(`JSON.stringify(__said.splice(0))`); s.check(label + ': nothing is said', v === '[]', v); };
+  const forget = () => s.ev(`__said.length = 0; 1`);
+
+  await press('toggle');
+  s.check('pause: the button and the words turn before the answer', await word() === 'Играть' && /^Пауза/.test(await s.txt('artist')), [await word(), await s.txt('artist')]);
+  await s.m.set({ controlLag: 0, playing: false }); await sleep(4500);
+  s.check('and stay so', await word() === 'Играть', await word()); await quiet('pause');
+  await press('like');
+  s.check('like: the heart fills at once', await heart() === 'true');
+  await s.m.set({ liked: true }); await sleep(4500);
+  s.check('and stays so', await heart() === 'true'); await quiet('like');
+  await press('next');
+  s.check('next: lit while the track is the old one', await sent('next') === true);
+  await s.m.set({ title: 'The next one' });
+  await s.is('and goes out with the new one', () => sent('next'), (v) => v === false); await quiet('next');
+  await press('prev'); await s.m.set({ positionMs: 0 });
+  await s.is('prev: a track begun anew is enough', () => sent('prev'), (v) => v === false, 3000); await quiet('prev');
+  await press('toggle'); await sleep(100); await press('toggle'); await sleep(4500);
+  s.check('two quick toggles: back where it was', await word() === 'Играть', await word()); await quiet('two quick toggles');
+
+  await press('toggle');
+  await says('nothing came of it', LATE, 6000);
+  s.check('and the button goes back', await word() === 'Играть', await word());
+  await press('next');
+  s.check('a new press wipes the line', await said() === '', await said());
+  await says('no new track', LATE, 6000);
+  s.check('and the button goes out', await sent('next') === false);
+  await forget(); await s.m.set({ control: { ok: true, how: 'windows', confirmed: true } }); await press('next');
+  await s.is('Windows has confirmed it: the button goes out', () => sent('next'), (v) => v === false, 6000); await quiet('Windows has confirmed it');
+  await s.m.set({ control: { ok: false, unknown: true }, controlCode: 202 }); await press('toggle');
+  await says('unknown outcome', LATE, 6000);
+  await s.m.set({ control: null, controlCode: 0, controlDrop: true }); await press('like');
+  await says('a connection cut after sending', LATE, 6000);
+  await s.m.set({ controlDrop: false, refuse: true }); await press('toggle');
+  await says('a refusal', /^Spotify не выполнил/);
+  s.check('and the button goes back at once', await word() === 'Играть', await word());
+  await s.m.set({ refuse: false });
+  await s.report(shown); await s.t.sync(); await forget(); await s.click('#toast'); await s.report(base); await sleep(3000);
+  await quiet('the toast is put away');
   await s.click('#card');
-  await says('the card button says when no card source listens', (v) => /карточка в OBS не отвечает/.test(v));
-  await s.set({ toastAgoMs: 60000 }); await s.click('#toast');
-  await says('and says so when no toast listens', (v) => /не отвечает/.test(v));
+  await says('no card source listens', /^QR-карточка в OBS не отвечает/);
+  const tall = () => s.ev('document.documentElement.scrollHeight');
+  await s.size(300, 200); await s.set({ toastAgoMs: 60000 }); await s.ev(`said(''); 1`); const was = await tall();
+  await s.click('#toast');
+  await says('no toast listens', /^Тост в OBS не отвечает/);
+  s.check('a word takes no room: nothing moves', await tall() === was, [was, await tall()]);
+  await s.shot('dock-said');
 });
 
-// a late answer of an earlier press says nothing over a newer one, and leaves its watch alone
+add('the strip and the press', async (s) => {
+  const state = (o) => ({ ...base, view: 'full', why: ['shown', 'Показан'], ...o });
+  await s.open({}, state({ until: [Date.now() + 9000, 10000] }), waits);
+  const at = () => s.ev(`(() => { const e = document.querySelector('#toast .left'); return +(e.getBoundingClientRect().width / e.offsetWidth).toFixed(2); })()`);
+  const on = (i) => s.ev(`document.getElementById('${i}').getAttribute('aria-pressed')`);
+  await s.is('the strip stands at what is left', at, (v) => v > 0.6 && v < 0.9);
+  await sleep(400); // it has run in
+  const was = await at(); await sleep(1200); const now = await at();
+  s.check('and goes down with the time', now < was - 0.08 && now > was - 0.25, [was, now]);
+  await s.report(state({ until: null }), waits);
+  await s.is('one that stays has none', at, (v) => v === 0);
+  s.check('and is lit', await on('toast') === 'true');
+  s.check('a press turns the button at once', await s.ev(`document.getElementById('toast').click(); document.getElementById('toast').getAttribute('aria-pressed')`) === 'false');
+  await s.report(base, waits); await sleep(3000);
+  s.check('the toast says the same: it stays so', await on('toast') === 'false');
+  await s.report({ ...base, why: ['no-track', 'Трека нет: Spotify ничего не играет'] }, waits); await s.t.sync();
+  await s.click('#toast');
+  s.check('shown before the answer', await on('toast') === 'true');
+  await s.is('no toast came: the button goes back', () => on('toast'), (v) => v === 'false', 5000);
+  s.check('and says why', /Тост не появился: трека нет/.test(await s.txt('said')), await s.txt('said'));
+  await s.report(state({ until: [Date.now() + 1500, 6000] }), waits);
+  await s.is('two quick presses: the last one counts', async () => { await s.ev(`document.getElementById('card').click(); document.getElementById('card').click(); 1`); return on('card'); }, (v) => v === 'false');
+});
+
+// a late answer of an earlier press says nothing over a newer one, and leaves its button alone
 for (const [what, early] of [['refusal', { refuse: true }], ['202', { controlCode: 202, control: { ok: false, unknown: true } }], ['cut connection', { controlDrop: true }]]) {
   add('late ' + what, async (s) => {
     await s.open({ controlLag: 900, ...early });
-    const said = () => s.txt('said');
     await s.click('[data-sp=next]'); await sleep(200);
-    await s.m.set({ controlLag: 0, refuse: false, controlCode: 0, control: null, controlDrop: false });
-    await s.click('[data-sp=toggle]'); await sleep(1300);
-    s.check('the newer press keeps the line', /жду/.test(await said()), await said());
-    await s.m.set({ playing: false });
-    await s.is('the newer press is still watched', said, (v) => v === 'Плеер на паузе');
+    await s.m.set({ controlLag: 0, refuse: false, controlCode: 0, control: null, controlDrop: false, playing: false });
+    await s.click('[data-sp=toggle]'); await sleep(5000);
+    s.check('the newer press keeps the line quiet', await s.txt('said') === '', await s.txt('said'));
+    s.check('and its button', await s.ev(`document.getElementById('toggle').getAttribute('aria-label')`) === 'Играть');
   });
 }
 

@@ -445,14 +445,26 @@ add('size under the css of OBS', { settings: { ...quick, size: 1.5 }, only: 'toa
   s.check('the body is not pushed aside', x === 0, x);
 });
 
-// the dock's «Показать тост»: the sample while nothing is sent out, a usual showing on air
-add('dock show', { settings: { ...quick, showSec: 1 }, track: { playing: false }, only: 'toast' }, async (s) => {
-  await s.t.ev(`window.__samples = 0; const real = sample; sample = (again) => { __samples++; return real(again); }; 1`);
-  const samples = async (label, n) => { const got = await s.t.ev('__samples'); s.check(label, got === n, got); };
-  await s.run([['off air', [live(false), key('toast.hide'), mocked({ cmd: { n: 1, cmd: 'toast.show' } })], full]]);
-  await samples('is the sample', 1);
-  await s.run([['on air', [key('toast.hide'), live(true), mocked({ cmd: { n: 2, cmd: 'toast.show' } })], full]]);
-  await samples('is a usual showing', 1);
+// the dock's «Показать тост»: one plain showing for showSec, on air or not, with a track or without
+add('dock show', { settings: { ...quick, showSec: 2, showMode: 'hotkey' }, only: 'toast' }, async (s) => {
+  await s.t.ev(`window.__in = 0; let on = el.classList.contains('show'); new MutationObserver(() => { const now = el.classList.contains('show'); if (now && !on) __in++; on = now; })
+    .observe(el, { attributes: true, attributeFilter: ['class'] }); 1`);
+  const entered = async (label, n) => { const got = await s.t.ev('__in'); s.check(label, got === n, got); };
+  const lasts = async (label) => { const got = await s.t.ev('settleMs'); s.check(label, got === 2000, got); };
+  await s.run([['off air', [live(false), mocked({ cmd: { n: 1, cmd: 'toast.show' } })], full]]);
+  await lasts('for showSec, not for the time of the sample');
+  await s.run([['and leaves', wait(2600), hidden], ['stays away', wait(3500), hidden]]);
+  await entered('it entered once', 1);
+  await s.run([['on air', [live(true), mocked({ cmd: { n: 2, cmd: 'toast.show' } })], full], ['«Спрятать» takes it at once', mocked({ cmd: { n: 3, cmd: 'toast.hide' } }), hidden]]);
+  await entered('once more', 2);
+  await s.run([['no track, off air: the made-up one', [live(false), mocked({ hasTrack: false }), mocked({ cmd: { n: 4, cmd: 'toast.show' } })], full]]);
+  await lasts('for showSec too');
+  await s.run([['and leaves', wait(2600), hidden], ['stays away', wait(1500), hidden]]);
+  await entered('and once', 3);
+  s.check('nothing of it is left', await s.t.ev('cur === null') === true);
+  // pressed while the sample of the script window is running: the further entrances are off
+  await s.run([[null, (s) => s.t.emit('tunaToast:command', { cmd: 'toast.sample', id: 'ds', again: true })], ['over a running sample', mocked({ cmd: { n: 5, cmd: 'toast.show' } }), full], ['leaves after showSec', wait(2600), hidden], ['no more entrances', wait(4000), hidden]]);
+  await entered('one for the sample', 4);
 });
 
 // «Авто»: the side by the place of the source in the frame, told by the OBS script
