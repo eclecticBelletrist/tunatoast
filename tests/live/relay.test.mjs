@@ -62,6 +62,16 @@ add('the queue', async () => {
   await w.close(t);
 });
 
+// the example enters three times off air: «again» has to survive the file
+add('example through the file', async () => {
+  const w = await world();
+  const t = await w.tab(true);
+  await w.relay([{ ...fresh(1, 'toast.sample', 'd-1'), again: true }]);
+  await w.ran(t);
+  is('two further entrances are booked', await t.ev('replayTimers.length'), 4);
+  await w.close(t);
+});
+
 // a real press that the page's first look finds already in the file (the page was starting when it was made)
 add('press at the start', async () => {
   const w = await world();

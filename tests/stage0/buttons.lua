@@ -263,6 +263,8 @@ local stamp = written.text:match('"toast.show"[^}]-"t":(%d+)')
 check("every press carries the time it was made", stamp and math.abs(tonumber(stamp) - os.time() * 1000) < 5000)
 for _ = 1, 20 do press.tunatoast_show(true) end
 check("only the last 8 are kept", select(2, written.text:gsub('"cmd":', "")) == 8)
+buttons.sample()
+check("off air the file asks for the sample to enter again", written.text:find('"cmd":"toast%.sample"[^}]-"again":true') ~= nil)
 
 -- a source of the same name is reused only when it is our page; otherwise nothing is added, scaled or created
 local function fresh() items, sources, studio, previewed, failCreate, canvas = {}, {}, false, 0, false, { 1080, 1920 }; said.text = nil end

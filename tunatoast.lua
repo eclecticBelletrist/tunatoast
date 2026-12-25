@@ -928,7 +928,7 @@ local function press(cmd, extra)
   local id = started .. "-" .. presses
   local told = send(COMMAND_EVENT, string.format('{"cmd":"%s","id":"%s"%s}', cmd, id, extra or ""))
   if told > 0 and not direct then
-    queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s","t":%.0f}', started * 1000 + presses, cmd, id, now_ms())
+    queued[#queued + 1] = string.format('{"n":%.0f,"cmd":"%s","id":"%s","t":%.0f%s}', started * 1000 + presses, cmd, id, now_ms(), extra or "")
     if #queued > 8 then
       table.remove(queued, 1)
     end

@@ -247,7 +247,7 @@
   .mo-pulse img { animation: pulse calc(1.2s / var(--speed)) ease-in-out infinite; }
   .mo-spin img { animation: spin calc(2.4s / var(--speed)) linear infinite; }
   .paused .media *, .paused .media *::after { animation-play-state: paused !important; }
-  .m-none .media { display: none; }
+  .media.m-none { display: none; }
   @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
   @keyframes wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
   @keyframes blink { 50% { opacity: .45; } }
@@ -1586,7 +1586,7 @@ function relayed(r) {
       const key = c.id || 'n' + c.n;
       if (seenPress.has(key)) continue;
       seenPress.add(key); if (seenPress.size > 64) seenPress.delete(seenPress.values().next().value);
-      if (c.t >= pageStart) command(c.cmd, 'горячая клавиша', c.id);
+      if (c.t >= pageStart) command(c.cmd, 'горячая клавиша', c.id, c.again);
     } else if (scriptN >= 0 && c.n > scriptN) command(c.cmd, 'горячая клавиша', c.id);
   }
   scriptN = Math.max(scriptN, 0, ...cmds.filter((c) => typeof c.t !== 'number').map((c) => c.n)); // what was pressed before this page opened stays
