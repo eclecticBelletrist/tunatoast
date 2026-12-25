@@ -245,8 +245,9 @@ local function beat_of(pid)
   return tonumber(p) == pid and count or nil
 end
 
+-- LOG_INFO everywhere in this script: at a warning OBS opens its script log window over whatever is on screen, a game too
 local function settled(verdict, why)
-  obs.script_log((verdict == "end" or verdict == "failed") and obs.LOG_WARNING or obs.LOG_INFO, why)
+  obs.script_log(obs.LOG_INFO, why)
   moved, still = false, 0 -- ended: the next look finds no mutex and starts it again; not ended: another full wait before the next verdict
   return verdict
 end
@@ -312,7 +313,7 @@ local function watch_server()
     end
   elseif restarts < 3 then
     restarts = restarts + 1
-    obs.script_log(obs.LOG_WARNING, "сервер не отвечает, запускаю снова")
+    obs.script_log(obs.LOG_INFO, "сервер не отвечает, запускаю снова")
     start_server()
   end
 end
@@ -779,7 +780,7 @@ local function add_source(name, url, box)
   end
   local source = obs.obs_get_source_by_name(name)
   if source ~= nil and not is_ours(source, wants_card) then
-    obs.script_log(obs.LOG_WARNING, taken_by_other(name))
+    obs.script_log(obs.LOG_INFO, taken_by_other(name))
     obs.obs_source_release(source)
     obs.obs_source_release(current)
     return taken_by_other(name)
@@ -1047,7 +1048,7 @@ function script_load(settings)
         return
       end
       if press(cmd) == 0 then
-        obs.script_log(obs.LOG_WARNING, "клавиша ничего не сделала: в OBS нет источника с тостом")
+        obs.script_log(obs.LOG_INFO, "клавиша ничего не сделала: в OBS нет источника с тостом")
       end
     end)
     hotkey_ids[id] = hotkey_id

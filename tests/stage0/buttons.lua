@@ -39,7 +39,8 @@ obs.obs_get_video_info = function(o) o.base_width, o.base_height = canvas[1], ca
 obs.vec2 = function() return {} end
 obs.obs_sceneitem_set_scale = function(i, v) i.scale = v.x end
 obs.obs_sceneitem_set_pos = function(i, v) i.pos = { x = v.x, y = v.y } end
-obs.script_log = function() end; obs.LOG_INFO = 0; obs.LOG_WARNING = 1
+local loud, lines = 0, 0
+obs.LOG_INFO = 300; obs.LOG_WARNING = 200; obs.script_log = function(level) lines = lines + 1; if level <= obs.LOG_WARNING then loud = loud + 1 end end
 local buttons, timer = {}, nil
 obs.obs_properties_create = function() return {} end
 obs.obs_properties_add_button = function(_, id, _, fn) buttons[id] = fn end
@@ -379,4 +380,7 @@ local removed = 0
 obs.timer_remove = function() removed = removed + 1 end
 script_unload()
 check("unloading does not call timer_remove", removed == 0)
+-- at a warning OBS opens its script log window over whatever is on screen
+items, sources = {}, {}; press.tunatoast_show(true)
+check("the log is written, and never as a warning", lines > 0 and loud == 0)
 os.exit(fails == 0 and 0 or 1)
