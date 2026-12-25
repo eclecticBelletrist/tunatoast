@@ -836,7 +836,7 @@ function paintSettings() {
     '--width': S.width + 'px', '--padding': S.padding + 'px',
     '--media': S.mediaSize + 'px', '--bg': background(), '--blur': S.coverBlur + 'px', '--bg-angle': S.bgAngle + 'deg', '--bg-speed': S.bgSpeed,
     '--text': S.textColor, '--sub': S.subColor, '--accent': S.accent, '--label-ink': S.bgColor,
-    '--title-size': S.titleSize + 'px', '--artist-size': S.artistSize + 'px',
+    '--title-size': textSize(S.titleSize) + 'px', '--artist-size': textSize(S.artistSize) + 'px',
     '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-bg': discBg, '--lab': lab,
     '--media-outline': mout.length ? mout.join(' ') : 'none',
     '--under': S.underColor, '--under-move': `translate(${S.underX}px, ${S.underY}px) rotate(${S.underRotate}deg) scale(${S.underScale})`,
@@ -1175,7 +1175,7 @@ function fitHeight() {
     width.selectNodeContents(artist);
     const total = [...width.getClientRects()].reduce((sum, r) => sum + r.width, 0);
     if (total > b.clientWidth) {
-      b.style.setProperty('--artist-size', Math.max(12, Math.floor(S.artistSize * b.clientWidth / total)) + 'px');
+      b.style.setProperty('--artist-size', Math.max(Math.min(textSize(12), textSize(S.artistSize)), Math.floor(textSize(S.artistSize) * b.clientWidth / total)) + 'px');
       cut = true;
     }
   }
@@ -1241,6 +1241,7 @@ function cardWhy() {
   if (q) return ['quiet', 'Тихая сцена: ' + q];
   if (blocked()) return ['offair', 'Нет эфира и записи'];
   if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR: карточка выйдет без кода'];
+  if (S.cardWithToast) return ['wait', 'Появится вместе с тостом'];
   if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
   return ['wait', 'Появляется по горячей клавише или из пульта'];
 }
@@ -1339,7 +1340,7 @@ function morph(toMini) {
   }, S.enterMs + 80);
 }
 
-function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, cardAim, cardSize: [card.offsetWidth, card.offsetHeight], size: [el.offsetWidth, el.offsetHeight], place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
+function reportState() { if (EMBED) parent.postMessage({ type: 'state', aim, cardAim, cardSize: [card.offsetWidth, card.offsetHeight], size: [el.offsetWidth, el.offsetHeight], bounce: bounceOf(), place, view, card: cardOn, playing: !!(cur && cur.playing), track: demoIndex }, '*'); }
 // the preview frames what is on the stage: tell it whenever the toast or the card changes size
 if (EMBED) { const ro = new ResizeObserver(() => reportState()); ro.observe($('#toast')); ro.observe($('#card')); }
 function present(next, why, replay = false) {
@@ -1393,11 +1394,12 @@ function quietCard() {
 }
 // a changed schedule applies to the card that is already up, or already due
 function replanCard() {
-  const plan = S.cardEvery + '/' + S.cardShowSec;
+  const plan = S.cardEvery + '/' + S.cardShowSec + '/' + S.cardWithToast;
   if (plan === cardPlan) return;
   cardPlan = plan;
   if (EMBED || settingsRev < 0) return; // the first settings: the page's start takes care of the card
   cardFor(0);
+  if (S.cardWithToast) { cardMuted = false; cardHide('теперь вместе с тостом'); pages?.postMessage({ type: 'who' }); return; }
   if (cardStays()) { if (blocked()) cardMuted = true; else if (!cardOn) cardShow('новое расписание'); }
   else { cardMuted = false; if (cardOn) cardFor(S.cardShowSec); }
 }
@@ -1480,7 +1482,7 @@ setInterval(() => {
     else if (S.remindMid && cur.durationMs >= 120000 && midDone !== cur.key &&
       cur.positionMs + (performance.now() - cur.sampledAt) > cur.durationMs / 2) { midDone = cur.key; announce('середина трека'); }
   }
-  if (S.cardEvery > 0 && !EMBED && !cardOn && Date.now() - cardLast > S.cardEvery * 60000 && !blocked() && !noLink() && !offscene()) cardShow('по расписанию'); // due while its scene is away: it comes with the scene
+  if (S.cardEvery > 0 && !S.cardWithToast && !EMBED && !cardOn && Date.now() - cardLast > S.cardEvery * 60000 && !blocked() && !noLink() && !offscene()) cardShow('по расписанию'); // due while its scene is away: it comes with the scene
 }, 1000);
 
 // ---- OBS: scenes, going live, the hotkeys script
@@ -1716,7 +1718,15 @@ function toastInk() { const plate = plateColors(); return inkOver(plate, !plate)
 const card = $('#card');
 let cardOn = false, cardTimer = 0, cardGoes = 0, cardLast = Date.now(), cardKey = '';
 let cardMuted = false; // a card that stays up was put away by a quiet scene: bring it back after
-const cardStays = () => ONLY === 'card' && !S.cardEvery && !S.cardShowSec; // «висит: ∞» and no schedule
+const cardStays = () => ONLY === 'card' && !S.cardWithToast && !S.cardEvery && !S.cardShowSec; // «висит: ∞» and no schedule
+// «Только вместе с тостом»: the toast's page says when its plate comes and goes
+let toastUp = false;
+function followToast(up) {
+  const left = toastUp && !up; toastUp = up;
+  if (ONLY !== 'card' || !S.cardWithToast) return;
+  if (up && !cardOn) { cardShow('вместе с тостом'); cardFor(0); }
+  else if (left && cardOn) cardHide('тост ушёл'); // however it got up: by the toast or by a key
+}
 // A source of its own for the card begins only once the first usable settings are in: before them the built-in plan (a card that stays) would be
 // taken for the user's, and a schedule that arrives later could no longer take it away. With a schedule the card waits for its first interval.
 let cardStarted = false, startWait = 0;
@@ -1749,16 +1759,20 @@ function cardEnter() {
 const pages = 'BroadcastChannel' in window && !EMBED && !DEMO ? new BroadcastChannel('tunatoast') : null;
 let toastSays = null, toastPlace = null, cardYields = false, cardShift = '', leftTimer = 0;
 const boxOf = (e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].map((v) => v * stageScale);
+const bounceOf = () => toastBounce(S.enterCurve, S.enterBezier, el.style.getPropertyValue('--from'), el.offsetHeight).map((v) => v * stageScale);
+let saidUp = null;
 function tellPlate() {
   if (!pages || ONLY !== 'toast' || offscene()) return;
   const up = el.classList.contains('show');
-  const say = () => pages.postMessage({ type: 'plate', up, stays: pinned || S.showMode === 'always' || ['mini', 'dim'].includes(view), plate: toastSeen(S, boxOf(el), stageScale, el.style.getPropertyValue('--origin')) });
+  if (up !== saidUp) { saidUp = up; pages.postMessage({ type: 'up', up }); } // at once: the card may come and go with it
+  const say = () => pages.postMessage({ type: 'plate', up, stays: pinned || S.showMode === 'always' || ['mini', 'dim'].includes(view), plate: toastSeen(S, boxOf(el), stageScale, el.style.getPropertyValue('--origin')), bounce: bounceOf() });
   if (up) { clearTimeout(leftTimer); leftTimer = 0; say(); }
   else leftTimer ||= setTimeout(() => { leftTimer = 0; if (view === 'hidden') reaim(); say(); }, S.exitMs + 200); // once it has gone, and from where it will stand next; a toast that enters again at once has not
 }
 if (pages) {
   pages.onmessage = (e) => {
-    if (e.data?.type === 'who') tellPlate();
+    if (e.data?.type === 'who') { saidUp = null; tellPlate(); }
+    if (e.data?.type === 'up') followToast(e.data.up);
     if (e.data?.type === 'plate' && ONLY === 'card') { toastSays = { ...e.data, at: Date.now() }; makeWay(); }
   };
   if (ONLY === 'card') pages.postMessage({ type: 'who' });
@@ -1767,7 +1781,7 @@ if (pages) {
 function makeWay() {
   if (ONLY !== 'card') return;
   const known = S.cardSide === 'auto' && toastSays && Date.now() - toastSays.at < 6000;
-  const both = known && toastStack(toastPlace, toastSays.plate, place, toastSeen(S, boxOf(card), stageScale, cardMove['--origin'], true));
+  const both = known && toastStack(toastPlace, toastSays.plate, place, toastSeen(S, boxOf(card), stageScale, cardMove['--origin'], true), toastSays.bounce);
   const up = both && toastSays.up, to = !both || (up && !both.fits && toastSays.stays) ? 0 : up && both.fits ? both.aside : both.rest;
   const aside = (to / stageScale).toFixed(1) + 'px', over = ((both?.over ?? 0) / stageScale).toFixed(1) + 'px';
   cardYields = !!(up && !both.fits && !toastSays.stays);
@@ -1776,7 +1790,7 @@ function makeWay() {
     cardShift = aside + over;
     const seen = getComputedStyle(card).visibility === 'visible'; // on its way out it still is; out of sight it does not travel
     if (!seen) card.style.transition = 'none';
-    card.style.setProperty('--step', up ? S.enterMs * .5 + 'ms' : 'var(--enter)'); // out of the way before the toast is there
+    card.style.setProperty('--step', up ? S.enterMs * (toastSays.bounce?.some((v) => v > 1) ? .25 : .5) + 'ms' : 'var(--enter)'); // out of the way before the toast is there; a springy one swings furthest a quarter into its way
     card.style.setProperty('--aside', aside); card.style.setProperty('--over', over);
     if (!seen) { void card.offsetWidth; card.style.transition = ''; }
   }
@@ -2085,6 +2099,9 @@ tick();
 // The look is made for a source whose short side is 1080. On any other size the whole stage is scaled, so
 // a 1280×720 or 2560×1440 source shows the same picture instead of a tiny or cut-off card.
 let stageScale = 1;
+// «Размер» below 100% makes the plate smaller than the words: they stop where the smaller of title and artist reaches 12px, both by one measure
+// (words set smaller than that stay as at 100%)
+const textSize = (v) => { const k = ONLY === 'card' ? 1 : Math.min(1, S.size); return +(v * Math.max(1, Math.min(1, 12 / Math.min(S.titleSize, S.artistSize)) / k)).toFixed(2); };
 function fitStage() {
   // «Размер» is the toast's alone: it scales the page the same way, on top of the scale of a big source
   const size = ONLY === 'card' || document.documentElement.classList.contains('only-card') ? 1 : S.size;

@@ -326,7 +326,7 @@ const stackNow = (s) => {
   const p = LIVE.place, c = LIVE.card.place;
   if (!p?.w || !c?.w) return null;
   const plate = plateAt(p, LIVE.size.map((v) => v * s.size), LIVE.aim.at, PAD * s.size), own = plateAt(c, LIVE.card.size, LIVE.card.aim.at, PAD);
-  return toastStack(p, toastSeen(s, plate, s.size, 'c'), c, toastSeen(s, own, 1, LIVE.card.aim.wall, true));
+  return toastStack(p, toastSeen(s, plate, s.size, 'c'), c, toastSeen(s, own, 1, LIVE.card.aim.wall, true), LIVE.bounce);
 };
 const PAD = 40; // --pad in toast.html
 // what is drawn in a source: its box in the source's pixels
@@ -658,9 +658,11 @@ const SECTIONS = [
     { t: 'note', kind: 'warn', text: 'Телефону будет трудно прочитать QR: **увеличьте размер** или сократите ссылку.', when: qrSmall },
     [{ t: 'color', key: 'cardInk', label: 'Цвет QR', need: (s) => QR_CONTRAST(s) < 4 }, { t: 'color', key: 'cardPaper', label: 'Фон QR', need: (s) => QR_CONTRAST(s) < 4 }],
     { t: 'note', kind: 'warn', text: 'Мало контраста: телефон может не прочесть код. Нужен **тёмный QR на светлом фоне**.', when: (s) => QR_CONTRAST(s) < 4 },
+    { t: 'check', key: 'cardWithToast', label: 'Только вместе с тостом' },
     [num('cardShowSec', 'Сколько висит, 0 — пока не спрячете клавишей или пультом', 'Висит', 1, 'с', { zero: 'всегда' }),
-     num('cardEvery', 'Показывать саму каждые, 0 — только по горячей клавише', 'Повторять каждые', 1, 'мин', { zero: 'нет' })],
-    { t: 'note', text: 'После первого показа карточка останется на экране. Для повторов укажите длительность в секундах.', when: (s) => s.cardEvery > 0 && !s.cardShowSec },
+     num('cardEvery', 'Показывать саму каждые, 0 — только по горячей клавише', 'Повторять каждые', 1, 'мин', { zero: 'нет', when: (s) => !s.cardWithToast })],
+    { t: 'note', text: 'После первого показа карточка останется на экране. Для повторов укажите длительность в секундах.', when: (s) => !s.cardWithToast && s.cardEvery > 0 && !s.cardShowSec },
+    { t: 'note', text: 'Карточка приходит и уходит вместе с тостом. «Висит» здесь только для показа клавишей и пультом.', when: (s) => s.cardWithToast },
     { t: 'note', text: 'Горячая клавиша в OBS: «TunaToast: QR-карточка, показать или спрятать». С тостом общие анимация и её скорость, тихие сцены и «Вне эфира и записи»: они на вкладке «Тост».' },
   ] },
 ];

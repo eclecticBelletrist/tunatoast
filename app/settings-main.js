@@ -6,7 +6,7 @@ const FROM_DOCK = new URLSearchParams(location.search).has('dock');
 let EXPERT = !FROM_DOCK && store.get('tunatoast:expert') === '1';
 const SIMPLE_SECTIONS = ['Когда показывать', 'QR-карточка'];
 const SIMPLE_KEYS = new Set(['cardStyle', 'showMode', 'showSec', 'dimOpacity', 'hideOnPause',
-  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardSide', 'cardQR', 'cardShowSec', 'cardEvery']);
+  'cardSource', 'cardLink', 'cardTitle', 'cardText', 'cardSide', 'cardQR', 'cardShowSec', 'cardEvery', 'cardWithToast']);
 for (const sec of SECTIONS) {
   const isCard = sec.title === 'QR-карточка', w = sec.when;
   const mine = () => !EXPERT || isCard === (FOCUS === 'card'); // the switch Тост / QR-карточка

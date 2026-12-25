@@ -41,6 +41,23 @@ window.toastCurve = (id, custom) => {
   return [0.2, 0, 0, 1];
 };
 
+// How far a springy entrance swings past the plate's place, [above, below] in the page's pixels. from: the start pose motion() in toast.html makes,
+// h: the plate's height, which its percentages are of. Only the way up or down counts: the card stands there
+window.toastBounce = (id, custom, from, h) => {
+  const c = toastCurve(id, custom), y = /^translate\([^,]+, (calc\([^)]*\)|[^)]+)\)/.exec(from || '')?.[1] || '';
+  let d = 0;
+  for (const [, op, n, unit] of y.matchAll(/(?:\s([+-])\s)?(-?[\d.]+)(%|px)/g)) d += (op === '-' ? -1 : 1) * n * (unit === '%' ? h / 100 : 1);
+  if (Array.isArray(c) || !d) return [0, 0];
+  // OBS 28-30 play a bezier with one swing instead of the spring (see toastEasing)
+  let over = c.spring < 0.6 ? 0.1 : 0, back = 0;
+  if (CSS.supports('transition-timing-function', 'linear(0, 1)')) {
+    const v = toastSpring(c.spring), peak = v.indexOf(Math.max(...v));
+    over = v[peak] - 1; back = 1 - Math.min(...v.slice(peak));
+  }
+  const on = Math.abs(d) * over, off = Math.abs(d) * back; // on: carried past, the way it was going
+  return d < 0 ? [off, on] : [on, off];
+};
+
 // CSS for a curve: cubic-bezier() or linear() for springs
 window.toastEasing = (id, custom) => {
   const c = toastCurve(id, custom);
@@ -102,15 +119,16 @@ window.toastSeen = (s, [x, y, w, h], k, pivot, card) => {
 
 // The toast and the QR card put at one place of the frame. The card stands on the toast's line and steps aside, to the middle of the frame, while the
 // toast is up. t, c: where the sources stand (place_json() in tunatoast.lua); plate, own: what is drawn in them, [x, y, w, h] in the source's pixels.
+// bounce: how far the entering toast swings past its place, [above, below] in its source's pixels; the card steps that much further.
 // rest, aside: how far the card moves from where it stands alone; over: the same sideways, to end where the toast ends;
 // fits: there is room for both in the card's source; touch: standing alone it lies on the toast. null: they have nothing to share
-window.toastStack = (t, plate, c, own) => {
+window.toastStack = (t, plate, c, own, bounce = [0, 0]) => {
   if (!t || !c || t.turned || c.turned) return null;
   const GAP = 12, EDGE = 8, q = (c.l + c.w + c.r) / (t.l + t.w + t.r); // the toast's pixels in the card's
   const x = (t.l + plate[0]) * q - c.l, y = (t.t + plate[1]) * q - c.t, w = plate[2] * q, h = plate[3] * q, middle = y + h / 2; // the toast, as seen from the card's source
   if (!(q > 0) || x >= own[0] + own[2] || x + w <= own[0] || middle < 0 || middle > c.h) return null;
   const up = middle >= c.h / 2 - 1, last = Math.max(EDGE, c.h - EDGE - own[3]);
-  const rest = Math.max(EDGE, Math.min(last, up ? y + h - own[3] : y)), aside = up ? y - GAP - own[3] : y + h + GAP;
+  const rest = Math.max(EDGE, Math.min(last, up ? y + h - own[3] : y)), aside = up ? y - bounce[0] * q - GAP - own[3] : y + h + bounce[1] * q + GAP;
   const flush = [x - own[0], x + w - own[0] - own[2], x + (w - own[2]) / 2 - own[0]].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
   const over = Math.abs(flush) > 40 ? 0 : Math.max(EDGE - own[0], Math.min(c.w - EDGE - own[2] - own[0], flush)); // further off they were put apart on purpose
   return { rest: rest - own[1], aside: aside - own[1], over, fits: aside >= EDGE && aside <= last, touch: y < own[1] + own[3] && y + h > own[1] };

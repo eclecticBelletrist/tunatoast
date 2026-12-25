@@ -432,7 +432,7 @@ const restButton = document.getElementById('rest');
 restButton.onclick = () => send({ type: restButton.getAttribute('aria-pressed') === 'true' ? 'replay' : 'rest' });
 document.getElementById('next').onclick = () => send({ type: 'next' });
 document.getElementById('pause').onclick = () => send({ type: 'playing', value: document.getElementById('pause').getAttribute('aria-pressed') === 'true' });
-const SAMPLES = ['TUNAMATICA', 'song for my lost coast friends', '≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞', 'Can! Pow! Tuna!', 'Рекламная пауза'];
+const SAMPLES = ['TUNAMATICA', 'song for my lost coast friends', 'Название из символов', 'Can! Pow! Tuna!', 'Рекламная пауза'];
 const trackBox = document.getElementById('track'), trackBtn = trackBox.querySelector('button'), trackList = trackBox.querySelector('.pop');
 trackBtn.insertAdjacentHTML('beforeend', svg('chev'));
 const closeTracks = dropdown(trackBox, trackBtn, trackList);
@@ -462,7 +462,7 @@ addEventListener('message', (e) => {
   pause.innerHTML = svg(m.playing ? 'pause' : 'play') + `<span>${pause.title}</span>`;
   restButton.setAttribute('aria-pressed', String(m.view === 'mini' || m.view === 'dim'));
   showSample(m.track);
-  follow(LIVE, { aim: m.aim, place: m.place, size: m.size });
+  follow(LIVE, { aim: m.aim, place: m.place, size: m.size, bounce: m.bounce });
 });
 function follow(of, now) {
   if (Object.keys(now).every((k) => JSON.stringify(now[k]) === JSON.stringify(of[k]))) return;
