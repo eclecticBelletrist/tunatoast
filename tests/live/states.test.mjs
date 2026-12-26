@@ -126,7 +126,7 @@ add('progress', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause
   const t = s.t;
   await t.ev(`window.raf = 0; const own = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => { window.raf++; return own(f); }; 1`);
   const frames = async (ms = 1000) => { await t.ev(`window.raf = 0`); await sleep(ms); return t.ev(`window.raf`); };
-  const ring = () => t.ev(`document.querySelector('.ptrace.card .tf path').getAttribute('stroke-dasharray')`);
+  const ring = () => t.ev(`document.querySelector('.poutline .tf path').getAttribute('stroke-dasharray')`);
   const bar = () => t.ev(`+document.querySelector('.foot .pbar').style.getPropertyValue('--p')`);
   await sleep(500);
   let n = await frames(); s.check('a hidden toast asks for no frames', n === 0, n);

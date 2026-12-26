@@ -160,7 +160,7 @@
   .d-flow i:nth-child(1) { background: var(--c3); left: -25%; top: -70%; }
   .d-flow i:nth-child(2) { background: var(--c3); right: -30%; top: -30%; animation-duration: calc(10s / var(--bg-speed)); animation-direction: alternate-reverse; }
   .d-flow i:nth-child(3) { background: var(--c3); left: 25%; bottom: -90%; opacity: .8; animation-duration: calc(17s / var(--bg-speed)); }
-  .d-aura::before { inset: -150% -20%; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); filter: blur(var(--blur));
+  .d-aura::before { --side: calc(var(--diag, 640px) + var(--blur) * 4); width: var(--side); height: var(--side); left: calc(50% - var(--side) / 2); top: calc(50% - var(--side) / 2); background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); filter: blur(var(--blur));
     animation: spin calc(10s / var(--bg-speed)) linear infinite; }
   .d-duotone { isolation: isolate; background: var(--c2); }
   .d-duotone::before { inset: -15%; background: var(--cover-img) center / cover; filter: grayscale(1) contrast(1.4) blur(calc(var(--blur) * .6)); mix-blend-mode: multiply; }
@@ -266,9 +266,10 @@
     -webkit-text-stroke: var(--h-stroke) var(--h-stroke-color); paint-order: stroke fill; text-shadow: var(--h-shadow); }
   .label.boxed { background: var(--accent); color: var(--label-ink); padding: .1em .5em; }
   .label.dot::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: currentColor; animation: blink 1.4s ease-in-out infinite; }
-  .line { white-space: nowrap; overflow: hidden; line-height: var(--lh); }
+  .line { white-space: nowrap; overflow: hidden; line-height: var(--lh); color: var(--text); }
+  .line.artline { color: var(--sub); }
   .tf-ellipsis .line .run { display: block; overflow: hidden; text-overflow: ellipsis; }
-  .tf-wrap .line { color: var(--text); overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+  .tf-wrap .line { overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
   .tf-wrap .line .run { display: inline; }
   .run { display: inline-block; }
   #l1 { mix-blend-mode: var(--t-blend, normal); } #l2 { mix-blend-mode: var(--a-blend, normal); }
@@ -401,7 +402,7 @@
       <div class="pbar edge"><i class="ptrack"></i><svg class="pwave" aria-hidden="true"><defs><linearGradient id="pwg-edge" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color: var(--c1)"/><stop offset=".5" style="stop-color: var(--c2)"/><stop offset="1" style="stop-color: var(--c3)"/></linearGradient></defs><path class="wa"/><path class="wt"/><path class="wf"/><circle class="ws"/></svg><div class="pfx"><i class="pfill"></i><i class="phead"></i></div></div>
     </div>
     <svg class="stroke" aria-hidden="true"><path/></svg>
-    <svg class="ptrace card" aria-hidden="true"><path class="tt"/><g class="tf"><path/><circle r="0"/></g></svg>
+    <svg class="ptrace poutline" aria-hidden="true"><path class="tt"/><g class="tf"><path/><circle r="0"/></g></svg>
   </div>
   </div>
 </div>
@@ -950,6 +951,7 @@ function layoutShape() {
   const plate = $('.plate');
   const w = plate.offsetWidth, h = plate.offsetHeight;
   if (!h) return;
+  plate.style.setProperty('--diag', Math.ceil(Math.hypot(w, h)) + 'px');
   const max = Math.min(w, h) / 2;
   const r = [S.rTL, S.rTR, S.rBR, S.rBL].map((p) => p / 100 * max);
   setCorners(plate, w, h, r);
@@ -999,7 +1001,7 @@ function layoutShape() {
   } else mr = Array(4).fill(S.mediaRadius / 100 * m / 2);
   setCorners($('.art'), m, m, mr.map((x) => Math.min(x, m / 2)));
 
-  layoutTrace($('.ptrace.card'), w, h, r, S.progressSize / 2, S.corner === 'cut', S.progress === 'outline');
+  layoutTrace($('.poutline'), w, h, r, S.progressSize / 2, S.corner === 'cut', S.progress === 'outline');
   const square = S.media === 'cover' && S.coverStyle !== 'disc'; // the cover itself; a record, icon or indicator is round
   layoutTrace($('.pring'), m, m, square ? mr.map((x) => Math.min(x, m / 2)) : Array(4).fill(m / 2), -(3 + S.progressSize / 2),
     square && S.corner === 'cut', S.progress === 'ring' && S.media !== 'none');
@@ -1098,6 +1100,7 @@ function oneLine(t) {
 function fill(box, parts) {
   box.className = 'line';
   box.classList.toggle('hidden', !parts.length);
+  box.classList.toggle('artline', !!parts[0]?.classList.contains('a'));
   box.firstElementChild.replaceChildren(...parts);
 }
 
@@ -1901,7 +1904,7 @@ function renderCard() {
     card.querySelector('.qr').hidden = !g;
   }
   // the code of an example says so, or it passes for one's own
-  card.classList.toggle('example', !noLink() && S.cardSource === 'custom' && toastQRInfo(S.cardLink).empty);
+  card.classList.toggle('example', !noLink() && S.cardSource === 'custom' && !!toastQRInfo(S.cardLink).empty);
   card.querySelector('.ct').textContent = S.cardTitleOn ? S.cardTitle : '';
   card.querySelector('.cs').textContent = S.cardTextOn ? S.cardText : '';
   fitCard();
