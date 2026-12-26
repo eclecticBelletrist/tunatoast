@@ -616,6 +616,8 @@ $Static = @{
     '/toast.html' = @('toast.html', 'text/html; charset=utf-8')
     '/dock' = @('dock.html', 'text/html; charset=utf-8')
     '/logo.svg' = @('logo.svg', 'image/svg+xml')
+    '/logo-full.svg' = @('logo-full.svg', 'image/svg+xml')
+    '/favicon.svg' = @('favicon.svg', 'image/svg+xml')
     '/presets.js' = @('presets.js', 'text/javascript; charset=utf-8')
     '/icons.js' = @('icons.js', 'text/javascript; charset=utf-8')
     '/fonts.js' = @('fonts.js', 'text/javascript; charset=utf-8')

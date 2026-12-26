@@ -379,7 +379,7 @@
   .hint .sub { color: var(--faint); font-size: 11px; }
   code.url { display: inline-block; background: #14151a; box-shadow: inset 0 0 0 1px var(--line); color: #c9d1e4; border-radius: 5px; padding: 1px 7px; font: 12px ui-monospace, 'Cascadia Mono', Consolas, monospace; user-select: all; cursor: copy; }
   .top h1 { display: flex; align-items: center; gap: 8px; }
-  .top h1 img { width: 20px; height: 20px; }
+  .top h1 img { width: 24px; height: 24px; }
   .top button svg.i { margin-inline-end: 6px; }
   .top .ghost, .top .primary { flex: none; white-space: nowrap; display: inline-flex; align-items: center; }
   .top .mode button { gap: 6px; }

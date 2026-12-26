@@ -1,6 +1,9 @@
-<img src="app/logo.svg" width="72" alt="">
-
-# TunaToast
+<h1 align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="app/logo-wide-dark.svg">
+  <img src="app/logo-wide.svg" alt="TunaToast" width="420">
+</picture>
+</h1>
 
 Плашка «Сейчас играет» для OBS: название трека, исполнитель и обложка из Spotify на Windows. Работает на Spotify Free: Premium, вход в аккаунт со стороны TunaToast и ключи разработчика не нужны.
 

@@ -1061,7 +1061,9 @@ end
 function script_description()
   local start = IS_WINDOWS and "Сервер TunaToast запускается сам вместе с OBS, окно не нужно.<br>"
     or "<b>Не Windows:</b> сервер TunaToast пока есть только для Windows.<br>"
-  return "<b>TunaToast: «Сейчас играет»</b><br>" .. start
+  -- the path goes in double quotes: a Windows path cannot hold them, an apostrophe it can
+  return '<img src="' .. script_path() .. 'app/logo-full.svg" width="48" height="48"><br>'
+    .. "<b>TunaToast: «Сейчас играет»</b><br>" .. start
     .. "1. Нажмите <b>«Добавить тост в сцену»</b> и перетащите источник мышью, куда нужно.<br>"
     .. "2. <b>«Показать тост для примера»</b> ещё раз покажет, как и где он появляется.<br>"
     .. "3. Нажмите <b>«Открыть настройки»</b>, выберите вид и нажмите там <b>«Применить в OBS»</b>.<br>"
