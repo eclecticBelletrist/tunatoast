@@ -31,14 +31,14 @@ try {
   await setRaw(JSON.stringify({ showSec: 9, showMode: 'always', padding: 8, quietScenes: 5, animation: 'pop', enterBezier: [0.1, 0.2, 0.3, 0.4], exitBezier: 'oops', tSize: 'big',
     titleSize: '20', hideAds: 'yes', iconData: png, liveData: png, cardTitle: 12, accent: { x: 1 }, separator: ['a'], side: 5, enterMs: 0, bgOpacity: 0 }));
   await sleep(2500);
-  const got = JSON.parse(await t.ev(`JSON.stringify({ showSec: S.showSec, q: S.quietScenes, anim: S.animation, variant: S.animVariant, eb: S.enterBezier, xb: S.exitBezier, title: S.titleSize, ads: S.hideAds, icon: S.iconData === ${JSON.stringify(png)}, live: S.liveData === ${JSON.stringify(png)}, ct: S.cardTitle, accent: S.accent, sep: S.separator, pos: S.side, enterMs: S.enterMs, dflt: TOAST_DEFAULTS.enterMs, op: S.bgOpacity })`));
+  const got = JSON.parse(await t.ev(`JSON.stringify({ showSec: S.showSec, q: S.quietScenes, anim: S.animation, variant: S.animVariant, eb: S.enterBezier, xb: S.exitBezier, title: S.titleSize === TOAST_DEFAULTS.titleSize, ads: S.hideAds, icon: S.iconData === ${JSON.stringify(png)}, live: S.liveData === ${JSON.stringify(png)}, ct: S.cardTitle, accent: S.accent, sep: S.separator, pos: S.side, enterMs: S.enterMs, dflt: TOAST_DEFAULTS.enterMs, op: S.bgOpacity })`));
   check('a valid field next to bad ones is taken', got.showSec === 9, got);
   check('zero is a value', got.op === 0, got);
   check('a number out of range takes the default, as in the editor', got.enterMs === got.dflt, got);
   check('a number in the quiet scenes is not a list', got.q === '', got);
   check('an old animation name is migrated', got.anim === 'fade' && got.variant === 'scale', got);
   check('a hand-drawn curve is kept, a bad one falls back', JSON.stringify(got.eb) === '[0.1,0.2,0.3,0.4]' && Array.isArray(got.xb) && got.xb.length === 4, got);
-  check('wrong types fall back to defaults', got.title === 17 && got.ads === true && got.ct === 'Ссылка' && got.pos === 'r' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
+  check('wrong types fall back to defaults', got.title && got.ads === true && got.ct === 'Ссылка' && got.pos === 'r' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
   check('both pictures are kept', got.icon && got.live, got);
   await t.ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: 'Сцена' } })); 1`); await sleep(500);
   check('no script errors', t.errors.length === 0, t.errors);

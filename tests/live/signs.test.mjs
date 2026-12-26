@@ -83,7 +83,7 @@ const PROBE = `(() => {
 const open = async () => {
   const m = await mock(); // its own: two editors at one address, and the earlier one goes to sleep
   const t = await br.tab(m.base + '/settings.html'); await editorReady(t.ev); await t.ev(PROBE);
-  await t.ev(`set({ skew: 0, rotate: 0, cardRotate: 0, idle: 'none', cardIdle: 'none', showMode: 'always', animScale: .7, animDistance: 40 }); guides.click(); 0`); await sleep(1200);
+  await t.ev(`usePreset('quiet'); set({ skew: 0, rotate: 0, cardRotate: 0, idle: 'none', cardIdle: 'none', showMode: 'always', animScale: .7, animDistance: 40 }); guides.click(); 0`); await sleep(1200);
   t.size = async (width, height) => { await t.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(250); };
   // a list of settings one after another; what is wrong with any of them
   t.walk = (list, what) => t.ev(`(async () => { const bad = [], seen = {}; for (const s of ${list}) { const { place, ...own } = s; if (place !== undefined) LIVE.place = place && { l: 0, r: 0, t: 0, b: 0, turned: false, ...place };

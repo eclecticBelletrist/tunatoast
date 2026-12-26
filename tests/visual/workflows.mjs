@@ -47,11 +47,11 @@ function fixture(){
   };
 }
 const editor=[
-  ['Старт','', 'S.width===400'],
+  ['Старт','', 'S.width===430'],
   ['Шаблоны','#presetBtn','drawer.open || !!drawer.offsetWidth'],
   ['Стекло','.pc[data-id=glass] .pcard','S.preset==="glass"'],
-  ['Отмена','#undo','S.width===400'],['Повтор','#redo','S.preset==="glass"'],
-  ['Вернуть исходный вид','#undo','S.width===400'],
+  ['Отмена','#undo','S.width===430'],['Повтор','#redo','S.preset==="glass"'],
+  ['Вернуть исходный вид','#undo','S.width===430'],
   ['Светлый фон','[data-bg=paper].bgb','stage.dataset.bg==="paper"'],
   ['Шахматка','[data-bg=checker].bgb','stage.dataset.bg==="checker"'],
   ['Графит','[data-bg=plan].bgb','stage.dataset.bg==="plan"'],

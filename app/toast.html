@@ -221,7 +221,7 @@
     background:
       radial-gradient(circle closest-side, #0b0b0c 0 4.5%, rgba(255, 255, 255, .35) 5% 6%, transparent 6.5%),
       conic-gradient(from 20deg, transparent 0 6%, rgba(255, 255, 255, .1) 12%, transparent 18% 56%, rgba(255, 255, 255, .1) 62%, transparent 68%),
-      repeating-radial-gradient(circle, rgba(0, 0, 0, .2) 0 .7px, transparent 1.4px 2.4px);
+      repeating-radial-gradient(circle, rgba(0, 0, 0, var(--groove, .2)) 0 .7px, transparent 1.4px 2.4px);
     -webkit-mask: radial-gradient(circle closest-side, #000 0 6.5%, transparent 7% var(--lab), #000 calc(var(--lab) + .5%));
   }
   .m-icon .icon { display: block; width: 64%; height: 64%; color: var(--accent); }
@@ -849,7 +849,7 @@ function paintSettings() {
     '--media': S.mediaSize + 'px', '--bg': background(), '--blur': S.coverBlur + 'px', '--bg-angle': S.bgAngle + 'deg', '--bg-speed': S.bgSpeed,
     '--text': S.textColor, '--sub': S.subColor, '--accent': S.accent, '--label-ink': S.bgColor,
     '--title-size': textSize(S.titleSize) + 'px', '--artist-size': textSize(S.artistSize) + 'px',
-    '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-run': S.discSpeed > 0 ? 'running' : 'paused', '--disc-bg': discBg, '--lab': lab,
+    '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-run': S.discSpeed > 0 ? 'running' : 'paused', '--disc-bg': discBg, '--lab': lab, '--groove': S.discType === 'picture' ? 0 : .2, // rings over a whole picture ripple
     '--media-outline': mout.length ? mout.join(' ') : 'none',
     '--under': S.underColor, '--under-move': `translate(${S.underX}px, ${S.underY}px) rotate(${S.underRotate}deg) scale(${S.underScale})`,
     '--pat-opacity': S.patternOpacity, '--pat-speed': S.patternSpeed, '--tw': pat.w + 'px', '--th': pat.h + 'px',

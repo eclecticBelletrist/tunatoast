@@ -52,8 +52,8 @@ try {
   await virgin.ev(`set({ width: 500 })`);
   const fresh = await virgin.ev(`document.getElementById('status').textContent`);
   check('first edit of a fresh install: what is in OBS is known', fresh.startsWith('Есть несохранённые изменения') && !fresh.includes('неизвестно'), fresh);
-  const dim = await virgin.ev(`TOAST_PRESETS.find((p) => p.id === 'cover').settings.bgOpacity`);
-  check('«По обложке» lets the cover show through', dim === 0.45, dim);
+  const dim = await virgin.ev(`TOAST_PRESETS.find((p) => p.id === 'sleeve').settings.bgOpacity`);
+  check('«В цвет обложки» lets the cover show through', dim === 0.62, dim);
 
   // a template changes the look only
   const d = await tab();
@@ -73,7 +73,7 @@ try {
   const builtin = await e.ev(`JSON.stringify(TOAST_PRESETS.flatMap((p) => Object.keys(TOAST_DEFAULTS).filter((k) => JSON.stringify(cleanSettings(p.settings)[k]) !== JSON.stringify(p.settings[k])).map((k) => p.id + '.' + k + '=' + JSON.stringify(p.settings[k]))))`);
   check('every built-in template passes the check unchanged', builtin === '[]', builtin);
   const bad = await e.ev(`JSON.stringify((({ text, width, side, tFont, separator }) => [text, width, side, tFont, separator])(cleanSettings({ text: 'nope', width: 1e7, side: 'xx', tFont: 'a;b{', separator: '|' })))`);
-  check('unknown names and huge numbers fall back to defaults', bad === JSON.stringify(['title-artist', 400, 'r', 'Onest', '|']), bad);
+  check('unknown names and huge numbers fall back to defaults', bad === JSON.stringify(['title-artist', 430, 'r', 'Golos Text', '|']), bad);
   const kept = await e.ev(`JSON.stringify((({ subColor, tStroke, enterBezier, exitCurve }) => [subColor, tStroke, enterBezier, exitCurve])(cleanSettings({ subColor: '#ffffffcc', tStroke: 0, enterBezier: [0.1, 1.2, 0.3, 1], exitCurve: 'custom' })))`);
   check('opacity, «no outline» and a drawn curve survive', kept === JSON.stringify(['#ffffffcc', 0, [0.1, 1.2, 0.3, 1], 'custom']), kept);
 

@@ -13,6 +13,7 @@ await call('Emulation.setDeviceMetricsOverride', { width: 1500, height: 950, dev
 await call('Page.navigate', { url: URL_ });
 for (let i = 0; i < 30; i++) { await sleep(500); if (await ev("typeof set === 'function' && !!document.getElementById('preview')")) break; }
 await sleep(2500);
+await ev(`usePreset('quiet')`); await sleep(1500); // a plate of a set width that fades: some checks below measure both
 let fails = 0;
 const check = (name, ok, more = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + more)); if (!ok) fails++; };
 for (const [id, view, w, h, other] of [['preview', 'toast', 640, 260, 'card'], ['qrPreview', 'card', 640, 520, 'toast']]) {

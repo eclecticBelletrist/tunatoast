@@ -64,7 +64,7 @@ const quick = { enterMs: 100, exitMs: 100 };
 const add = (name, opts, rows) => queue(name, () => scenario(name, opts, rows));
 
 // ---- every mode: where the toast goes after a new track, a pause, a key
-add('modes', { settings: { showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true }, track: { cover: '#c33,#fd0' } }, async (s) => {
+add('modes', { settings: { fit: 'fixed', showSec: 2, enterMs: 300, exitMs: 200, hideOnPause: true }, track: { cover: '#c33,#fd0' } }, async (s) => {
   const mode = (o) => set({ showMode: o });
   await s.run([
     ['change: shown on first track', null, { view: 'full', show: true }],
@@ -522,7 +522,7 @@ add('card auto side', { settings: { ...quick, exitMs: 200, cardSide: 'auto', ani
 const leaves = (t, exit, act) => t.ev(`(async () => { ${act} const t = performance.now(); while (getComputedStyle(card).visibility === 'visible' && performance.now() - t < ${exit} * 4) await new Promise((r) => setTimeout(r, 10)); return Math.round(performance.now() - t); })()`);
 
 // both at one place: the card stands on the toast's line and makes way for it
-add('one place for two', { settings: { ...quick, exitMs: 200, side: 'auto', anchor: 'auto', cardSide: 'auto', animation: 'slide', cardShowSec: 0, cardLink: 'https://t.me/x', showMode: 'change', showSec: 0 }, only: 'toast' }, async (s) => {
+add('one place for two', { settings: { ...quick, fit: 'fixed', exitMs: 200, side: 'auto', anchor: 'auto', cardSide: 'auto', animation: 'slide', cardShowSec: 0, cardLink: 'https://t.me/x', showMode: 'change', showSec: 0 }, only: 'toast' }, async (s) => {
   const c = await s.open('/toast.html?only=card'), T = { l: 1280, r: 0, t: 820, b: 0, w: 640, h: 260 }, C = { l: 1280, r: 0, t: 560, b: 0, w: 640, h: 520 };
   for (const [t, h] of [[s.t, 260], [c, 520]]) await t.call('Emulation.setDeviceMetricsOverride', { width: 640, height: h, deviceScaleFactor: 1, mobile: false });
   let at = [T, C]; const tell = async (a = at[0], b = at[1], scene = 'Игра') => { at = [a, b]; for (const t of [s.t, c]) await t.emit('tunaToast:script', { scene, streaming: true, place: a, cardPlace: b }); };

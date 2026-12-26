@@ -16,7 +16,7 @@ add('frames', async () => {
   const within = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
   const above = (s) => s.toast.y + s.toast.h < s.card.y, beside = (s) => s.toast.x + s.toast.w < s.card.x;
   await size(1500, 950);
-  await t.ev(`set({ width: 400, side: 'r', anchor: 'r', size: 1, animation: 'slide', animVariant: 'plain' }); 0`);
+  await t.ev(`set({ fit: 'fixed', width: 400, side: 'r', anchor: 'r', size: 1, animation: 'slide', animVariant: 'plain' }); 0`);
   const off = await look();
   await t.ev(`guides.click(); 0`);
   const on = await look();

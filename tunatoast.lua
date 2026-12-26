@@ -654,7 +654,7 @@ local function saved_look()
     local n = tonumber(text:match('"' .. key .. '"%s*:%s*([%d%.]+)'))
     return n and n >= low and n <= high and n or default
   end
-  look_mark, look_size, look_width = mark, number("size", 0.7, 2, 1), number("width", 200, 760, 400)
+  look_mark, look_size, look_width = mark, number("size", 0.7, 2, 1), number("width", 200, 760, 430)
   return look_size, look_width
 end
 
@@ -1017,7 +1017,7 @@ end
 
 local function add_to_scene(props)
   local size, plate = saved_look()
-  local width, height = box_of(TOAST_BOX, size or 1, plate or 400)
+  local width, height = box_of(TOAST_BOX, size or 1, plate or 430)
   local text, added = add_source(SOURCE_NAME, BASE .. "/toast.html?only=toast", { width = width, height = height, top = false })
   send_state()
   if added and not on_air() then -- never unasked in front of viewers
