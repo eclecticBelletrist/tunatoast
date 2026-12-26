@@ -81,7 +81,7 @@
 <div class="top">
 <div class="now" id="now" tabindex="0" role="button" aria-expanded="false" aria-controls="full">
   <div class="track"><div class="art" id="art" hidden></div><div class="txt"><b id="title">Трека нет</b><span class="line" id="artist"></span></div></div>
-  <div class="track next" id="next" hidden><div class="art" id="nextArt" hidden></div><div class="txt"><b id="nextTitle"></b><span class="line">Далее · <span id="nextArtist"></span></span></div></div>
+  <div class="track next" id="next" hidden><div class="art" id="nextArt" hidden></div><div class="txt"><b>Далее: <span id="nextTitle"></span></b><span class="line" id="nextArtist"></span></div></div>
 </div>
 <button id="editor" aria-label="Настройки TunaToast" title="Настройки TunaToast"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></button>
 <div id="full" hidden></div>
@@ -203,6 +203,9 @@ function playerDraw() {
   $('pin').indeterminate = false; $('pin').checked = lit('pin');
   $('like').setAttribute('aria-pressed', String(liked));
   $('like').disabled = !spice;
+  // nothing to press them on: neither Spicetify nor a Spotify that Windows knows of
+  const gone = !spice && !now.player;
+  for (const k of ['prev', 'toggle', 'next']) { const b = document.querySelector(`[data-sp="${k}"]`); b.disabled = gone; if (gone) b.title = 'Spotify не найден'; else if (b.title === 'Spotify не найден') b.title = b.getAttribute('aria-label'); }
   const like = liked ? 'Убрать из любимых' : 'Добавить в любимые';
   $('like').setAttribute('aria-label', like);
   $('like').title = spice ? like : 'Лайк работает только со Spicetify';
