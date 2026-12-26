@@ -53,7 +53,7 @@
   .card.rev:not(.show) { clip-path: var(--clip-from); transition: --c1 .9s, --c2 .9s, opacity var(--exit) var(--ease-gone, ease-in), transform var(--exit) var(--ease-exit), filter var(--exit) var(--ease-exit), clip-path var(--exit) var(--ease-exit), visibility 0s linear var(--exit); }
   .card.rev.show { clip-path: var(--clip); }
   /* the plate, its pattern and the second layer: separate children, so the layer can sit behind the plate as on the toast */
-  .card .cbg { position: absolute; inset: 0; z-index: 0; background: var(--card-bg); border-radius: var(--card-r); box-shadow: var(--card-line); clip-path: var(--card-cut); overflow: hidden; }
+  .card .cbg { position: absolute; inset: 0; z-index: 0; background: var(--card-bg); border-radius: var(--card-r); box-shadow: var(--card-line); clip-path: var(--card-cut); overflow: clip; }
   .card .cbg::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: var(--card-r); box-shadow: var(--card-inset, none); }
   .card .cpat { display: none; position: absolute; inset: var(--pat-inset); opacity: var(--pat-opacity); transform: translate(var(--pat-x), var(--pat-y)) rotate(var(--pat-angle)); mix-blend-mode: var(--pat-blend); }
   .card .cpat::before { content: ''; position: absolute; inset: calc(-1 * max(var(--tw), var(--th), 64px)); background: var(--pat-bg); }
@@ -128,7 +128,7 @@
   .stroke .march { animation: march calc(var(--dash) * 40ms) linear infinite; }
   @keyframes march { to { stroke-dashoffset: calc(var(--dash) * -1px); } }
   .plate {
-    position: relative; box-sizing: border-box; padding: var(--pady) var(--padx); overflow: hidden; isolation: isolate;
+    position: relative; box-sizing: border-box; padding: var(--pady) var(--padx); overflow: clip; isolation: isolate; /* not hidden: the pattern is larger than the plate, and a hidden box can be scrolled to it */
     display: flex; align-items: center; gap: var(--gap);
   }
 
@@ -331,10 +331,11 @@
   .ptrack { background: var(--track); }
   .pfx { position: absolute; inset: 0; filter: var(--pglow); }
   .pfill { background: var(--pf); clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0 round var(--pr)); }
-  .phead { display: none; position: absolute; top: 50%; left: calc(var(--p) * 100%); transform: translate(-50%, -50%); background: var(--pfs); }
+  /* moved by a transform, whole pixels at a time (drawProgress): a box laid out at a part of a pixel is drawn now wider, now narrower */
+  .phead { display: none; position: absolute; top: 50%; left: 0; transform: translate(var(--hx, 0px), -50%); background: var(--pfs); }
   .s-wave .phead { display: none !important; }
   .h-dot .phead { display: block; width: var(--hd); height: var(--hd); border-radius: 50%; }
-  .h-tick .phead { display: block; width: max(2px, calc(var(--pt) / 2)); height: calc(var(--ph) + var(--pt) + 6px); border-radius: 2px; }
+  .h-tick .phead { display: block; width: var(--htick); height: calc(var(--ph) + var(--pt) + 6px); border-radius: 2px; }
   .cased .ptrack, .cased .phead { box-shadow: 0 0 0 2px var(--case); }
   /* a wave that runs while the track plays and lies flat on pause */
   /* Material 3 wavy indicator, drawn each frame in JS: a wave, a gap, the track and a stop dot */
@@ -532,10 +533,13 @@ function reaim(stay) {
 // How far the plate draws past its box: what «Раскрытие» has to open beyond it. No farther, or most of the curve runs where there is
 // nothing to see and the opening is over in a few frames
 function reach() {
-  const shade = S.shadow ? 1.5 * S.shadowBlur + S.shadowSpread + Math.max(Math.abs(S.shadowX), Math.abs(S.shadowY)) : 0;
-  const glow = S.glow ? 1.5 * S.glowSize + S.glowSpread : 0;
+  const shade = S.shadow ? 2.5 * S.shadowBlur + S.shadowSpread + Math.max(Math.abs(S.shadowX), Math.abs(S.shadowY)) : 0;
+  const glow = S.glow ? 2.5 * S.glowSize + S.glowSpread : 0;
   const under = S.underOn ? Math.max(Math.abs(S.underX), Math.abs(S.underY)) + (S.underScale - 1) * S.width / 2 + Math.abs(S.underRotate) * S.width / 100 : 0;
-  return Math.ceil(Math.max(shade, glow, under, S.borderWidth) + 8);
+  // how far the idle motion takes an edge of the plate, by the poses in idleSpec()
+  const A = S.idleAmp, swing = (deg) => Math.sin(deg * A * Math.PI / 180) * S.width / 2;
+  const idle = { float: 7 * A + swing(0.5), sway: swing(2.5), breathe: 0.0175 * A * S.width, drift: 6 * A, paper: 1.8 * A + swing(1.1), flip: 0.06 * S.width + 12 }[S.idle] || 0;
+  return Math.ceil(Math.max(shade, glow, under, S.borderWidth) + idle + 8);
 }
 // Entrance and exit. Both ends use the same list of transform functions, so they interpolate
 // one by one instead of through a matrix. A family (S.animation) and its variant (S.animVariant) pick the start pose.
@@ -598,9 +602,10 @@ function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim
       const H = document.body.clientHeight, [own, way] = anchor === 't' ? [100, gap] : anchor === 'b' ? [0, H + gap] : [50, H / 2 + gap];
       from = { y: `calc(${-own}% - ${way}px)`, rz: 4 }; o = 1; to = { y: '80px', rz: -3 }; }
   }
+  if (A !== 'reveal') clip = clipTo = 'none'; // nothing to open: the shadow and the idle motion go as far as they need
   return {
     '--from': T(from), '--pose': T(), '--origin': origin,
-    '--clip': open, '--clip-from': clip, '--o-from': o,
+    '--clip': A === 'reveal' ? open : 'none', '--clip-from': clip, '--o-from': o,
     '--fx': fx ? `blur(0px) ${fx}` : 'none', '--fx-from': fx || blur ? `blur(${blur}px) ${fx}` : 'none',
     '--ease-enter': toastEasing(S.enterCurve, S.enterBezier), '--ease-exit': toastEasing(S.exitCurve, S.exitBezier),
     '--enter': S.enterMs + 'ms', '--exit': S.exitMs + 'ms',
@@ -754,7 +759,7 @@ function progressLook() {
   const sw = t * 1.6 + 2, sp = sw + Math.max(2, t * 0.6);
   const solid = { accent: S.accent, cover: 'var(--pc)', palette: 'var(--c2)', custom: S.progressColor }[S.progressFill];
   const vars = {
-    '--pt': t + 'px', '--ph': ph + 'px', '--phe': { wave: t * 4, bars: Math.max(14, t * 5) }[style] ? { wave: t * 4, bars: Math.max(14, t * 5) }[style] + 'px' : ph + 'px', '--hd': Math.max(8, t * 2.5) + 'px',
+    '--pt': t + 'px', '--ph': ph + 'px', '--phe': { wave: t * 4, bars: Math.max(14, t * 5) }[style] ? { wave: t * 4, bars: Math.max(14, t * 5) }[style] + 'px' : ph + 'px', '--hd': Math.max(8, Math.round(t * 2.5)) + 'px', '--htick': Math.max(2, Math.round(t / 2)) + 'px',
     '--pr': S.progressCaps === 'round' && style !== 'segments' ? t / 2 + 'px' : '0px',
     '--pmask': { segments: `repeating-linear-gradient(90deg, #000 0 ${sw}px, transparent 0 ${sp}px)`,
       dots: `radial-gradient(circle closest-side, #000 96%, transparent) 0 50% / ${t * 2}px 100% repeat-x` }[style] || 'none',
@@ -2093,16 +2098,20 @@ function drawProgress() {
   // Redraw a piece only once it has moved a quarter of a pixel: a bar crawls a few pixels a second, so
   // this looks the same as every frame at a fraction of the work. --p goes on the pieces themselves,
   // since on the card it would restyle the whole card.
-  const moved = (n, len) => {
-    const px = p * len, go = !(Math.abs(px - n.px) < 0.25);
-    if (go) n.px = px;
-    if (cur.playing && len) wait = Math.min(wait, (n.px + 0.25 - px) / len * cur.durationMs);
+  const moved = (n, len, step = 0.25) => {
+    const px = p * len, go = !(px >= n.px && px < n.px + step);
+    if (go) n.px = Math.floor(px / step) * step;
+    if (cur.playing && len) wait = Math.min(wait, (n.px + step - px) / len * cur.durationMs);
     return go;
   };
+  // a pixel of the screen; the editor also scales the preview itself
+  const dot = 1 / (stageScale * devicePixelRatio * (EMBED && window.frameElement?.getBoundingClientRect().width / innerWidth || 1));
   const now = performance.now();
   for (const n of document.querySelectorAll('.pbar:not(.hidden), .wash:not(.hidden)')) {
-    const go = moved(n, n.clientWidth);
-    if (go) n.style.setProperty('--p', p.toFixed(5));
+    // with a head the bar goes by whole pixels, and the fill under it goes along
+    const len = n.clientWidth, head = S.progressHead !== 'none' && !n.classList.contains('s-wave') && n.querySelector('.phead'), go = moved(n, len, head ? dot : undefined);
+    if (go) n.style.setProperty('--p', (head && len ? n.px / len : p).toFixed(5));
+    if (go && head) head.style.setProperty('--hx', (n.px - Math.round(head.offsetWidth / 2 / dot) * dot).toFixed(3) + 'px');
     // the wave runs every frame while it ripples; flat and still, it waits like the rest
     if (n.classList.contains('s-wave')) {
       if (go || !n.amp || n.amp.a || n.amp.to) drawWave(n, p, now);
