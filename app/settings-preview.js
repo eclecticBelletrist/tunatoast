@@ -74,8 +74,8 @@ const CAPTION = 42; // what the sizes under a frame take, with the space around 
 const walls = { l:[-1,0,'слева'], r:[1,0,'справа'], t:[0,-1,'сверху'], b:[0,1,'снизу'] };
 // A sign for every movement, by the same rules as motion() in toast.html: one line says where the plate goes, one mark what holds it.
 // A slide opens the frame of its source, a shift stays inside it and starts at a bar or out of nothing, a fall has lines of speed, a door its hinge, dots stay where they are.
-// centred: a tilted toast turns and grows round its middle, not round an edge. w, h: the plate; gap: from its edges to the frame, less than nothing when it sticks out; u: a pixel of the source on the canvas; all in pixels
-function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side, w, h, gap, u, onward, centred) {
+// centred: a tilted toast turns and grows round its middle, not round an edge. w, h: the plate; gap: from its edges to the frame, less than nothing when it sticks out; room: from the plate to the edges of the source in its own pixels, the same at any scale and on the way; u: a pixel of the source on the canvas; all in pixels
+function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side, w, h, gap, u, onward, centred, room) {
   const go = [], out = [], bars = [], dots = [];
   let faint = false, gate = null; // faint: the arrows come out of nothing, for what appears gradually or out of a blur
   const n = (v) => Math.round(v * 10) / 10, dot = (x, y) => dots.push([n(x), n(y)]), bar = (...p) => bars.push('M' + p.map((q) => q.map(n).join(' ')).join('L'));
@@ -87,7 +87,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
   const sx = side === 'l' ? -1 : side === 'r' ? 1 : 0, up = side === 't', U = (v) => v * u;
   // out of the plate through its edge: how far from it and how far from the middle of the edge
   const from = (wall) => { const [ax, ay] = walls[wall]; return (far, off = 0) => ax ? [ax > 0 ? w + far : -far, h/2 + off] : [w/2 + off, ay > 0 ? h + far : -far]; };
-  const roomy = (one, other, need) => gap[one] >= need || gap[one] >= gap[other] ? one : other;
+  const roomy = (one, other, need) => room[one] >= need || room[one] > room[other] - 1 ? one : other; // equal ones differ by a hair, and the sign would jump between them
   const back = { l: 'r', r: 'l', t: 'b', b: 't' };
   // a corner of the plate, x and y are -1 or 1; far: outwards from it
   const corner = (x, y, far = 0, fy = far) => [x < 0 ? -far : w + far, y < 0 ? -fy : h + fy];
@@ -125,7 +125,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
     faint = V === 'zoom' || (V === 'focus' && animBlur > 0);
   } else if (A === 'reveal') {
     // beside the plate, where there is more room; across: along its top or bottom, otherwise along its side
-    const across = V === 'wipe' ? !!sx : V !== 'eyelid', lane = across ? roomy('t', 'b', U(32)) : roomy('l', 'r', U(32)), size = across ? w : h, p = from(lane);
+    const across = V === 'wipe' ? !!sx : V !== 'eyelid', lane = across ? roomy('t', 'b', 32) : roomy('l', 'r', 32), size = across ? w : h, p = from(lane);
     const cut = (off) => bar(p(U(4), off), p(U(28), off));
     if (V === 'wipe') {
       const q = sx || (up ? -1 : 1), long = Math.max(14, Math.min(U(58), size * .7));
@@ -141,7 +141,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
       }
     }
   } else if (A === 'flip' || (centred && A === 'swing' && V !== 'corner')) {
-    const lying = A === 'flip' && V !== 'y', wall = lying ? roomy(sx < 0 ? 'l' : 'r', sx < 0 ? 'r' : 'l', U(40)) : roomy('b', 't', U(40));
+    const lying = A === 'flip' && V !== 'y', wall = lying ? roomy(sx < 0 ? 'l' : 'r', sx < 0 ? 'r' : 'l', 40) : roomy('b', 't', 40);
     // the near side of the turn goes down, up when it comes from above; round the upright axis it goes to the left, a door on the right to the right
     const way = lying ? (up ? -1 : 1) : A === 'swing' && sx > 0 ? 1 : -1;
     const turn = (to, at, q) => {
@@ -154,7 +154,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
     turn(go, wall, way);
     if (onward) turn(out, back[wall], way);
   } else if (A === 'swing' && V !== 'corner') {
-    const hinge = sx > 0 ? 1 : -1, lane = gap.t >= U(56) || gap.t >= gap.b ? -1 : 1;
+    const hinge = sx > 0 ? 1 : -1, lane = roomy('t', 'b', 56) === 't' ? -1 : 1;
     const door = (to, x, leaves) => {
       const at = corner(x, lane, U(11))[0], y = (far) => corner(x, lane, 0, U(far))[1], r = U(44);
       bar([at, 0], [at, h]); dot(at, 0); dot(at, h);
@@ -197,7 +197,7 @@ function motionSign({ animation: A, animVariant: V, animScale, animBlur }, side,
   }
   return { go, out, bars, dots, faint, gate };
 }
-function entryControl(el, side, x, y, w, h, gap, u, box) {
+function entryControl(el, side, x, y, w, h, gap, u, box, room) {
   const button = document.getElementById(el.id + 'Entry');
   const own = el.id !== 'toast', short = softNow(previewSettings, own ? LIVE.card : LIVE); // in the middle of the frame «Авто» plays a short move instead
   const {animation, animVariant} = short ? {animation: 'rise', animVariant: 'fade'} : previewSettings;
@@ -210,7 +210,7 @@ function entryControl(el, side, x, y, w, h, gap, u, box) {
   button.classList.toggle('travels', direction || (animation === 'drop' && animVariant === 'fall'));
   button.disabled = !(el.classList.contains('show') || 'away' in el.dataset) || !el.offsetWidth;
   const { go, out, bars, dots, faint, gate } = motionSign({ ...previewSettings, animation, animVariant }, side, w, h, gap, u,
-    (own ? LIVE.card : LIVE).aim.on, !own && !!(previewSettings.rotate || previewSettings.skew));
+    (own ? LIVE.card : LIVE).aim.on, !own && !!(previewSettings.rotate || previewSettings.skew), room);
   const lines = (list, css) => list.length ? `<path class="${css}" d="${list.map((a) => a.d ?? a).join('')}"/>` : '';
   const way = !faint ? lines(go, '') : go.map((a, i) => { const id = el.id + 'Way' + i, full = Math.max(.2, Math.min(.7, 1 - 12 / Math.hypot(a.x - a.from[0], a.y - a.from[1]))); // whole before the head, also in a short one
     return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.from[0]}" y1="${a.from[1]}" x2="${a.x}" y2="${a.y}"><stop stop-color="currentColor" stop-opacity="0"/><stop offset="${full.toFixed(2)}" stop-color="currentColor"/></linearGradient><path stroke="url(#${id})" d="${a.d}"/>`; }).join('');
@@ -328,7 +328,10 @@ function layoutStage() {
     // where the plate itself is on the canvas and how far the frame is from it. What a small source cuts off is not seen on air either
     const b = blocks[+!first], W = area.width*k, H = area.height*k, hold = (v, to) => Math.max(0, Math.min(to, v));
     const l = hold(b.dx*k, W - 1), t = hold(b.dy*k, H - 1), pw = Math.max(1, hold((b.dx + b.width)*k, W) - l), ph = Math.max(1, hold((b.dy + b.height)*k, H) - t);
-    entryControl(el, side, dx + l, dy + t, pw, ph, { l, t, r: W - l - pw, b: H - t - ph }, Math.max(.5, Math.min(1, k)), box);
+    const gap = { l, t, r: W - l - pw, b: H - t - ph };
+    const room = { l: l/k, t: t/k, r: (W - l - pw)/k, b: (H - t - ph)/k };
+    signs.set(source, { el, side, box, room, l: l/k, t: t/k, w: pw/k, h: ph/k, rest: () => entryControl(el, side, dx + l, dy + t, pw, ph, gap, signUnit(k), box, room) });
+    if (!stage.classList.contains('gliding')) signs.get(source).rest();
     const label = `${size(area.width, area.height)} (${size(el.offsetWidth*z, el.offsetHeight*z)})`;
     if (box.firstElementChild.textContent !== label) box.firstElementChild.textContent = label;
   }
@@ -343,14 +346,29 @@ function layoutStage() {
 }
 // the sources, their frames and the stage itself travel to the new places together. Called before the places change
 let glideTurn = 0;
+const signs = new Map(); // by the source: where its plate is in it, and how its sign is drawn when everything stands
+const signUnit = (k) => Math.max(.5, Math.min(1, k));
+// The signs on the way: each stands between the plate and the frame as they are in this very picture
+function signsOnWay() {
+  const at = stage.getBoundingClientRect();
+  for (const [source, s] of signs) {
+    const f = source.getBoundingClientRect(), b = s.box.getBoundingClientRect(), k = f.width / source.offsetWidth;
+    const x = f.left + s.l*k, y = f.top + s.t*k, w = s.w*k, h = s.h*k;
+    entryControl(s.el, s.side, x - at.left, y - at.top, w, h, { l: x - b.left, t: y - b.top, r: b.right - x - w, b: b.bottom - y - h }, signUnit(k), s.box, s.room);
+  }
+}
 async function glide() {
   if (reducedMotion.matches) return;
   const turn = ++glideTurn;
   stage.classList.add('gliding');
   await null; // the places are set by now
+  const step = () => { if (turn === glideTurn && stage.classList.contains('gliding')) { signsOnWay(); requestAnimationFrame(step); } };
+  step();
   const moves = stageWindow.getAnimations({ subtree: true }).filter((a) => a.transitionProperty);
   await Promise.race([Promise.allSettled(moves.map((a) => a.finished)), new Promise((r) => setTimeout(r, 1000))]);
-  if (turn === glideTurn) stage.classList.remove('gliding');
+  if (turn !== glideTurn) return;
+  stage.classList.remove('gliding');
+  for (const s of signs.values()) s.rest();
 }
 const warnings = { toast: '', card: '' };
 function previewCaption() {

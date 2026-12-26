@@ -288,8 +288,8 @@
     .stage-window:has(> .gliding), .gliding :is(iframe,.bounds,.entry) { transition: .42s cubic-bezier(.4,0,.1,1); }
     .stage-window:has(> .gliding) { transition-property: height; }
     .gliding iframe { transition-property: transform, clip-path !important; transition-duration: .42s !important; transition-timing-function: cubic-bezier(.4,0,.1,1) !important; }
-    .gliding :is(.bounds,.entry) { transition-property: left, top, width, height, opacity, visibility; }
-    .gliding .entry { opacity: 0; } /* the signs come up when everything stands */
+    .gliding .bounds { transition-property: left, top, width, height, opacity, visibility; }
+    .gliding .entry { transition-property: opacity, visibility; } /* glide() draws the signs anew with every picture, where the frames are on their way */
   }
   .bounds > span { position: absolute; display: inline-flex; align-items: center; justify-content: center;
     font: inherit; font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; z-index: 1; left: 50%; top: calc(100% + var(--down)); transform: translateX(-50%); height: 26px; padding: 0 10px; border-radius: var(--r);

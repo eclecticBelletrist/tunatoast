@@ -148,7 +148,7 @@ add('extremes', async () => {
   // the geometry alone, a hundred thousand plates and gaps, also where the plate sticks out of its source
   const wild = await t.ev(`(() => { let seed = 7; const rnd = (a, b) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a), bad = new Set();
     for (let i = 0; i < 100000; i++) { const [animation, animVariant] = MOVES[i % MOVES.length], side = 'lrtb'[(i / 21 | 0) % 4], w = rnd(1, 1600), h = rnd(1, 900), gap = { l: rnd(-200, 900), r: rnd(-200, 900), t: rnd(-200, 900), b: rnd(-200, 900) }, u = rnd(.5, 1);
-      const s = motionSign({ animation, animVariant, animScale: rnd(.3, 1) }, side, w, h, gap, u, i % 2 === 0), text = JSON.stringify([s.go, s.out, s.bars, s.dots, s.gate || 0]);
+      const s = motionSign({ animation, animVariant, animScale: rnd(.3, 1) }, side, w, h, gap, u, i % 2 === 0, i % 3 === 0, { l: rnd(-200, 900), r: rnd(-200, 900), t: rnd(-200, 900), b: rnd(-200, 900) }), text = JSON.stringify([s.go, s.out, s.bars, s.dots, s.gate || 0]);
       if (/null|NaN|undefined/.test(text) || !(s.go.length || s.dots.length)) bad.add(animation + '/' + animVariant + ' ' + side + ' ' + text.slice(0, 160));
       for (const a of [...s.go, ...s.out]) if (![a.x, a.y, a.a].every(Number.isFinite)) bad.add('head ' + animation); }
     return [...bad]; })()`);
@@ -181,10 +181,21 @@ add('life', async () => {
     check('the sign takes the colour of the frame on ' + bg, await t.ev(`(() => { const probe = stage.appendChild(document.createElement('i')); probe.style.color = 'var(--ink)'; const want = getComputedStyle(probe).color; probe.remove(); return [...toastEntry.querySelectorAll('svg *')].every((e) => getComputedStyle(e).color === want); })()`));
   }
   await t.ev(`actualSize.click(); 0`); await calm('at 1:1'); await t.ev(`actualSize.click(); 0`);
-  // the signs do not fly over the canvas: hidden while the frames travel, back when they stand
-  await t.ev(`guides.click(); 0`); await sleep(900); await t.ev(`guides.click(); 0`); await sleep(120);
-  const early = await t.ev(`+getComputedStyle(toastEntry).opacity`);
-  check('the signs come up after the frames have arrived', early < .3 && await t.until(`+getComputedStyle(toastEntry).opacity === 1 && !stage.classList.contains('gliding')`), early);
+  // the signs travel with the plates and come up together with the frames, both ways
+  await t.ev(`window.onWay = async () => { guides.click(); const bad = []; let seen = 0;
+    for (;;) { await new Promise((r) => requestAnimationFrame(r)); if (!stage.classList.contains('gliding')) return { seen, bad: bad.slice(0, 4) };
+      await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); // after the page's own work for this picture
+      if (!stage.classList.contains('gliding')) continue; seen++;
+      for (const [f, b, box] of [[frame, toastEntry, 'toastBounds'], [qrFrame, cardEntry, 'cardBounds']]) { const k = f.getBoundingClientRect(), p = f.contentDocument.getElementById(b.id.replace('Entry', '')).getBoundingClientRect(), z = k.width / f.offsetWidth, r = b.getBoundingClientRect();
+        const off = Math.max(Math.abs(k.x + p.x * z - r.x), Math.abs(k.y + p.y * z - r.y), Math.abs(p.width * z - r.width)), dim = Math.abs(getComputedStyle(b).opacity - getComputedStyle(document.getElementById(box)).opacity);
+        if (off > 4 || dim > .05) bad.push([b.id, Math.round(off), dim.toFixed(2)]); } } }; 0`);
+  for (const way of ['off', 'on']) { const w = await t.ev(`onWay()`); check('the signs travel with the plates and the frames, guides ' + way, w.seen > 5 && !w.bad.length, w); }
+  // the plate in the very middle, as much room on either side: the sign keeps to one
+  const flips = await t.ev(`(async () => { const bad = []; for (const animVariant of ['x', 'y']) for (const side of ['r', 'b']) { set({ animation: 'flip', animVariant, side, cardSide: side, anchor: side }); stopEntries(); await settle();
+    for (let way = 0; way < 2; way++) { guides.click(); const held = stageWindow.getAnimations({ subtree: true }).filter((a) => a.transitionProperty), seen = { toastEntry: new Set(), cardEntry: new Set() }; held.forEach((a) => a.pause());
+      for (let i = 1; i < 25; i++) { held.forEach((a) => { a.currentTime = i * 16; }); signsOnWay(); for (const b of [toastEntry, cardEntry]) { const r = b.getBoundingClientRect(), h = b.querySelector('.head').getBoundingClientRect(); seen[b.id].add([h.x + h.width / 2 > r.x + r.width / 2, h.y + h.height / 2 > r.y + r.height / 2][animVariant === 'x' ? 0 : 1]); } }
+      held.forEach((a) => a.finish()); await settle(); for (const id in seen) if (seen[id].size !== 1) bad.push([id, animVariant, side, way]); } } return bad; })()`);
+  none('a turn keeps its sign on one side of the plate on the way', flips);
   await t.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await t.ev(`guides.click(); 0`); await sleep(200); await t.ev(`guides.click(); 0`); await calm('with reduced motion');
   check('no script errors', t.errors.length === 0, t.errors);
