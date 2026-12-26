@@ -224,10 +224,11 @@ local function server_stuck()
     beat_pid, beat_count, moved, still = pid, count, false, 0
   elseif count ~= beat_count then
     beat_count, moved, still = count, true, 0
-  elseif moved then
+  else
     still = still + 1
   end
-  if still >= 2 then
+  -- a count that never moved gets 5 minutes: a new server may still be starting
+  if still >= (moved and 2 or 10) then
     return tonumber(pid), tonumber(created)
   end
   return nil
@@ -311,7 +312,7 @@ local function watch_server()
     if pid then
       judge_stuck(pid, created)
     end
-  elseif restarts < 3 then
+  elseif restarts < 3 or checks % 150 == 0 then -- three at once, then one every 5 minutes: what was in the way may pass
     restarts = restarts + 1
     obs.script_log(obs.LOG_INFO, "сервер не отвечает, запускаю снова")
     start_server()
@@ -587,9 +588,9 @@ local function send_state()
     obs.obs_source_release(current)
   end
   told_place = place_json()
-  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"virtualcam":%s,%s,"keys":%s}', json_string(scene),
+  state_json = string.format('{"v":1,"scene":%s,"streaming":%s,"recording":%s,"virtualcam":%s,"replay":%s,%s,"keys":%s}', json_string(scene),
     tostring(obs.obs_frontend_streaming_active()), tostring(obs.obs_frontend_recording_active()),
-    tostring(obs.obs_frontend_virtualcam_active()), told_place, keys_json())
+    tostring(obs.obs_frontend_virtualcam_active()), tostring(obs.obs_frontend_replay_buffer_active()), told_place, keys_json())
   send(STATE_EVENT, state_json)
   if not direct then
     relay()
@@ -638,7 +639,13 @@ local CARD_BOX = { width = 640, height = 520, top = true }
 
 -- ---------------------------------------------------------------- the toast's box follows «Размер»
 -- «Размер» and the plate's width from the saved settings; nil while there is no file (or half of one): nothing to follow
+-- read once for each save the server has marked (saved.txt): the file can hold pictures. No mark yet: nothing to go by, read it
+local look_mark, look_size, look_width
 local function saved_look()
+  local mark = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
+  if mark and mark == look_mark then
+    return look_size, look_width
+  end
   local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/settings.json")
   if not text or not text:match("^%s*{.*}%s*$") then
     return nil
@@ -647,7 +654,8 @@ local function saved_look()
     local n = tonumber(text:match('"' .. key .. '"%s*:%s*([%d%.]+)'))
     return n and n >= low and n <= high and n or default
   end
-  return number("size", 0.7, 2, 1), number("width", 200, 760, 400)
+  look_mark, look_size, look_width = mark, number("size", 0.7, 2, 1), number("width", 200, 760, 400)
+  return look_size, look_width
 end
 
 -- the same sum as toastBox() in settings-preview.js
@@ -892,8 +900,13 @@ local function fit_boxes()
       local old = obs.obs_data_get_bool(s, "tunatoast_old")
       if mine_w == 0 then -- added before the box was remembered, or by hand: ours only at a size we hand out
         old = w == OLD_TOAST_BOX.width and h == OLD_TOAST_BOX.height
+        local now_w, now_h = box_of(TOAST_BOX, size, width) -- dragged out of the editor: made for the «Размер» of now
         if old or (w == TOAST_BOX.width and h == TOAST_BOX.height) then
           mine_w, mine_h = w, h
+        elseif w == now_w and h == now_h then
+          mine_w, mine_h = w, h
+          obs.obs_data_set_int(s, "tunatoast_w", w) -- remembered at once: the next «Размер» gives another pair
+          obs.obs_data_set_int(s, "tunatoast_h", h)
         end
       end
       if w == mine_w and h == mine_h then

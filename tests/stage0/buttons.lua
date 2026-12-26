@@ -154,6 +154,15 @@ saved = '{"size":1.5}'; items, sources = {}, {}; buttons.add()
 check("added after the size was chosen: the box is made for it", sources[1].settings.width == 960 and sources[1].settings.height == 390)
 saved = nil
 
+-- dragged out of the editor: the box of the current «Размер», nothing remembered about it yet
+sources = { { name = "TunaToast", settings = { url = "http://127.0.0.1:8787/toast.html?only=toast", width = 960, height = 390 }, updates = 0 } }
+items = { { source = sources[1], pos = { x = 960, y = 690 }, align = 5 } }
+saved = '{"size":1.5}'; timer()
+check("dragged in by hand at this «Размер»: taken as ours and remembered", sources[1].settings.tunatoast_w == 960 and sources[1].settings.tunatoast_h == 390 and sources[1].updates == 0)
+saved = '{"size":1}'; timer()
+check("and follows the next «Размер»", sources[1].settings.width == 640 and sources[1].settings.height == 260 and items[1].pos.x == 1280)
+saved = nil
+
 -- a source near the middle stays in the middle, not at its left edge
 added(); items[1].pos = { x = 625, y = 820 }
 saved = '{"size":1.5}'; timer()
@@ -383,7 +392,10 @@ local p0 = T.stuck(); alive = "11 4 1700000000000"; local p1 = T.stuck(); local 
 check("the count must move first, then stand still twice", p0 == nil and p1 == nil and p2 == nil and p3 == 11 and c3 == 1700000000000)
 alive = "22 7"; T.stuck(); local q = T.stuck()
 check("an old file without a birth time is read too", q == nil)
-alive = "11 3"
+alive = "33 1"
+local early = 0
+for _ = 1, 10 do if T.stuck() then early = early + 1 end end
+check("a count that never moved: a new server gets 5 minutes, then it is a suspect", early == 0 and T.stuck() == 33)
 -- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.test.mjs)
 for line in io.lines("tests/stage0/only-urls.txt") do
   local want, url = line:match("^([^\t#][^\t]*)\t(.+)$")
