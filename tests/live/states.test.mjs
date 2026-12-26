@@ -432,7 +432,7 @@ add('sample', { settings: { ...quick, showSec: 1, minPlaySec: 1 }, track: { hasT
   await s.run([['«Спрятать» takes it', key('toast.hide'), hidden]]);
   await s.run([['put away between entrances, it stays away', [press('2'), key('toast.hide'), wait(3500)], hidden]]);
   await entered('one entrance of the second sample', 4);
-  await s.run([['shown again, then on air', [press('3'), live(true), wait(3500)], full]]);
+  await s.run([['shown again, then on air: the made-up track goes', [press('3'), live(true), wait(3500)], hidden]]);
   await entered('no replays on air', 5);
   await s.run([['without «again», once', [key('toast.hide'), live(false), press('4', false), wait(3500)], full]]);
   await entered('one entrance', 6);
@@ -636,8 +636,8 @@ add('auto side, dragged', { settings: { ...quick, side: 'auto', anchor: 'auto', 
   await s.run([['moved along the same edge', [at(0, 1280, 500, 320), wait(1000)], full]]);
   await entered('the way in is the same: no entrance', '2l');
   s.air = true;
-  await s.run([['on air', [at(1280, 0, 820, 0), wait(1000)], full]]);
-  await entered('nothing moves in front of viewers', '2l');
+  await s.run([['on air: the made-up track goes', [at(1280, 0, 820, 0), wait(1000)], hidden]]);
+  await entered('nothing enters in front of viewers', '2r');
 });
 
 await run(br);

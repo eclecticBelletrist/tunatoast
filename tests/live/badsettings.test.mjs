@@ -38,7 +38,7 @@ try {
   check('a number in the quiet scenes is not a list', got.q === '', got);
   check('an old animation name is migrated', got.anim === 'fade' && got.variant === 'scale', got);
   check('a hand-drawn curve is kept, a bad one falls back', JSON.stringify(got.eb) === '[0.1,0.2,0.3,0.4]' && Array.isArray(got.xb) && got.xb.length === 4, got);
-  check('wrong types fall back to defaults', got.title === 17 && got.ads === true && got.ct === 'Заходи на стрим' && got.pos === 'r' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
+  check('wrong types fall back to defaults', got.title === 17 && got.ads === true && got.ct === 'Ссылка' && got.pos === 'r' && typeof got.accent === 'string' && typeof got.sep === 'string', got);
   check('both pictures are kept', got.icon && got.live, got);
   await t.ev(`dispatchEvent(new CustomEvent('tunaToast:script', { detail: { scene: 'Сцена' } })); 1`); await sleep(500);
   check('no script errors', t.errors.length === 0, t.errors);

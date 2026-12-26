@@ -20,6 +20,11 @@ add('hostile', async () => {
   await t.key('card.show'); await t.sync();
   const got = await t.ev(`({ pwned: window.pwned || 0, imgs: [...document.querySelectorAll('img')].filter((i) => i.getAttribute('src') === 'x').length, far: performance.getEntriesByType('resource').filter((e) => e.name.includes('192.0.2.1')).length, title: document.body.textContent.includes('<img'), t0: document.querySelector('.t0').textContent })`);
   check('hostile strings are shown as text and load nothing', !got.pwned && !got.imgs && !got.far && got.title, got);
+  const c = await br.tab(m.base + '/toast.html?only=card'); // the card is a page of its own: the one above drops its commands
+  await c.wait('typeof settingsRev === "number" && settingsRev >= 0'); await c.key('card.show'); await c.sync();
+  const cg = await c.ev(`({ pwned: window.pwned || 0, imgs: document.querySelectorAll('.card img[src="x"]').length, title: document.querySelector('.ct').textContent })`);
+  check('the card shows them as text too', !cg.pwned && !cg.imgs && cg.title.startsWith('<img'), cg);
+  await c.close();
 
   await settings(quick); await m.set({ title: 'A', artist: 'B' }); await t.sync(); await view('hidden');
   await m.set({ cmd: { n: 1, cmd: 'toast.hide' }, cmds: [{ n: 1, cmd: 'toast.hide' }] }); await t.sync();

@@ -31,8 +31,8 @@ try {
   for (const [name, src] of cases) {
     const t = await tab(BASE + '/settings.html', src);
     check(`${name}: the editor starts`, (await t.ev(`typeof S === 'object' && 'bg' in S && document.getElementById('inspector').children.length > 0`)) === true, [await t.ev(`typeof S`), t.errors.slice(0, 2)]);
-    await t.ev(`set({ margin: ${70 + n} }); save()`); await sleep(700);
-    check(`${name}: the settings are saved to the server`, JSON.parse(await server()).margin === 70 + n, await server().then((x) => x.slice(0, 60)));
+    await t.ev(`set({ padding: ${20 + n} }); save()`); await sleep(700);
+    check(`${name}: the settings are saved to the server`, JSON.parse(await server()).padding === 20 + n, await server().then((x) => x.slice(0, 60)));
     check(`${name}: and the editor is clean`, (await t.ev(`dirty`)) === false, await t.ev(`document.getElementById('status').textContent`));
     check(`${name}: no script errors`, t.errors.length === 0, t.errors.slice(0, 2));
     await t.ev(`document.querySelector('[data-expert="1"]').click(); 1`); await sleep(200);
@@ -41,11 +41,11 @@ try {
   }
   // file mode: the document lives in the browser's storage, so a refused write is a failed save
   const f = await tab('file://' + APP + '/settings.html', `Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };`);
-  await f.ev(`set({ margin: 10 }); save()`); await sleep(500);
+  await f.ev(`set({ padding: 10 }); save()`); await sleep(500);
   check('file mode, storage refuses: the change stays unsaved', (await f.ev(`dirty`)) === true && /Не сохранилось/.test(await f.ev(`document.getElementById('status').textContent`)), await f.ev(`document.getElementById('status').textContent`));
   await f.close();
   const g = await tab('file://' + APP + '/settings.html');
-  await g.ev(`set({ margin: 11 }); 0`);
+  await g.ev(`set({ padding: 11 }); 0`);
   check('file mode: an edit is unsaved', (await g.ev(`dirty`)) === true);
   await g.ev(`save()`); await sleep(500);
   check('file mode: a real save clears it', (await g.ev(`dirty`)) === false && /Сохранено/.test(await g.ev(`document.getElementById('status').textContent`)), await g.ev(`document.getElementById('status').textContent`));

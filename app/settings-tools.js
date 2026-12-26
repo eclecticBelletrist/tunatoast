@@ -90,7 +90,7 @@ addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return; // by the key, not the letter: the layout may be Russian
   e.preventDefault();
   const typing = document.activeElement;
-  if (typing?.matches('.num input')) { typing.blur(); typing.focus(); }
+  if (typing?.matches('input, textarea')) { typing.blur(); typing.focus(); } // a number or a colour being typed goes into the form first
   save();
 });
 

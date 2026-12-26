@@ -7,6 +7,7 @@ const status = (t, error = false, short = '') => {
   box.textContent = t;
   if (t.startsWith('Есть несохранённые') && !t.includes('остановлена')) box.dataset.short = 'Не сохранено';
   else if (t.startsWith('Сохранено, ')) box.dataset.short = 'Сохранено';
+  else if (t.startsWith('Изменений нет')) box.dataset.short = 'Изменений нет';
   else if (short) box.dataset.short = short;
   else delete box.dataset.short;
   box.tabIndex = t ? 0 : -1; // focus or a click shows the whole text
@@ -508,6 +509,7 @@ const CONTROL = {
     const input = make('input');
     input.setAttribute('aria-label', c.label);
     input.placeholder = c.label;
+    input.maxLength = 2000; // a longer text is not taken from the file at all (TOAST_NORMALIZE)
     input.oninput = () => set1(c.key, input.value);
     box.append(input);
     let eye = null;
@@ -1019,7 +1021,7 @@ function row(spec) {
     if (c.key === 'titleSize' && c.label === 'Размер шрифта') node.dataset.tip = 'Размер названия';
     if (c.t !== 'note') FIELDS.push({ node, c, when, name: cap || c.label || '' });
     const rk = [c.key, ...(c.also || []), c.bez].filter((k) => k && k in TOAST_DEFAULTS);
-    if (rk.length && !c.pick && !['note', 'corners', 'flags'].includes(c.t) && !['anchor', 'side', 'cardSide'].includes(c.key)) { // a way back to the template for this one setting
+    if (rk.length && !c.pick && !['note', 'corners', 'flags'].includes(c.t) && !['anchor', 'side', 'cardSide'].includes(c.key) && !(c.t === 'text' && TOAST_OWN.includes(c.key))) { // a way back to the template for this one setting; one's own words have none
       const rb = button('reset', svg('undo'));
       rb.hidden = true;
       node.classList.add('rs'); node.append(rb);

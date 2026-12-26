@@ -129,7 +129,11 @@ async function saveNow(body, epoch) {
         loaded = true;
       }
       if (stopped && !(await reconcile(body))) return;
-      if (body === confirmed) { markSaved(body); return; }
+      if (body === confirmed) { // nothing to send: still look that the server is there and holds this
+        const now = await fetch('/api/settings', { cache: 'no-store' });
+        if (!now.ok) throw new Error(now.status);
+        if ((now.headers.get('X-Rev') || null) === settingsRev) { markSaved(body); if (!dirty) status('Изменений нет: в OBS уже эти настройки'); return; }
+      } // the server holds something newer: the post is refused and the choice is offered
       let r;
       try { r = await fetch('/api/settings', { method: 'POST', headers: settingsHeaders(), body }); }
       catch (e) {

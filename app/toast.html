@@ -67,6 +67,8 @@
   .card.notext .ctext { display: none; }
   .card .qr { flex: none; width: var(--qr); height: var(--qr); background: var(--paper); border-radius: calc(var(--card-r) * .55); }
   .card .qr svg { display: block; width: 100%; height: 100%; }
+  .card.example .qr::before { content: 'Пример'; position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 2px 10px; border-radius: 6px;
+    background: var(--paper); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); font: 700 15px/1.4 'Segoe UI', sans-serif; }
   .card .qr path { fill: var(--ink); fill-rule: evenodd; }
   .card .ctext { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px;min-width: 0; max-width: calc(var(--qr) * 1.6); }
   .card.stack .ctext { max-width: var(--qr); }
@@ -214,7 +216,7 @@
     width: calc(var(--media) * .92); height: calc(var(--media) * .92); }
   .vinyl { border-radius: 50%; overflow: hidden; background: #1c1c20; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 0 1px rgba(0, 0, 0, .35); }
   .vinyl .spin, .vinyl .grooves { position: absolute; inset: 0; border-radius: 50%; }
-  .vinyl .spin { background: var(--disc-bg); animation: spin calc(4s / var(--disc-speed)) linear infinite; will-change: transform; }
+  .vinyl .spin { background: var(--disc-bg); animation: spin calc(4s / var(--disc-speed)) linear infinite; animation-play-state: var(--disc-run, running); will-change: transform; }
   .vinyl .grooves {
     background:
       radial-gradient(circle closest-side, #0b0b0c 0 4.5%, rgba(255, 255, 255, .35) 5% 6%, transparent 6.5%),
@@ -437,7 +439,8 @@ const rgbOf = (hex) => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 1
 const rgba = ([r, g, b], a) => `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${a})`;
 const hexToRgba = (hex, a) => rgba(rgbOf(hex), a);
 const CJK = `'Yu Gothic UI', 'Microsoft YaHei UI', 'Malgun Gothic'`; // Windows fonts for Japanese, Chinese, Korean
-const fontStack = (name) => `'${name}', 'Segoe UI', ${CJK}, system-ui, sans-serif`;
+const SIGNS = `'Segoe UI Emoji', 'Segoe UI Symbol', 'Cambria Math'`; // emoji and the rare letters people put in titles
+const fontStack = (name) => `'${name}', 'Segoe UI', ${CJK}, ${SIGNS}, system-ui, sans-serif`;
 
 // OBS before 31 has Chromium 103: no paint-order on HTML text, so a stroke would eat into the letters.
 // There the outline is drawn with eight hard shadows behind the text instead.
@@ -525,6 +528,14 @@ function reaim(stay) {
   if (!stay) { void el.offsetWidth; el.style.transition = ''; }
 }
 
+// How far the plate draws past its box: what «Раскрытие» has to open beyond it. No farther, or most of the curve runs where there is
+// nothing to see and the opening is over in a few frames
+function reach() {
+  const shade = S.shadow ? 1.5 * S.shadowBlur + S.shadowSpread + Math.max(Math.abs(S.shadowX), Math.abs(S.shadowY)) : 0;
+  const glow = S.glow ? 1.5 * S.glowSize + S.glowSpread : 0;
+  const under = S.underOn ? Math.max(Math.abs(S.underX), Math.abs(S.underY)) + (S.underScale - 1) * S.width / 2 + Math.abs(S.underRotate) * S.width / 100 : 0;
+  return Math.ceil(Math.max(shade, glow, under, S.borderWidth) + 8);
+}
 // Entrance and exit. Both ends use the same list of transform functions, so they interpolate
 // one by one instead of through a matrix. A family (S.animation) and its variant (S.animVariant) pick the start pose.
 function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim.at, soft = aim.soft) {
@@ -532,7 +543,7 @@ function motion(fx, wall = aim.wall, skew = S.skew, rot = S.rotate, anchor = aim
   const side = wall === 'l' ? -1 : wall === 'r' ? 1 : 0;    // toward a side wall; 0 for a top or bottom one
   const T = ({ x = '0px', y = '0px', sx = 1, sy = 1, rx = 0, ry = 0, rz = 0 } = {}) =>
     `translate(${x}, ${y}) scale(${sx}, ${sy}) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rz}deg) skewX(${skew}deg) rotate(${rot}deg)`;
-  const k = S.animScale, E = '-300px', gap = 64;
+  const k = S.animScale, E = `-${reach()}px`, gap = 64;
   let A = S.animation, V = S.animVariant;
   if (soft && (A === 'slide' || (A === 'drop' && V === 'fall'))) { A = 'rise'; V = ''; }
   const open = `inset(${E} ${E} ${E} ${E} round 0px)`;
@@ -837,7 +848,7 @@ function paintSettings() {
     '--media': S.mediaSize + 'px', '--bg': background(), '--blur': S.coverBlur + 'px', '--bg-angle': S.bgAngle + 'deg', '--bg-speed': S.bgSpeed,
     '--text': S.textColor, '--sub': S.subColor, '--accent': S.accent, '--label-ink': S.bgColor,
     '--title-size': textSize(S.titleSize) + 'px', '--artist-size': textSize(S.artistSize) + 'px',
-    '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-bg': discBg, '--lab': lab,
+    '--speed': S.liveSpeed, '--disc-speed': Math.max(S.discSpeed, 0.01), '--disc-run': S.discSpeed > 0 ? 'running' : 'paused', '--disc-bg': discBg, '--lab': lab,
     '--media-outline': mout.length ? mout.join(' ') : 'none',
     '--under': S.underColor, '--under-move': `translate(${S.underX}px, ${S.underY}px) rotate(${S.underRotate}deg) scale(${S.underScale})`,
     '--pat-opacity': S.patternOpacity, '--pat-speed': S.patternSpeed, '--tw': pat.w + 'px', '--th': pat.h + 'px',
@@ -981,7 +992,9 @@ function layoutShape() {
   if (S.cornersSoft) {
     // the inner corner sits one padding further in: for a cut, its leg is shorter by p(2 - √2)
     const inset = S.corner === 'cut' ? S.padding * CUT_K : S.padding;
-    const top = Math.max(0, r[0] - inset), bottom = Math.max(0, r[3] - inset);
+    // a rounded plate keeps its cover rounded: the concentric corner alone came to a pixel
+    const least = (v) => (S.corner === 'cut' ? 0 : Math.min(v, m * 0.08));
+    const top = Math.max(least(r[0]), r[0] - inset), bottom = Math.max(least(r[3]), r[3] - inset);
     mr = [top, top, bottom, bottom];
   } else mr = Array(4).fill(S.mediaRadius / 100 * m / 2);
   setCorners($('.art'), m, m, mr.map((x) => Math.min(x, m / 2)));
@@ -1203,7 +1216,9 @@ function fitMarquee(box) {
   const over = box.firstElementChild.scrollWidth - box.clientWidth;
   if (over > 2) {
     box.style.setProperty('--shift', -over + 'px');
-    box.style.setProperty('--marquee-time', Math.max(3, over / 30) + 's');
+    // «Ускорять»: the line is at its end a second before the toast leaves
+    const natural = Math.max(3, over / 30), sec = S.longText === 'fast' && S.showSec > 0 ? Math.min(natural, Math.max(2, (S.showSec - 2) / 0.85)) : natural;
+    box.style.setProperty('--marquee-time', sec + 's');
     box.classList.add('marquee');
   }
 }
@@ -1223,6 +1238,7 @@ function toastWhy() {
     if (pinned) return ['shown', 'Показан, закреплён'];
     return ['shown', view === 'full' ? (settleTimer ? 'Показан, скоро вернётся в покой' : 'Показан') : `В покое: ${VIEW_RU[view]}`];
   }
+  if (!cur && adAway) return ['ad', 'Реклама Spotify: включено её не показывать'];
   if (!cur) return ['no-track', 'Трека нет: Spotify ничего не играет или не найден'];
   if (cur.key === hiddenKey) return ['hand', 'Спрятан вручную до следующего трека'];
   if (!cur.playing && S.hideOnPause) return ['paused', 'Пауза: включено «прятать на паузе»'];
@@ -1265,7 +1281,10 @@ function report() {
     why: off ? OFFSCENE : toastWhy(), until: off ? null : toastUntil(), keys, sceneKnown: Date.now() - scriptSeen < 6000 } };
   fetch('/api/log', { method: 'POST', body: JSON.stringify({ entries: logBuf.splice(0), ...mine }), signal: AbortSignal.timeout(2000) }).catch(() => {});
 }
-setInterval(() => { report(); tellPlate(); makeWay(); }, 2000);
+setInterval(() => {
+  report(); tellPlate(); makeWay();
+  if (ONLY === 'card' && toastUp && Date.now() - toastHeard > 6000) followToast(false); // the toast's page is gone: it says so every 2 s
+}, 2000);
 
 // ---- when the card is on screen. One director for the modes, the triggers and the conditions.
 // view: 'hidden' | 'full' | 'mini' | 'dim'. The mode says where the card rests while music plays;
@@ -1361,6 +1380,8 @@ function present(next, why, replay = false) {
     void el.offsetWidth;
     el.classList.add('show');
     el.classList.toggle('dim', next === 'dim');
+    // a running line starts over with the showing: its end is then reached in the time holdMs() counts on
+    for (const a of el.getAnimations({ subtree: true })) if (a.animationName === 'marquee' || a.animationName === 'mfade') a.currentTime = 0;
   } else {
     el.classList.toggle('dim', next === 'dim');
     if ((prev === 'mini') !== (next === 'mini')) morph(next === 'mini');
@@ -1380,7 +1401,15 @@ function announce(why, force = false) {
   present('full', why, true);
   lastAnnounce = Date.now();
   clearTimeout(settleTimer);
-  if (S.showSec > 0 && !pinned && !EMBED) settleIn(S.showSec * 1000, `прошло ${S.showSec} с`);
+  if (S.showSec > 0 && !pinned && !EMBED) { const ms = holdMs(); settleIn(ms, `прошло ${Math.round(ms / 100) / 10} с`); }
+}
+// «Держать дольше»: a showing lasts until the longest running line has been read to its end (it starts a second late, gets there at 85% of
+// its time, and a second is left to read it), twice «Висит» at most
+function holdMs() {
+  const ms = S.showSec * 1000;
+  if (S.longText !== 'wait') return ms;
+  const lines = [...el.querySelectorAll('.marquee')].map((b) => 2000 + parseFloat(b.style.getPropertyValue('--marquee-time')) * 850);
+  return Math.min(Math.max(ms, ...lines), ms * 2);
 }
 
 let quietWas = false, cardPlan = '';
@@ -1417,8 +1446,11 @@ let pauseLogged = false, unannounced = null;
 // t: {key, title, artist, cover, durationMs, positionMs, playing}
 function onTrack(t) {
   if (!t) { if (cur) log('Spotify: трека нет'); cur = null; followLink(); lower(); sync('трека нет'); return; }
-  // the same track again (repeat one): it jumps from the end back to the start
-  const changed = !cur || cur.key !== t.key || (t.positionMs < 3000 && cur.positionMs > t.positionMs + 10000);
+  // the same track again (repeat one): it jumps from the end back to the start. A seek back from the middle is not that
+  // 15 s: Spotify's crossfade starts the next turn up to 12 s early
+  const again = !!cur && t.positionMs < 3000 && cur.positionMs > t.positionMs + 10000 &&
+    (!(cur.durationMs > 0) || cur.positionMs + (cur.playing ? performance.now() - cur.sampledAt : 0) > cur.durationMs - 15000);
+  const changed = !cur || cur.key !== t.key || again;
   const resumed = cur && !cur.playing && t.playing;
   t.sampledAt = performance.now();
   // each poll brings a position a few tens of ms off our own count: keep counting smoothly and take
@@ -1495,7 +1527,7 @@ function setScene(name, from) {
   quietCard();
   if (now) { lower(); sync(now); }
   else if (was) {
-    if (cur && cur.playing && S.showMode !== 'hotkey') announce('тихая сцена позади');
+    if (cur && cur.playing && S.showMode !== 'hotkey' && S.onScene) announce('тихая сцена позади');
     else sync('тихая сцена позади');
   }
 }
@@ -1504,6 +1536,7 @@ function setLive(on, from) {
   const first = live === null;
   live = on;
   log(on ? `идёт эфир или запись (${from})` : `эфир и запись остановлены (${from})`);
+  if (on && cur && cur.key === SAMPLE) onTrack(null); // the made-up track is for the streamer alone
   quietCard();
   if (on) endCardSample(); else if (ONLY === 'card' && place) followPlace(); // moved during the broadcast: it takes its side now
   if (on && !first && S.onLive && S.showMode !== 'hotkey' && cur && cur.playing) announce('начало эфира');
@@ -1512,8 +1545,8 @@ function setLive(on, from) {
     sync(on ? 'эфир начался' : blocked() || 'эфир остановлен');
   }
 }
-let streaming = false, recording = false, virtualcam = false; // the virtual camera is watched by somebody too: only the script tells of it
-const liveFrom = (from) => setLive(streaming || recording || virtualcam, from);
+let streaming = false, recording = false, virtualcam = false, replayBuffer = false; // the last two are told of by the script alone
+const liveFrom = (from) => setLive(streaming || recording || virtualcam || replayBuffer, from);
 addEventListener('obsSceneChanged', (e) => setScene(e.detail && e.detail.name, 'OBS'));
 addEventListener('obsStreamingStarted', () => { streaming = true; liveFrom('OBS'); });
 addEventListener('obsStreamingStopped', () => { streaming = false; liveFrom('OBS'); });
@@ -1568,7 +1601,7 @@ function scriptState(d) {
   toastPlace = d.place || null;
   setPlace(ONLY === 'card' ? d.cardPlace : d.place, !!d.scene && d.scene !== scene);
   setScene(d.scene, 'скрипт'); makeWay();
-  streaming = !!d.streaming; recording = !!d.recording; virtualcam = !!d.virtualcam; liveFrom('скрипт');
+  streaming = !!d.streaming; recording = !!d.recording; virtualcam = !!d.virtualcam; replayBuffer = !!d.replay; liveFrom('скрипт');
 }
 addEventListener('tunaToast:script', (e) => scriptState(e.detail || {}));
 // OBS 28 to 29.0 cannot be told directly: the script's words come with /api/now.
@@ -1626,6 +1659,7 @@ function enterAgain(...times) {
   ]);
 }
 function sample(again) {
+  if (!cur && live === true) { log('пример без трека в эфире не показываю'); return; }
   madeUp();
   clearTimeout(playTimer); playTimer = 0; unannounced = null; // a track waiting out «Отыграет» would enter a second time
   announce('пример', true);
@@ -1760,7 +1794,7 @@ const pages = 'BroadcastChannel' in window && !EMBED && !DEMO ? new BroadcastCha
 let toastSays = null, toastPlace = null, cardYields = false, cardShift = '', leftTimer = 0;
 const boxOf = (e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].map((v) => v * stageScale);
 const bounceOf = () => toastBounce(S.enterCurve, S.enterBezier, el.style.getPropertyValue('--from'), el.offsetHeight).map((v) => v * stageScale);
-let saidUp = null;
+let saidUp = null, toastHeard = 0;
 function tellPlate() {
   if (!pages || ONLY !== 'toast' || offscene()) return;
   const up = el.classList.contains('show');
@@ -1772,8 +1806,8 @@ function tellPlate() {
 if (pages) {
   pages.onmessage = (e) => {
     if (e.data?.type === 'who') { saidUp = null; tellPlate(); }
-    if (e.data?.type === 'up') followToast(e.data.up);
-    if (e.data?.type === 'plate' && ONLY === 'card') { toastSays = { ...e.data, at: Date.now() }; makeWay(); }
+    if (e.data?.type === 'up') { toastHeard = Date.now(); followToast(e.data.up); }
+    if (e.data?.type === 'plate' && ONLY === 'card') { toastHeard = Date.now(); toastSays = { ...e.data, at: toastHeard }; if (e.data.up && !toastUp) followToast(true); makeWay(); }
   };
   if (ONLY === 'card') pages.postMessage({ type: 'who' });
   if (ONLY === 'toast') new MutationObserver(tellPlate).observe(el, { attributes: true, attributeFilter: ['class'] });
@@ -1866,6 +1900,8 @@ function renderCard() {
     card.querySelector('.qr').innerHTML = g ? `<svg viewBox="-2 -2 ${g.length + 4} ${g.length + 4}" aria-hidden="true"><path d="${toastQRPath(g, S.cardQRStyle)}"/></svg>` : '';
     card.querySelector('.qr').hidden = !g;
   }
+  // the code of an example says so, or it passes for one's own
+  card.classList.toggle('example', !noLink() && S.cardSource === 'custom' && toastQRInfo(S.cardLink).empty);
   card.querySelector('.ct').textContent = S.cardTitleOn ? S.cardTitle : '';
   card.querySelector('.cs').textContent = S.cardTextOn ? S.cardText : '';
   fitCard();
@@ -2118,25 +2154,32 @@ addEventListener('resize', () => { paintSettings(); }); // the room for the text
 
 // ---- live data from server.ps1
 let pollTimer = 0;
-let pollErr = '', settingsRev = -1, artVersion = -1, artUrl = '', fails = 0, cmdN = -1, cmdGen = null, settingsFailed = false;
+let pollErr = '', settingsRev = -1, settingsGen = null, artVersion = -1, artGen = null, artUrl = '', fails = 0, cmdN = -1, cmdGen = null, settingsFailed = 0;
+let adAway = false; // an advertisement is playing and is kept off the screen
+const SETTINGS_TRIES = 20; // about 10 s: a file that never reads must not keep the toast away for good
 async function poll() {
   pollTimer = 0;
   try {
     const now = await (await fetch('/api/now?from=toast', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json();
     fails = 0;
-    if (now.settingsRev !== settingsRev) {
+    const gen = now.gen ?? null; // a new server process counts the revisions and the covers from the start again
+    if (now.settingsRev !== settingsRev || gen !== settingsGen) {
       // remembered only once read: a failed read is tried again on the next poll
       try {
         const r = await fetch('/api/settings', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
         if (!r.ok) throw new Error(r.status);
-        const first = settingsRev < 0, hidden = view === 'hidden';
+        const saved = settingsRev >= 0 && gen === settingsGen, hidden = view === 'hidden';
         applySettings(await r.json());
-        settingsRev = now.settingsRev; settingsFailed = false;
+        settingsRev = now.settingsRev; settingsGen = gen; settingsFailed = 0;
         startCard();
-        if (!first && hidden && S.showMode === 'change' && view === 'hidden' && cur && cur.playing) announce('настройки сохранены');
-      } catch (e) { if (!settingsFailed) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); settingsFailed = true; }
+        // shows how the saved look came out; not to viewers
+        if (saved && hidden && live !== true && S.showMode === 'change' && view === 'hidden' && cur && cur.playing) announce('настройки сохранены');
+      } catch (e) { if (!settingsFailed++) log(`настройки не прочитались, пробую ещё: ${e.message}`, 'warn'); }
     }
-    if (now.art !== artVersion) { artVersion = now.art; artUrl = now.art ? '/api/art?v=' + now.art : ''; }
+    // nothing shows before the settings are here: with the default ones «По клавише» and the quiet scenes would not hold
+    if (settingsRev < 0 && settingsFailed < SETTINGS_TRIES) { pollTimer = setTimeout(poll, 500); return; }
+    if (now.art !== artVersion || gen !== artGen) { artVersion = now.art; artGen = gen; artUrl = now.art ? `/api/art?v=${now.art}&g=${gen}` : ''; }
+    adAway = !now.hasTrack && !!now.ad && !!S.hideAds;
     const track = now.hasTrack ? {
       key: now.title + '\u0000' + now.artist, title: now.title, artist: now.artist, cover: artUrl,
       durationMs: now.durationMs, positionMs: now.positionMs, playing: now.playing, links: now.links,
@@ -2147,7 +2190,7 @@ async function poll() {
     if (track || !cur || cur.key !== SAMPLE) onTrack(track); // «nothing plays» does not take the sample away
     // a command from the dock: run new ones only, not the last one again after a reload. The counter is the server's: with a new server
     // process (gen) or a counter that went back it begins again, and everything in its batch was pressed after it started
-    const n = now.cmd ? now.cmd.n : 0, gen = now.gen ?? null;
+    const n = now.cmd ? now.cmd.n : 0;
     if (cmdN >= 0) {
       const batch = now.cmds ? [].concat(now.cmds) : now.cmd ? [now.cmd] : [];
       const restarted = gen !== cmdGen || n < cmdN;
@@ -2156,7 +2199,9 @@ async function poll() {
     }
     cmdN = n; cmdGen = gen;
     relayed(now.script);
-  } catch (e) { if (e.message !== pollErr) { pollErr = e.message; log(`опрос не удался: ${pollErr}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
+  } catch (e) {
+    const why = e.name === 'TimeoutError' ? 'сервер отвечает слишком долго' : e instanceof TypeError ? 'сервер не отвечает' : e.message;
+    if (why !== pollErr) { pollErr = why; log(`опрос не удался: ${why}`, 'warn'); } if (++fails === 6) onTrack(null); } // server stopped or not started yet: hide, keep trying
   // the cover comes a moment after its title: ask often until it is here. A track without one stops being asked about after 3 s
   pollTimer = setTimeout(poll, cur && cur.playing && $('.art').classList.contains('loading') && performance.now() - coverAt < 3000 ? 100 : 500);
 }

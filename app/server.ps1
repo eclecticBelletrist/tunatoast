@@ -211,7 +211,7 @@ function Note-Ad([bool]$ad, [string]$title, [string]$artist) {
         $script:Ads.count++
         $script:Ads.last = @(@($script:Ads.last) + "$artist — $title" | Select-Object -Last 10)
     }
-    if ($ad -and -not $script:InAd) { Log "реклама: «$title», тост спрятан" }
+    if ($ad -and -not $script:InAd) { Log "реклама: «$title»" }
     if (-not $ad -and $script:InAd) { Log 'реклама закончилась' }
     $script:InAd = $ad
 }

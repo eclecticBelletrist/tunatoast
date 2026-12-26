@@ -157,6 +157,7 @@ const SETTINGS = {
   textAlign:          { def: 'start' },
   lineHeight:         { def: 1.3, min: 1, max: 2 },
   textFit:            { def: 'marquee' },
+  longText:           { def: 'wait', own: true }, // a running line longer than the showing
   maxLines:           { def: 2, min: 1, max: 4 },
   textContrast:       { def: 'auto' },
   textColor:          { def: '#ffffff' },
@@ -238,7 +239,7 @@ const SETTINGS = {
   // QR card
   cardSource:         { def: 'custom', own: true },
   cardLink:           { def: '', own: true },
-  cardTitle:          { def: 'Заходи на стрим', own: true },
+  cardTitle:          { def: 'Ссылка', own: true },
   cardTitleOn:        { def: true, own: true },
   cardText:           { def: '', own: true },
   cardTextOn:         { def: true, own: true },
@@ -280,8 +281,8 @@ window.TOAST_PRESETS = [
     animation: 'rise', animDistance: 16, enterMs: 520, exitMs: 360, enterCurve: 'out-quint',
     mediaSize: 64, padding: 10, width: 400, mediaRadius: 20,
     tFont: 'Onest', titleSize: 17, tWeight: 600, aFont: 'Onest', artistSize: 14,
-    bgColor: '#0e0e10', bgOpacity: 0.94, progressSize: 3,
-    cardPaper: '#f4f4f5', cardInk: '#0e0e10', cardFill: 'toast', cardRadius: 22, cardQR: 150, cardTitle: 'Заходи на стрим', cardText: '',
+    bgColor: '#0e0e10', bgOpacity: 1, progressSize: 3,
+    cardPaper: '#f4f4f5', cardInk: '#0e0e10', cardFill: 'toast', cardRadius: 22, cardQR: 150, cardTitle: 'Ссылка', cardText: '',
     textColor: '#f4f4f5', subColor: '#9a9aa3', accent: '#f4f4f5' } },
   // frosted glass over the stream: the cover blurred behind the text
   { id: 'glass', name: 'Стекло', settings: { ...base, ...corners(30),
@@ -291,7 +292,7 @@ window.TOAST_PRESETS = [
     bg: 'cover', coverBlur: 34, bgOpacity: 0.72, borderWidth: 1, borderColor: '#ffffff', borderSource: 'custom',
     shadowBlur: 28, shadowOpacity: 0.35, shadowY: 14, shadowInner: 0.35, shadowInnerOpacity: 0.25,
     progressSize: 3, time: 'both', timePlace: 'split', idle: 'float', idleAmp: 0.5, idleSpeed: 0.6,
-    cardFill: 'toast', cardRadius: 26, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#ffffff', cardInk: '#16161a', cardQRStyle: 'dots',
+    cardFill: 'toast', cardRadius: 26, cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffffff', cardInk: '#16161a', cardQRStyle: 'dots',
     textColor: '#ffffff', subColor: '#dcdce2', accent: '#ffffff' } },
   // no card at all: text straight on the stream, like captions
   { id: 'bare', name: 'Без подложки', settings: { ...base,
@@ -299,7 +300,7 @@ window.TOAST_PRESETS = [
     mediaSize: 56, cornersSoft: false, mediaRadius: 22, padding: 8, width: 520,
     tFont: 'Golos Text', titleSize: 24, tWeight: 700, tShadow: 'soft', tStroke: 3, aStroke: 2.5, aFont: 'Golos Text', artistSize: 17, aWeight: 700, aShadow: 'soft',
     mediaShadow: 0.5, bg: 'none', progress: 'none',
-    cardFill: 'custom', cardFillColor: '#000000', cardRadius: 18, cardTitle: 'Заходи на стрим', cardText: '',
+    cardFill: 'custom', cardFillColor: '#000000', cardRadius: 18, cardTitle: 'Ссылка', cardText: '',
     textColor: '#ffffff', subColor: '#ffffff' } },
   // a magazine page: cream paper, italic serif, a record sliding out of its sleeve
   { id: 'paper', name: 'Газета', settings: { ...base, ...corners(8),
@@ -311,19 +312,19 @@ window.TOAST_PRESETS = [
     bgColor: '#f1ebdf', bgOpacity: 1, time: 'both', progressSize: 2, progressCaps: 'square',
     pattern: 'noise', patternColor: '#6f6455', patternOpacity: 0.12, patternSize: 14,
     shadowOpacity: 0.3, shadowY: 8, shadowBlur: 20, idle: 'paper', idleAmp: 0.6, idleSpeed: 0.45,
-    cardFill: 'toast', cardRadius: 8, cardRotate: -2, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#f1ebdf', cardInk: '#1c1814',
+    cardFill: 'toast', cardRadius: 8, cardRotate: -2, cardTitle: 'Ссылка', cardText: '', cardPaper: '#f1ebdf', cardInk: '#1c1814',
     textColor: '#1c1814', subColor: '#6f6455', accent: '#b4441c' } },
   // a race broadcast graphic: red block under the cover, slanted cut, italic caps, live tag
   { id: 'air', name: 'Эфир', settings: { ...base, corner: 'cut', ...corners(0, 70, 0, 0),
     animation: 'reveal', animVariant: 'wipe', enterMs: 620, exitMs: 320, enterCurve: 'out-expo', exitCurve: 'in-cubic', stagger: true,
     mediaSize: 60, padding: 16, width: 540,
-    header: 'custom', headerText: 'В ЭФИРЕ', headerBox: true, headerDot: true,
+    header: 'custom', headerText: 'СЕЙЧАС ИГРАЕТ', headerBox: true, headerDot: true,
     tFont: 'Exo 2', titleSize: 25, tWeight: 800, tItalic: true, tUpper: true,
     aFont: 'Exo 2', artistSize: 13, aWeight: 600, aUpper: true, aSpacing: 8,
     bg: 'split', bgColor: '#e10600', bgColor2: '#15151e', bgAngle: 98, bgSplit: 16, bgOpacity: 1,
     pattern: 'lines', patternColor: '#ffffff', patternOpacity: 0.04, patternSize: 6,
     progress: 'edge', progressSize: 3, time: 'left',
-    cardFill: 'toast', cardTitle: 'Заходи на стрим', cardText: '', cardLayout: 'side',
+    cardFill: 'toast', cardTitle: 'Ссылка', cardText: '', cardLayout: 'side',
     textColor: '#ffffff', subColor: '#9a9aab', accent: '#ffffff' } },
   // an amber monochrome terminal
   { id: 'term', name: 'Терминал', settings: { ...base, ...corners(0),
@@ -331,24 +332,24 @@ window.TOAST_PRESETS = [
     coverStyle: 'pixel', pixelSize: 12, mediaSize: 60, padding: 12, width: 440,
     header: 'custom', headerText: '> сейчас играет',
     tFont: 'JetBrains Mono', titleSize: 16, tWeight: 700, aFont: 'JetBrains Mono', artistSize: 13,
-    bgColor: '#0c0a05', bgOpacity: 0.95, pattern: 'scan', patternColor: '#ffb000', patternOpacity: 0.09, patternSize: 9, patternMotion: 'crt',
+    bgColor: '#0c0a05', bgOpacity: 1, pattern: 'scan', patternColor: '#ffb000', patternOpacity: 0.09, patternSize: 9, patternMotion: 'crt',
     glow: true, glowSize: 18, glowStrength: 0.22,
     borderWidth: 1, borderColor: '#ffb000', shadow: false, time: 'both', timePlace: 'split',
     progressStyle: 'segments', progressSize: 6, progressCaps: 'square', progressTrack: 0.16,
-    cardFill: 'toast', cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#ffb000', cardInk: '#0c0a05', cardRadius: 0, cardQR: 150,
+    cardFill: 'toast', cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffb000', cardInk: '#0c0a05', cardRadius: 0, cardQR: 150,
     textColor: '#ffb000', subColor: '#b07a00', accent: '#ffb000' } },
   // a neon night: violet to pink gradient, glow, a wave for progress
   { id: 'neon', name: 'Неон', settings: { ...base, ...corners(22),
     animation: 'rise', animVariant: 'fade', enterMs: 600, exitMs: 400, enterCurve: 'out-expo',
     mediaSize: 72, mediaRadius: 22, padding: 12, width: 460, mediaGlow: 0.5,
     tFont: 'Unbounded', titleSize: 17, tWeight: 700, aFont: 'Manrope', artistSize: 14, aWeight: 600,
-    bg: 'gradient', bgColor: '#1a0b3d', bgColor2: '#6a1066', bgThree: true, bgColor3: '#ff2e88', bgMid: 55, bgAngle: 120, bgOpacity: 0.96,
+    bg: 'gradient', bgColor: '#1a0b3d', bgColor2: '#6a1066', bgThree: true, bgColor3: '#ff2e88', bgMid: 55, bgAngle: 120, bgOpacity: 1,
     pattern: 'grid', patternColor: '#ff7ac8', patternOpacity: 0.1, patternSize: 12,
     glow: true, glowSource: 'custom', glowColor: '#ff2e88', glowSize: 22, glowStrength: 0.5, glowMotion: 'breathe',
     borderWidth: 1, borderColor: '#ff7ac8', shadow: false,
     progressStyle: 'wave', progressSize: 4, progressFill: 'custom', progressColor: '#ff7ac8', progressHead: 'dot', time: 'both',
     idle: 'float', idleAmp: 0.8, idleSpeed: 1.5,
-    cardFill: 'toast', cardRadius: 20, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#ffe9f4', cardInk: '#2a0a3a', cardQRStyle: 'dots',
+    cardFill: 'toast', cardRadius: 20, cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffe9f4', cardInk: '#2a0a3a', cardQRStyle: 'dots',
     textColor: '#ffffff', subColor: '#f5b3da', accent: '#ff7ac8' } },
   // a record player: warm dark wood tones, a spinning disc, a slow breathing
   { id: 'vinyl', name: 'Винил', settings: { ...base, ...corners(18),
@@ -356,10 +357,10 @@ window.TOAST_PRESETS = [
     coverStyle: 'disc', discSpeed: 0.7, discType: 'label', mediaSize: 88, padding: 12, width: 440,
     header: 'custom', headerText: 'На проигрывателе', headerSize: 11, hUpper: true, hSpacing: 16,
     tFont: 'Playfair Display', titleSize: 21, tWeight: 700, aFont: 'Onest', artistSize: 14, aWeight: 500,
-    bg: 'gradient', bgColor: '#2a1a12', bgColor2: '#120b08', bgAngle: 160, bgOpacity: 0.97,
+    bg: 'gradient', bgColor: '#2a1a12', bgColor2: '#120b08', bgAngle: 160, bgOpacity: 1,
     borderWidth: 1, borderColor: '#e8c9a0', shadowOpacity: 0.5, shadowBlur: 24, shadowY: 12,
     progressSize: 2, progressCaps: 'square', progressFill: 'custom', progressColor: '#e8c9a0', time: 'both', timePlace: 'split',
-    cardFill: 'toast', cardRadius: 16, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#f0e2cc', cardInk: '#2a1a12',
+    cardFill: 'toast', cardRadius: 16, cardTitle: 'Ссылка', cardText: '', cardPaper: '#f0e2cc', cardInk: '#2a1a12',
     textColor: '#f3e6d2', subColor: '#b89e82', accent: '#e8c9a0' } },
   // colours taken from the cover itself (a gradient from its palette)
   { id: 'cover', name: 'По обложке', settings: { ...base, ...corners(34),
@@ -368,7 +369,7 @@ window.TOAST_PRESETS = [
     tFont: 'Montserrat', titleSize: 18, tWeight: 800, aFont: 'Montserrat', artistSize: 13, aWeight: 500,
     bg: 'coverGradient', bgAngle: 120, bgOpacity: 0.45, borderWidth: 0, shadowOpacity: 0.4, shadowBlur: 26,
     progressSize: 4, progressFill: 'custom', progressColor: '#ffffff', progressTrack: 0.25, progressHead: 'dot',
-    cardFill: 'toast', cardRadius: 30, cardTitle: 'Заходи на стрим', cardText: '', cardQRStyle: 'dots', cardPaper: '#ffffff', cardInk: '#16161a',
+    cardFill: 'toast', cardRadius: 30, cardTitle: 'Ссылка', cardText: '', cardQRStyle: 'dots', cardPaper: '#ffffff', cardInk: '#16161a',
     textColor: '#ffffff', subColor: '#ffffffcc', accent: '#ffffff' } },
   { id: 'riot', name: 'Бунт', settings: { ...base,
     corner: 'cut', ...corners(0, 55, 0, 35),
@@ -380,11 +381,11 @@ window.TOAST_PRESETS = [
     pattern: 'halftone', patternColor: '#e11d2a', patternOpacity: 0.6, patternSize: 7,
     borderWidth: 3, borderColor: '#ffffff', underOn: true, underColor: '#e11d2a', underX: 12, underY: 9, underRotate: 2,
     progress: 'edge', progressSize: 3,
-    cardFill: 'toast', cardRadius: 0, cardRotate: 3, cardTextScale: 0.6, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#ffffff', cardInk: '#0d0d0d',
+    cardFill: 'toast', cardRadius: 0, cardRotate: 3, cardTextScale: 0.6, cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffffff', cardInk: '#0d0d0d',
     textColor: '#0d0d0d', subColor: '#ffffff', accent: '#e11d2a' } },
   { id: 'mascot', name: 'Маскот', settings: { ...base,
     ...corners(70, 18, 70, 18), animation: 'fade', animVariant: 'scale', animScale: 0.6, enterMs: 640, enterCurve: 'spring-bouncy', rotate: -1.5, width: 450, padding: 14,
-    coverStyle: 'disc', discSpeed: 0.6, mediaSize: 78, header: 'air', headerBox: true,
+    coverStyle: 'disc', discSpeed: 0.6, mediaSize: 78, header: 'now', headerBox: true,
     tFont: 'Dela Gothic One', titleSize: 22, tWeight: 400, tStroke: 4, tStrokeColor: '#15070c', tShadow: 'hard', tShadowColor: '#15070c',
     aFont: 'Rubik', artistSize: 13, aWeight: 800, aUpper: true, aBox: 'box', aBoxColor: '#15070c', aSpacing: 6,
     bg: 'split', bgColor: '#6c1f9d', bgColor2: '#f9cf2f', bgAngle: 112, bgOpacity: 1,
@@ -393,7 +394,7 @@ window.TOAST_PRESETS = [
     time: 'elapsed', idle: 'sway', idleAmp: 0.6,
     // the plate is half purple, half yellow: the bar brings its own dark casing, grey track, white fill and marker
     progressFill: 'custom', progressColor: '#ffffff', progressCase: '#15070c', progressTrack: 0.5, progressHead: 'tick',
-    cardFill: 'toast', cardRadius: 28, cardRotate: -3, cardTextScale: 0.8, cardTitle: 'Заходи на стрим', cardText: '', cardPaper: '#ffffff', cardInk: '#15070c',
+    cardFill: 'toast', cardRadius: 28, cardRotate: -3, cardTextScale: 0.8, cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffffff', cardInk: '#15070c',
     textColor: '#ffffff', subColor: '#f9cf2f', accent: '#f9cf2f' } },
   // malachite and cream paper: a green band under the cover, a printed shadow, a serif pair
   { id: 'belletrist', name: 'Беллетрист', settings: { ...base, ...corners(5),
@@ -420,11 +421,12 @@ window.TOAST_ANIMS = {
 // names from older versions and saved settings
 const LEGACY_ANIM = { pop: ['fade', 'scale'], blur: ['fade', 'focus'], wipe: ['reveal', 'wipe'], unfold: ['reveal', 'center'], expand: ['reveal', 'island'], stamp: ['drop', 'sticker'] };
 window.TOAST_MIGRATE = (s) => {
-  const old = LEGACY_ANIM[s.animation];
+  // hasOwn: a name like «constructor» from a file is not a family
+  const old = Object.hasOwn(LEGACY_ANIM, s.animation) && LEGACY_ANIM[s.animation];
   if (old) { s.animation = old[0]; s.animVariant = old[1]; return s; }
-  const fam = window.TOAST_ANIMS[s.animation] || window.TOAST_ANIMS.slide;
-  if (!window.TOAST_ANIMS[s.animation]) s.animation = 'slide';
-  if (!(s.animVariant in fam.variants)) s.animVariant = Object.keys(fam.variants)[0];
+  if (!Object.hasOwn(window.TOAST_ANIMS, s.animation)) s.animation = 'slide';
+  const fam = window.TOAST_ANIMS[s.animation];
+  if (!Object.hasOwn(fam.variants, s.animVariant)) s.animVariant = Object.keys(fam.variants)[0];
   return s;
 };
 for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
@@ -463,5 +465,6 @@ window.TOAST_NORMALIZE = (raw) => {
   if (!Object.hasOwn(raw, 'anchor') && (raw.side || raw.position)) out.anchor = out.side;
   if (!['auto','c','l','r','t','b'].includes(out.anchor)) out.anchor = 'c';
   if (!/^#[0-9a-f]{6}$/i.test(out.progressCase)) out.progressCase = '';
+  if (out.bgShape !== 'ellipse') out.bgShape = 'circle'; // the one word that goes into CSS as written
   return window.TOAST_MIGRATE(out);
 };

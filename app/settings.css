@@ -51,6 +51,7 @@
   /* the status has its own slot of a fixed size next to «Применить»: news never moves the buttons or the canvas */
   .stslot { position: relative; flex: 0 1 240px; min-width: 120px; height: 32px; }
   #status { position: absolute; top: 0; right: 0; width: 100%; max-height: 32px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11.5px; line-height: 16px; overflow-wrap: anywhere; cursor: pointer; }
+  #status:not(:focus) { top: 14px; transform: translateY(-50%); text-align: right; } /* against the buttons, on their middle line, one line or two */
   #status[data-short]:not(:focus) { font-size: 0; line-height: 0; }
   #status[data-short]:not(:focus)::before { content: attr(data-short); font-size: 12px; line-height: 28px; }
   #status:focus { z-index: 50; display: block; width: min(360px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 8px 10px; background: #2c2c32; border: 1px solid var(--edge); border-radius: 8px; color: var(--fg); box-shadow: 0 6px 20px rgb(0 0 0 / .45); }

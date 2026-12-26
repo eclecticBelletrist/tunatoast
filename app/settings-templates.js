@@ -321,10 +321,12 @@ async function saveCopy(p, said) {
   else note(`Копия «${p.name}» не сохранилась: ваш вариант пока только здесь.`, () => saveCopy(p, said), true, 'Сохранить копией');
 }
 async function commit(p, msg, undo, base) {
+  const was = S.preset;
   const ok = await changeUser(putUser(p, 0, base));
   const notes = userNotes;
   if (ok && notes.length) { await userNotice(notes); return; }
-  if (ok) { S.preset = p.id; setBase(p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Применить в OBS»
+  if (ok && S.preset !== was) note(msg, undo); // another look was chosen while the answer was on its way
+  else if (ok) { S.preset = p.id; setBase(p.id); refresh(); note(msg, undo); if (!dirty) save(); } // a template is the current look now; unsaved edits stay off air until «Применить в OBS»
   pmine.querySelector(`.pc[data-id="${p.id}"] .pcard`)?.focus({ preventScroll: true });
 }
 function renameStart(w, p) {
@@ -379,7 +381,8 @@ async function importFile(file) {
     if (have + list.length > LIB_MAX_COUNT) return note(`Не помещается: в файле ${list.length}, у вас уже ${have}, всего можно ${LIB_MAX_COUNT}. Ничего не изменено.`);
     const added = []; let bytes = haveBytes;
     for (const x of list) {
-      const p = { id: uid(), name: String(x.name || 'Импорт'), settings: cleanSettings(x.settings) };
+      // what is set up for one's own stream (a link, the quiet scenes) stays behind: a template never applies it, only «Вернуть как в шаблоне» would
+      const p = { id: uid(), name: String(x.name || 'Импорт'), settings: { ...cleanSettings(x.settings), ...Object.fromEntries(TOAST_OWN.map((k) => [k, TOAST_DEFAULTS[k]])) } };
       bytes += new TextEncoder().encode(JSON.stringify(p, null, 1)).length + 8;
       if (bytes > LIB_MAX_BYTES) return note(`Не помещается: после ${added.length} из ${list.length} библиотека дошла бы до ${mb(LIB_MAX_BYTES)} МБ (сейчас занято ${mb(haveBytes)}). Ничего не изменено.`);
       added.push(p);

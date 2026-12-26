@@ -383,7 +383,7 @@ const SECTIONS = [
     // a cover fill under the usual 94% dark tint shows almost nothing, so switching to one lowers the tint (and back)
     { t: 'cards', key: 'bg', groups: FILLS, pick: (v, s) => {
       const to = DYNAMIC.includes(v), from = dyn(s);
-      return { bg: v, ...(to && !from && s.bgOpacity > 0.65 ? { bgOpacity: 0.45 } : {}), ...(!to && from && s.bgOpacity < 0.85 ? { bgOpacity: 0.94 } : {}) };
+      return { bg: v, ...(to && !from && s.bgOpacity > 0.65 ? { bgOpacity: 0.45 } : {}), ...(!to && from && s.bgOpacity < 0.85 ? { bgOpacity: 1 } : {}) };
     } },
     [{ t: 'color', key: 'bgColor', label: 'Цвет заливки', when: (s) => !dyn(s) && s.bg !== 'none' },
      pct('bgOpacity', 'Непрозрачность заливки', { when: (s) => !dyn(s) && s.bg !== 'none' })],
@@ -512,6 +512,7 @@ const SECTIONS = [
     { t: 'seg', key: 'textAlign', label: 'Выравнивание текста', cap: 'Выравнивание текста', opts: { start: 'Слева', center: 'По центру', end: 'Справа' } },
     [num('lineHeight', 'Межстрочный интервал', 'Интервал', 0.05, '×'), num('maxLines', 'Сколько строк разрешено', 'Строк', 1, '', { when: (s) => s.textFit === 'wrap' })],
     { t: 'seg', key: 'textFit', label: 'Длинный текст', cap: 'Если не влезает', opts: { marquee: 'Бежит', ellipsis: 'Обрезать …', wrap: 'Переносить' }, when: (s) => s.text !== 'ticker' },
+    { t: 'seg', key: 'longText', label: 'Строка длиннее показа: держать тост, пока не добежит (не дольше двух «Висит»), ускорить строку или не досматривать', cap: 'Если не успевает', opts: { wait: 'Держать', fast: 'Ускорять', cut: 'Как есть' }, when: (s) => s.text !== 'ticker' && s.textFit === 'marquee' && s.showMode !== 'always' && s.showSec > 0 },
     { t: 'seg', key: 'textContrast', label: 'Читаемость', cap: 'Если цвет текста сливается с фоном', opts: { auto: 'Авто', off: 'Мой цвет' } },
     { t: 'note', kind: 'tip', text: '**Авто** меняет цвет на чёрный или белый, только когда текст не читается на заливке (учитывает обводку и подложку). Без плашки добавляет мягкую тень. Так же работает карточка QR. Инверсию включают отдельно у названия и исполнителя, в слое «Инверсия».', when: (s) => s.textContrast !== 'off' },
     { t: 'seg', key: 'sepSource', label: 'Цвет разделителя', cap: 'Цвет разделителя «—»', opts: { accent: 'Акцент', sub: 'Исполнитель', text: 'Название' }, when: oneLine },
@@ -627,6 +628,7 @@ const SECTIONS = [
     { t: 'note', kind: 'warn', text: 'Ссылку на трек, альбом или исполнителя отдаёт только Spotify со **Spicetify** и расширением tunatoast-spicetify.js. Без него ссылки нет, и карточка не покажется. В превью — пример.', when: (s) => s.cardSource !== 'custom' },
     { t: 'text', key: 'cardLink', label: 'Ссылка для QR: https://t.me/…', when: (s) => s.cardSource === 'custom' },
     { t: 'note', kind: 'warn', text: 'Впишите ссылку: без неё **карточки в эфире не будет**. В превью — пример.', when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).empty },
+    { t: 'note', kind: 'warn', text: 'Ссылка без **https://**: часть телефонов покажет её простым текстом.', when: (s) => s.cardSource === 'custom' && !toastQRInfo(s.cardLink).empty && !/^[a-z][a-z0-9+.-]*:\S+$/i.test(toastQRText(s.cardLink)) },
     { t: 'note', kind: 'warn', text: (s) => { const i = toastQRInfo(s.cardLink); return `Ссылка не поместится в QR: **${i.bytes} байт**, предел **${i.max}**. Кириллица занимает два байта на букву. Карточка выйдет без QR: сократите ссылку.`; }, when: (s) => s.cardSource === 'custom' && toastQRInfo(s.cardLink).tooLong },
     { t: 'note', kind: 'warn', text: (s) => `Сейчас Spotify не отдал ссылку на ${{ track: 'трек', album: 'альбом', artist: 'исполнителя' }[s.cardSource]}: в эфире карточка **спрячется**, пока ссылки нет. В превью показан пример.`, when: (s) => s.cardSource !== 'custom' && LIVE.known && !(LIVE.links && LIVE.links[s.cardSource]) },
     { t: 'text', key: 'cardTitle', label: 'Заголовок', eye: 'cardTitleOn' },
