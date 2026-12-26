@@ -167,6 +167,63 @@
     border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 24px 64px rgb(0 0 0 / .55); }
   dialog#journal[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
   dialog#journal::backdrop { background: rgb(0 0 0 / .5); }
+  /* «Сообщить разработчику»: the line under the canvas and its window */
+  .tell { flex: none; margin: 0; color: var(--faint); font-size: 12px; text-align: center; }
+  .tell button { min-height: var(--h-s); padding: 0 2px; border: 0; background: none; color: var(--muted); text-decoration: underline; }
+  dialog#report { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: var(--r-l); background: var(--panel); color: var(--fg); box-shadow: 0 24px 64px rgb(0 0 0 / .55); }
+  dialog#report[open] { display: flex; flex-direction: column; }
+  dialog#report::backdrop { background: rgb(0 0 0 / .5); }
+  #report-cut { margin-top: -8px; padding-inline-start: 22px; } /* under the words of the box it explains: 14 + 8 */
+  .rhead { position: relative; flex: none; padding: 12px 48px 12px 16px; border-bottom: 1px solid var(--line); }
+  .rhead h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .rhead .note { margin: 4px 0 0; }
+  .rhead .icon-btn { position: absolute; top: 12px; right: 12px; }
+  .rbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 16px 16px; overflow: auto; overscroll-behavior: contain; }
+  .rbody > * { flex: none; margin: 0; }
+  #report [role="status"]:empty { margin-top: -8px; } /* takes no room, but stays in the tree to be announced */
+  .rlabel { font-weight: 500; }
+  .rlabel:not(:first-child) { margin-top: 4px; }
+  .rlabel span { margin-inline-start: 4px; color: var(--muted); font-weight: 400; }
+  #report textarea { width: 100%; min-height: 76px; max-height: 240px; resize: vertical; padding: 8px 10px; border: 1px solid var(--control-line); border-radius: var(--r); background: var(--field); color: var(--fg); font: inherit; font-size: 13px; }
+  /* one height empty or filled: a picture arriving moves nothing below it */
+  .rshot { display: grid; grid-template-columns: minmax(0, 1fr); height: 128px; border: 1px dashed var(--control-line); border-radius: var(--r); }
+  .rshot.has { border: 1px solid var(--edge); }
+  .rshot.over { border: 1px dashed var(--sel); background: var(--field); }
+  .rempty { place-self: center; display: grid; justify-items: center; gap: 12px; padding: 8px; text-align: center; }
+  .rempty > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .rempty .note { margin: 0; }
+  .keys { white-space: nowrap; }
+  .rfull { display: grid; grid-template-columns: minmax(0, 1fr) 144px; align-items: center; gap: 12px; margin: 0; padding: 8px; min-height: 0; }
+  .rthumb { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--r-s); background: var(--app); cursor: zoom-in; }
+  .rfull img { display: block; width: 100%; height: 110px; object-fit: contain; border-radius: var(--r-s); outline: 1px solid rgb(255 255 255 / .1); outline-offset: -1px; }
+  .rshot.big { height: auto; }
+  .rshot.big .rfull { grid-template-columns: minmax(0, 1fr); }
+  .rshot.big .rthumb { cursor: zoom-out; }
+  .rshot.big img { height: auto; max-height: 320px; }
+  .rshot.big figcaption { display: flex; justify-content: space-between; align-items: center; }
+  .rfull figcaption { display: grid; justify-items: start; gap: 8px; }
+  #report details summary { display: flex; align-items: center; gap: 8px; min-height: var(--h); border-radius: var(--r-s); color: var(--muted); cursor: pointer; }
+  #report details summary::before { content: ''; width: 5px; height: 5px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+  #report details[open] summary::before { transform: rotate(45deg); }
+  #report pre { max-height: 180px; margin: 8px 0 0; padding: 8px 10px; overflow: auto; overscroll-behavior: contain; border-radius: var(--r); background: var(--app); font: 11px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rdone { flex: 1; align-items: center; justify-content: center; text-align: center; }
+  .rmark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--field); color: var(--sel); }
+  .rmark svg.i { width: 24px; height: 24px; }
+  .rdone h3 { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+  .rdone h3:focus { outline: none; }
+  .rname { font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  .ract { display: flex; flex-wrap: wrap; flex: none; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .ract .rkey { margin: 0 auto 0 0; }
+  #report-ask { row-gap: 0; } /* the empty status line above the buttons must not push them down */
+  .ract .rfail { flex: 1 0 100%; }
+  #report .rfail:not(:empty) { margin: 0 0 8px; }
+  #report .ghost, #report .primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  @media (hover: hover) {
+    .tell button:hover { color: var(--fg); }
+    #report-x:hover, #report details summary:hover { background: var(--field); color: var(--fg); }
+    #report .primary:hover { filter: brightness(1.12); }
+  }
+  @media (max-width: 480px) { .rfull { grid-template-columns: minmax(0, 1fr) 112px; } .ract .rkey { display: none; } }
   .jhead { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 48px 8px 16px; }
   .jhead #journal-close { position: absolute; top: 12px; right: 12px; }
   .jact { display: flex; flex-wrap: wrap; gap: 8px; }

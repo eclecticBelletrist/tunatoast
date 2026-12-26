@@ -2,7 +2,7 @@
 import { APP } from '../out.mjs';
 import { existsSync } from 'node:fs';
 export const HOST = '127.0.0.1';
-const FILES = new Set(['settings.html', 'settings.css', 'settings-data.js', 'settings-controls.js', 'settings-templates.js', 'settings-save.js', 'settings-preview.js', 'settings-tools.js', 'settings-main.js', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-covers.js', 'logo.svg']);
+const FILES = new Set(['settings.html', 'settings.css', 'settings-data.js', 'settings-controls.js', 'settings-templates.js', 'settings-save.js', 'settings-preview.js', 'settings-tools.js', 'settings-report.js', 'settings-main.js', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-covers.js', 'logo.svg']);
 // the path of a request -> the file to read, or null
 export function publicFile(p) {
   let name;

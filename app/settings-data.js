@@ -106,6 +106,8 @@ Object.assign(I, {
   save: '<path d="M3 3.5a1 1 0 0 1 1-1h6.5l2.5 2.5v7.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M5.5 2.5v3h4v-3M5.5 13.5v-4h5v4"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
+  shot: '<path d="M2.5 5.5a1 1 0 0 1 1-1h2l1-1.5h3l1 1.5h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.5" r="2.3"/>',
+  picture: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="m3 11.5 3-3 2.5 2.5 2-2 3 3"/><circle cx="10.5" cy="6" r=".8"/>',
   drag: '<path d="M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01" stroke-width="2.2"/>',
 });
 const svg = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${I[name]}</svg>`;

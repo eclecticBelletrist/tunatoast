@@ -56,6 +56,7 @@
         <button id="next" data-i="skip" title="Следующий пример по кругу" aria-label="Дальше"></button>
       </div>
     </div>
+    <p class="tell">Что-то не так или неудобно? <button type="button" id="report-open" aria-haspopup="dialog" aria-keyshortcuts="F8">Сообщить</button> <kbd>F8</kbd></p>
   </section>
   <aside class="inspector" id="inspector" aria-label="Свойства"></aside>
 </main>
@@ -75,6 +76,46 @@
   <p class="jstate" id="journal-state"></p>
   <div class="jlist" id="journal-list" tabindex="0"></div>
 </dialog>
+<dialog id="report" aria-labelledby="report-title" aria-describedby="report-about">
+  <header class="rhead">
+    <h2 id="report-title">Сообщить разработчику</h2>
+    <p class="note" id="report-about">Соберу один файл с настройками и журналом. Сам он никуда не отправляется.</p>
+    <button type="button" class="icon-btn" id="report-x" aria-label="Закрыть">✕</button>
+  </header>
+  <div class="rbody" id="report-form">
+    <label class="rlabel" for="report-what">Что случилось</label>
+    <textarea id="report-what" rows="4" placeholder="Например: после смены сцены тост не появился"></textarea>
+    <p class="rlabel" id="report-shot-label">Снимок экрана <span>по желанию</span></p>
+    <div class="rshot" id="report-shot" role="group" aria-labelledby="report-shot-label">
+      <div class="rempty" id="report-empty">
+        <div><button type="button" class="ghost" id="report-snap" data-i="shot">Снять редактор</button><button type="button" class="ghost" id="report-pick" data-i="picture">Выбрать файл</button></div>
+        <p class="note">Или вставьте свой: <span class="keys"><kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span>, затем <span class="keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></p>
+      </div>
+      <figure class="rfull" id="report-full" hidden>
+        <button type="button" class="rthumb" id="report-zoom" aria-expanded="false" title="Увеличить"><img id="report-img" alt="Приложенный снимок"></button>
+        <figcaption><span class="note">Уйдёт как есть: проверьте, нет ли на нём лишнего.</span><button type="button" class="ghost" id="report-drop">Убрать</button></figcaption>
+      </figure>
+      <input type="file" id="report-file" accept="image/*" hidden>
+    </div>
+    <p class="note" id="report-shot-state" role="status"></p>
+    <label class="check"><input type="checkbox" id="report-keep" aria-describedby="report-cut">Оставить ссылки, названия сцен и треков</label>
+    <p class="note" id="report-cut">Без галочки они вырезаются из журнала и настроек.</p>
+    <p class="note warn" id="report-offline" hidden>Сервер не отвечает: в файле будут только ваши слова и настройки из этого окна.</p>
+    <details><summary>Что будет в файле</summary><p class="note" id="report-files"></p><pre id="report-preview" tabindex="0" role="region" aria-label="Текст отчёта"></pre></details>
+  </div>
+  <div class="rbody rdone" id="report-saved" hidden>
+    <span class="rmark" data-i="check"></span>
+    <h3 id="report-saved-title" tabindex="-1">Файл готов</h3>
+    <p class="rname" id="report-name"></p>
+    <p class="note" id="report-where">Обычно он в «Загрузках». Передайте его разработчику.</p>
+  </div>
+  <div class="ract" id="report-ask">
+    <p class="note rfail" id="report-fail" role="status"></p>
+    <span class="note rkey"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> <span id="report-enter">сохранить</span></span>
+    <button type="button" class="ghost" id="report-close">Закрыть</button><button type="button" class="primary" id="report-save" data-i="save">Сохранить файл</button><button type="button" class="primary" id="report-send" hidden>Отправить</button>
+  </div>
+  <div class="ract" id="report-after" hidden><button type="button" class="ghost" id="report-back">Вернуться к отчёту</button><button type="button" class="primary" id="report-ok">Готово</button></div>
+</dialog>
 <script src="fonts.js"></script>
 <script src="icons.js"></script>
 <script src="look.js"></script>
@@ -86,6 +127,7 @@
 <script src="settings-save.js"></script>
 <script src="settings-preview.js"></script>
 <script src="settings-tools.js"></script>
+<script src="settings-report.js"></script>
 <script src="settings-main.js"></script>
 </body>
 </html>

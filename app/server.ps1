@@ -611,6 +611,7 @@ $Static = @{
     '/settings-save.js' = @('settings-save.js', 'text/javascript; charset=utf-8')
     '/settings-preview.js' = @('settings-preview.js', 'text/javascript; charset=utf-8')
     '/settings-tools.js' = @('settings-tools.js', 'text/javascript; charset=utf-8')
+    '/settings-report.js' = @('settings-report.js', 'text/javascript; charset=utf-8')
     '/settings-main.js' = @('settings-main.js', 'text/javascript; charset=utf-8')
     '/toast.html' = @('toast.html', 'text/html; charset=utf-8')
     '/dock' = @('dock.html', 'text/html; charset=utf-8')
@@ -888,6 +889,13 @@ function Handle($client, $req) {
                     player = $State.player
                     version = $Version
                     dataDir = $DataDir
+                    # for the report to the developer; the casts drop what PowerShell hangs on every line Get-Content gives
+                    system = if (-not $brief) { [ordered]@{
+                        os = "$([Environment]::OSVersion.Version)"
+                        ps = "$($PSVersionTable.PSVersion)"
+                        clients = @($Pollers.Keys | ForEach-Object { $_ -replace '\|(True|False)$', '' })
+                        errors = @(Get-Content -LiteralPath (Join-Path $DataDir 'server-error.log') -Tail 30 -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { "$_" })
+                    } }
                 }
                 Send $stream 200 'application/json; charset=utf-8' $Utf8.GetBytes((ConvertTo-Json -InputObject $out -Depth 5 -Compress))
             }
