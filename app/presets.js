@@ -439,6 +439,34 @@ window.TOAST_MIGRATE = (s) => {
 };
 for (const p of window.TOAST_PRESETS) window.TOAST_MIGRATE(p.settings);
 window.TOAST_DEFAULTS = window.TOAST_PRESETS[0].settings;
+// What the streamer typed or uploaded stays over a change of template: the template says whether there is a label and a picture and how they
+// look, not what is in them. A template of one's own that carries its own words or files brings them.
+const TEMPLATE_WORDS = new Set(window.TOAST_PRESETS.map((p) => p.settings.headerText));
+const ownWords = (t) => !!t && !TEMPLATE_WORDS.has(t);
+window.TOAST_KEEP = (next, now) => {
+  const s = { ...next };
+  if (ownWords(now.headerText) && !ownWords(s.headerText)) {
+    s.headerText = now.headerText;
+    if (s.header !== 'none' && (now.header === 'custom' || now.header === 'none')) s.header = 'custom';
+  }
+  if (now.iconData && !s.iconData) {
+    s.iconData = now.iconData;
+    if (now.icon === 'custom' && now.media !== 'cover') Object.assign(s, { icon: 'custom', media: s.media === 'none' ? 'none' : 'icon' });
+  }
+  if (now.liveData && !s.liveData) {
+    s.liveData = now.liveData;
+    if (s.live !== 'none' && (now.live === 'custom' || now.live === 'none')) s.live = 'custom';
+  }
+  return s;
+};
+// for a template that leaves the computer: without them
+window.TOAST_STRIP = (settings) => {
+  const s = { ...settings }, d = window.TOAST_DEFAULTS;
+  if (ownWords(s.headerText)) s.headerText = d.headerText;
+  if (s.iconData) Object.assign(s, { iconData: '', icon: s.icon === 'custom' ? d.icon : s.icon });
+  if (s.liveData) Object.assign(s, { liveData: '', live: s.live === 'custom' ? d.live : s.live });
+  return s;
+};
 // A settings document from outside (the file on disk, a stored copy, an import): only the keys the toast knows, each with the type of its
 // default (a number in its range, a flag, text, a colour, a curve of numbers); anything else takes the default. The lists of values are
 // the editor's business. null when the document is not an object at all: the caller keeps what it has.

@@ -146,7 +146,7 @@ async function loadUser() {
   return userRev !== null;
 }
 const pack = (list) => JSON.stringify({ format: 'tunatoast-presets', v: 1, presets: list.map(({ id, name, settings }) => ({ id, name, settings })) }, null, 1);
-const shared = (list) => pack(list.map((p) => ({ ...p, settings: Object.fromEntries(Object.entries(p.settings).filter(([k]) => !TOAST_OWN.includes(k))) })));
+const shared = (list) => pack(list.map((p) => ({ ...p, settings: Object.fromEntries(Object.entries(TOAST_STRIP(p.settings)).filter(([k]) => !TOAST_OWN.includes(k))) })));
 // every change is applied to the list as it is saved now: when another page saved meanwhile (409),
 // its list is read again and the change applied on top, so both survive. Changes go by id.
 let userQueue = Promise.resolve();
@@ -241,7 +241,7 @@ function pcard(p, mine) {
   b.onpointerover = () => { const nm = b.querySelector('.nm'); delete b.dataset.tip; if (nm && nm.scrollWidth > nm.clientWidth) b.title = p.name; else b.removeAttribute('title'); };
   b.onclick = () => { clearTimeout(tryTimer); hoverShown = false; usePreset(p.id); closeDrawer(); };
   // a look to try: the preview takes it after a pause, the settings stay as they are
-  const look = () => { hoverShown = true; swapLook(() => tryOn({ ...p.settings, ...Object.fromEntries(TOAST_OWN.filter((k) => k in S).map((k) => [k, S[k]])) })); };
+  const look = () => { hoverShown = true; swapLook(() => tryOn({ ...TOAST_KEEP(p.settings, S), ...Object.fromEntries(TOAST_OWN.filter((k) => k in S).map((k) => [k, S[k]])) })); };
   tryOnHover(b, look, 350);
   b.onfocus = () => { b.onpointerover(); tryLater(look, 350); };
   b.onblur = () => clearTimeout(tryTimer);
@@ -277,7 +277,7 @@ function renderDrawer() {
 }
 function syncPresetBtn() {
   const all = ALL();
-  const cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(p.settings, S));
+  const cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(TOAST_KEEP(p.settings, S), S));
   const base = !cur && all.find((p) => p.id === LASTBASE);
   presetBtn.querySelector('.pw').outerHTML = styleIcon(cur ? cur.settings : S, .34);
   document.getElementById('presetName').textContent = cur ? cur.name : 'Свой';
@@ -293,7 +293,7 @@ function syncPresetBtn() {
 // save form: a wide tile in place of the "save" tile
 function saveFormOpen() {
   const old = pmine.querySelector('.sform'); if (old) { old.querySelector('input').focus(); return; }
-  const all = ALL(), cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(p.settings, S));
+  const all = ALL(), cur = all.find((p) => p.id === S.preset) || all.find((p) => sameSettings(TOAST_KEEP(p.settings, S), S));
   const base = cur ? null : USER.find((p) => p.id === LASTBASE);
   const f = document.createElement('form'); f.className = 'pcard sform';
   f.innerHTML = styleIcon(S, .72) + `<span class="fc"><label>Название<input maxlength="40" autocomplete="off" spellcheck="false"></label><span class="row"><button class="primary" type="submit">Сохранить</button>${base ? '<button type="button" class="upd"></button>' : ''}<button type="button" class="cx">Отмена</button></span></span>`;
@@ -438,7 +438,7 @@ function usePreset(id) {
   const had = 'bg' in S; // a first run has nothing to keep
   if (had) { pushHistory(UNDO); REDO.length = 0; lastSet = { keys: '', at: 0 }; updateUndoBtns(); }
   const own = had ? Object.fromEntries(TOAST_OWN.filter((k) => k in S).map((k) => [k, S[k]])) : {};
-  S = { preset: p.id, ...p.settings, ...own }; // the order load() makes: «не сохранено» compares the text
+  S = { preset: p.id, ...(had ? TOAST_KEEP(p.settings, S) : p.settings), ...own }; // the order load() makes: «не сохранено» compares the text
   setBase(p.id);
   refresh();
   if (!had) push(); // the first run: nothing on view yet
