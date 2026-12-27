@@ -1244,27 +1244,27 @@ addEventListener('unhandledrejection', (e) => log(`ошибка JS: ${e.reason}`
 function toastWhy() {
   if (view !== 'hidden') {
     if (pinned) return ['shown', 'Показан, закреплён'];
-    return ['shown', view === 'full' ? (settleTimer ? 'Показан, скоро вернётся в покой' : 'Показан') : `В покое: ${VIEW_RU[view]}`];
+    return ['shown', view === 'full' ? (settleTimer ? 'Показан, скоро вернётся в покой' : 'Показан') : `В покое — ${VIEW_RU[view]}`];
   }
-  if (!cur && adAway) return ['ad', 'Реклама Spotify: включено её не показывать'];
-  if (!cur) return ['no-track', 'Трека нет: Spotify ничего не играет или не найден'];
+  if (!cur && adAway) return ['ad', 'Реклама Spotify — включено её не показывать'];
+  if (!cur) return ['no-track', 'Трека нет — Spotify ничего не играет или не найден'];
   if (cur.key === hiddenKey) return ['hand', 'Спрятан вручную до следующего трека'];
-  if (!cur.playing && S.hideOnPause) return ['paused', 'Пауза: включено «прятать на паузе»'];
+  if (!cur.playing && S.hideOnPause) return ['paused', 'Пауза — включено «прятать на паузе»'];
   const q = quiet();
-  if (q) return ['quiet', 'Тихая сцена: ' + q];
+  if (q) return ['quiet', 'Тихая сцена — ' + q];
   if (S.onlyLive && live === false) return ['offair', 'Нет эфира и записи, а их ждёт настройка «Вне эфира и записи»'];
-  if (S.showMode === 'hotkey') return ['wait', 'Режим «По клавише»: ждёт клавишу или пульт'];
+  if (S.showMode === 'hotkey') return ['wait', 'Режим «По клавише» — ждёт клавишу или пульт'];
   return ['done', 'Показ закончился: появится на следующем треке или по напоминанию'];
 }
 function cardWhy() {
   if (noLink() && S.cardSource === 'custom') return ['nolink', 'Впишите ссылку для QR в настройках'];
-  if (noLink()) return ['nolink', `${cardOn ? 'Ждёт ссылку' : 'Нет ссылки'} от Spotify: нужен Spicetify, в рекламе ссылки нет`];
+  if (noLink()) return ['nolink', `${cardOn ? 'Ждёт ссылку' : 'Нет ссылки'} от Spotify — нужен Spicetify, в рекламе ссылки нет`];
   if (cardOn && cardYields) return ['wait', 'Уступила место тосту, вернётся после него'];
   if (cardOn) return ['shown', 'Показана'];
   const q = quiet();
-  if (q) return ['quiet', 'Тихая сцена: ' + q];
+  if (q) return ['quiet', 'Тихая сцена — ' + q];
   if (blocked()) return ['offair', 'Нет эфира и записи'];
-  if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR: карточка выйдет без кода'];
+  if (!card.querySelector('.qr') || card.querySelector('.qr').hidden) return ['nolink', 'Нет ссылки для QR — карточка выйдет без кода'];
   if (S.cardWithToast) return ['wait', 'Появится вместе с тостом'];
   if (S.cardEvery > 0) return ['wait', `Ждёт расписания: раз в ${S.cardEvery} мин`];
   return ['wait', 'Появляется по горячей клавише или из пульта'];
