@@ -403,6 +403,7 @@ const SECTIONS = [
     [{ t: 'color', key: 'bgColor', label: 'Цвет затемнения', when: dyn }, pct('bgOpacity', 'Сила затемнения', { when: dyn })],
     [num('coverBlur', 'Размытие', 'blur', 1, 'px', { word: 'Размытие', when: (s) => ['cover', 'liveBlur', 'flow', 'aura'].includes(s.bg) }),
      num('bgSpeed', 'Скорость движения', 'speed', 0.05, '×', { when: (s) => ['liveBlur', 'flow', 'aura'].includes(s.bg) })],
+    { t: 'check', key: 'seeThrough', label: 'Кадр просвечивает сквозь обложку', when: (s) => ['cover', 'liveBlur'].includes(s.bg) },
   ], layers: [
     { name: 'Узор', has: (s) => s.pattern !== 'none', add: { pattern: 'dots' }, remove: { pattern: 'none' }, rows: [
       { t: 'cards', key: 'pattern', groups: [[null, patternCards]] },

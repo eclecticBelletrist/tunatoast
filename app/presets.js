@@ -78,6 +78,7 @@ const SETTINGS = {
   bgOpacity:          { def: 0.9, min: 0, max: 1 },
   bgSpeed:            { def: 1, min: 0.1, max: 4 },
   coverBlur:          { def: 28, min: 0, max: 80 },
+  seeThrough:         { def: false },
   // pattern
   pattern:            { def: 'none' },
   patternSource:      { def: 'custom' },
@@ -296,7 +297,7 @@ window.TOAST_PRESETS = [
     animation: 'fade', animVariant: 'focus', animBlur: 14, enterMs: 650, exitMs: 450,
     mediaSize: 70, mediaRadius: 22, padding: 12, width: 420,
     tFont: 'Manrope', titleSize: 19, tWeight: 700, aFont: 'Manrope', artistSize: 14, aWeight: 500,
-    bg: 'cover', coverBlur: 34, bgOpacity: 0.72, borderWidth: 1, borderColor: '#ffffff', borderSource: 'custom',
+    bg: 'cover', coverBlur: 34, seeThrough: true, bgOpacity: 0.72, borderWidth: 1, borderColor: '#ffffff', borderSource: 'custom',
     shadowBlur: 28, shadowOpacity: 0.35, shadowY: 14, shadowInner: 0.35, shadowInnerOpacity: 0.25,
     progressSize: 3, time: 'both', timePlace: 'split', idle: 'float', idleAmp: 0.5, idleSpeed: 0.6,
     cardFill: 'toast', cardRadius: 26, cardTitle: 'Ссылка', cardText: '', cardPaper: '#ffffff', cardInk: '#16161a', cardQRStyle: 'dots',

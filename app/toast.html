@@ -151,6 +151,8 @@
   .dyn::before, .dyn::after { content: ''; position: absolute; }
   .dyn i { display: none; }
   .d-cover::before, .d-liveBlur::before { inset: -25%; background: var(--cover-img) center / cover; filter: blur(var(--blur)) saturate(1.4); }
+  /* a wide blur fades out towards the edges and the stream shows through; only «Стекло» wants that */
+  .d-cover.backed, .d-liveBlur.backed { background: var(--c1); }
   .d-liveBlur::before { animation: drift calc(16s / var(--bg-speed)) ease-in-out infinite alternate; }
   .d-coverColor::before { inset: 0; background: var(--c1); }
   .d-coverGradient::before { inset: 0; background: linear-gradient(var(--bg-angle), var(--c1), var(--c2), var(--c3)); }
@@ -872,7 +874,7 @@ function paintSettings() {
   $('.under').classList.toggle('hidden', !S.underOn);
   $('.glow').className = 'glow' + (S.glowSource === 'palette' ? ' palette' : '') + (S.glowMotion === 'breathe' ? ' breathe' : '') +
     (S.glow && S.bg !== 'none' ? '' : ' hidden');
-  $('.dyn').className = 'dyn' + (DYNAMIC.includes(S.bg) ? ' d-' + S.bg : ' hidden');
+  $('.dyn').className = 'dyn' + (DYNAMIC.includes(S.bg) ? ' d-' + S.bg : ' hidden') + (S.seeThrough ? '' : ' backed');
   $('.tint').classList.toggle('hidden', S.bg === 'none');
 
   // rebuild the icon and indicator only when they change, so running animations do not restart
