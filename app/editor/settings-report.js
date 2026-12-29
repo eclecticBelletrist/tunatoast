@@ -24,7 +24,8 @@
     .replace(/(сцена: ).*?( \([^()]*\))?$/gm, '$1…$2')
     .replace(/(сцена «).*»/g, '$1…»') // to the last quote on the line: a scene name may have its own
     .replace(/https?:\/\/(?!127\.0\.0\.1)[^\s"'»]+/g, 'https://…')
-    .replace(/([A-Za-z]:[\\/]+Users[\\/]+)[^\\/\r\n"']+/g, '$1…');
+    .replace(/([A-Za-z]:[\\/]+Users[\\/]+)[^\\/\r\n"']+/g, '$1…')
+    .replace(/(?:\b[A-Za-z]:\\+|\\\\)(?:[^\\/:*?"<>|\r\n]+\\+)*|\b[A-Za-z]:\/+(?:[^\\/:*?"<>|\r\n]+\/+)*/g, '…\\'); // of a path only the file's name stays
 
   function text() {
     const keep = $r('keep').checked, sys = log?.system;

@@ -234,11 +234,11 @@ function airDraw(known) {
     if (known) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
     leftDraw(k, on);
     if (known && k === 'toast') b.title = text;
-    if (known && k === 'card') b.title = `${text}. Ручное скрытие действует до перезагрузки источника`;
+    if (known && k === 'card') b.title = on ? `${text}. Сама вернётся по расписанию, вместе с тостом (если это включено) или после перезагрузки источника` : text;
   }
 }
 for (const k of ['toast', 'card']) $(k).onclick = () => { const v = !lit(k); press(k, v, '/api/cmd', `${k}.${v ? 'show' : 'hide'}`, 'Команда не принята'); };
-$('pin').onchange = () => { const v = $('pin').checked; press('pin', v, '/api/cmd', v ? 'toast.pin' : 'toast.unpin', 'Команда не принята'); };
+$('pin').onchange = () => { const v = $('pin').checked; press('pin', v, '/api/cmd', v ? 'toast.pinon' : 'toast.unpin', 'Команда не принята'); };
 $('editor').onclick = async () => {
   try { const r = await fetch('/api/open', { method: 'POST', signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(); said('Редактор открывается в отдельном окне'); }
   catch { window.open('/?dock', '_blank'); }

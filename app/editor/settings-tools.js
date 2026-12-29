@@ -13,7 +13,7 @@ function toastState(d) {
   if (d.toastAgoMs > 6000) return `Тост не отвечает ${Math.round(d.toastAgoMs / 1000)} с: источник выключен, скрыт с «выключать, когда не виден» или OBS закрыт`;
   const t = d.toast || {};
   return [`Тост на связи: ${VIEW_NAME[t.view] || t.view}`, `режим «${MODE_NAME[t.mode] || t.mode}»`, t.pinned ? 'закреплён' : '',
-    t.obs ? 'в OBS' : 'это вкладка браузера, не OBS', `скрипт горячих клавиш:${t.script ? 'подключён' : 'нет'}`, t.scene ? `сцена «${t.scene}»` : '',
+    t.obs ? 'в OBS' : 'это вкладка браузера, не OBS', `скрипт горячих клавиш: ${t.script ? 'подключён' : 'нет'}`, t.scene ? `сцена «${t.scene}»` : '',
     t.live === true ? 'идёт эфир или запись' : t.live === false ? 'эфира нет' : '', d.card?.on ? 'карточка на экране' : ''].filter(Boolean).join(' · ');
 }
 function journalLines(d, filter = 'all') {
@@ -159,6 +159,7 @@ function sources() {
     box.append(make('div', 'src', `<div class="body"><div class="name">Это файл, а не страница сервера</div><div class="how">Здесь только демо, OBS ваши настройки не увидит. Запустите OBS со скриптом tunatoast.lua (или start.cmd) и откройте <code class="url">http://127.0.0.1:8787/</code></div></div>`));
     return;
   }
+  box.append(make('p', 'hint', 'Проще всего кнопкой: в OBS «Сервис → Скрипты», выберите tunatoast.lua и нажмите «Добавить тост в сцену» или «Добавить QR-карточку в сцену». Вручную, без скрипта:'));
   const list = [['TunaToast', 'Тост', '?only=toast'], ['TunaToast QR', 'QR-карточка', '?only=card']];
   for (const [name, what, q] of list) {
     const [w, h] = q.endsWith('card') ? CARD_BOX : toastBox(S);

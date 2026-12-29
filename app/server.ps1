@@ -134,6 +134,9 @@ function Find-Session {
     return $null
 }
 
+# a title is one line: in the journal, in now-playing.txt and in the answer to a bot
+function Get-Line($text) { return ([string]$text) -replace '[\x00-\x1F\x85\u2028\u2029]+', ' ' }
+
 function Read-Cover($props) {
     if (-not $props.Thumbnail) { return $false }
     # a short wait: the cover is tried again anyway
@@ -142,7 +145,7 @@ function Read-Cover($props) {
     # some builds hand PowerShell a bare __ComObject that matches no overload by name; invoking by signature casts it
     $net = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream])).Invoke($null, @($stream))
     $mem = New-Object System.IO.MemoryStream
-    $net.CopyTo($mem)
+    if (-not $net.CopyToAsync($mem).Wait(500)) { throw 'Windows не отдала картинку вовремя' }
     $net.Dispose()
     $bytes = $mem.ToArray()
     if ($stream.ContentType) { $script:ArtType = $stream.ContentType }
@@ -250,6 +253,7 @@ function Update-State {
     $task = $script:PropsTask; $script:PropsTask = $null
     $props = $task.Result
     if (-not $props) { $State.hasTrack = $false; $State.ad = $null; return }
+    $title = Get-Line $props.Title; $artist = Get-Line $props.Artist
     $timeline = $session.GetTimelineProperties()
     $playback = $session.GetPlaybackInfo()
 
@@ -258,12 +262,12 @@ function Update-State {
     $off = -not $c.IsNextEnabled -and -not $c.IsPreviousEnabled
     $ad = -not $props.AlbumTitle -and $off
     if (Test-AdTail $ad $off) { $State.hasTrack = $false; return }
-    Note-Ad $ad ([string]$props.Title) ([string]$props.Artist)
+    Note-Ad $ad $title $artist
     $verdict = if ($ad) { 'ad' } else { '' }
     # An ad shows up with its buttons still on and loses them up to 10 s later, so no album waits before it is a track.
     if ($props.AlbumTitle) { $script:HeldKey = '' }
     elseif (-not $ad -and $props.Title) {
-        $item = "$($props.Title)`0$($props.Artist)"
+        $item = "$title`0$artist"
         if ($item -ne $script:HeldKey) { $script:HeldKey = $item; $script:HeldAt = [DateTime]::UtcNow }
         $verdict = if (([DateTime]::UtcNow - $script:HeldAt).TotalSeconds -lt 12) { 'held' } else { 'shown' }
     }
@@ -272,16 +276,16 @@ function Update-State {
 
     # Windows swaps the timeline before the title: for a moment the old track has the next one's length
     $ms = [long]($timeline.EndTime - $timeline.StartTime).TotalMilliseconds
-    if ($State.hasTrack -and $ms -ne $State.durationMs -and $State.title -ceq [string]$props.Title -and $State.artist -ceq [string]$props.Artist) {
+    if ($State.hasTrack -and $ms -ne $State.durationMs -and $State.title -ceq $title -and $State.artist -ceq $artist) {
         if ($ms -ne $script:NewLen) { $script:NewLen = $ms; $script:NewLenAt = [DateTime]::UtcNow }
         if (([DateTime]::UtcNow - $script:NewLenAt).TotalSeconds -lt 1) { return }
     }
     $script:NewLen = $null
     $State.hasTrack = $true
     $State.playing = ($playback.PlaybackStatus -eq 'Playing')
-    $State.title = [string]$props.Title
-    $State.artist = [string]$props.Artist
-    $State.album = [string]$props.AlbumTitle
+    $State.title = $title
+    $State.artist = $artist
+    $State.album = Get-Line $props.AlbumTitle
     $State.durationMs = $ms
 
     # SMTC updates Position only now and then; extrapolate from its timestamp while playing.
@@ -505,13 +509,13 @@ function Update-FromSpice {
     $State.source = 'spicetify'
     $State.next = $null
     if (Test-AdTail ([bool]$s.ad) ([bool]$s.buffering)) { $State.hasTrack = $false; return }
-    Note-Ad ([bool]$s.ad) ([string]$s.title) ([string]$s.artist)
+    Note-Ad ([bool]$s.ad) (Get-Line $s.title) (Get-Line $s.artist)
     if ($s.ad -or -not $s.hasTrack -or -not $s.title) { $State.hasTrack = $false; return }
     $State.hasTrack = $true
     $State.playing = [bool]$s.playing
-    $State.title = [string]$s.title
-    $State.artist = [string]$s.artist
-    $State.album = [string]$s.album
+    $State.title = Get-Line $s.title
+    $State.artist = Get-Line $s.artist
+    $State.album = Get-Line $s.album
     $State.durationMs = [long]$s.durationMs
     $pos = [double]$s.positionMs
     if ($State.playing) { $pos += ([DateTime]::UtcNow - $script:SpiceAt).TotalMilliseconds }
@@ -520,7 +524,7 @@ function Update-FromSpice {
     $State.liked = [bool]$s.liked
     if ($s.next -and $s.next.title) {
         $mine = $script:NextArt -and $script:NextArt.url -ceq [string]$s.next.cover
-        $State.next = [ordered]@{ title = [string]$s.next.title; artist = [string]$s.next.artist; cover = $(if ($mine) { "/api/art?next=$($script:NextArt.n)" } else { '' }) }
+        $State.next = [ordered]@{ title = Get-Line $s.next.title; artist = Get-Line $s.next.artist; cover = $(if ($mine) { "/api/art?next=$($script:NextArt.n)" } else { '' }) }
     }
     Note-Changes ([string]$s.uri)
 }
@@ -836,7 +840,7 @@ function Handle($client, $req) {
             # the dock (or a bot) asks the toast to show, hide, pin or show the card; the toast picks it up on its next poll
             $cmd = ''
             try { $cmd = [string]($Utf8.GetString($req.body) | ConvertFrom-Json).cmd } catch { }
-            if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'toast.unpin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
+            if ($req.method -ne 'POST' -or $cmd -notin @('toast.show', 'toast.hide', 'toast.toggle', 'toast.pin', 'toast.pinon', 'toast.unpin', 'card.show', 'card.hide', 'card.toggle')) { Send $stream 400 'text/plain' @(); return }
             $n = if ($State.cmd) { $State.cmd.n + 1 } else { [DateTimeOffset]::Now.ToUnixTimeSeconds() }   # grows across restarts too
             $State.cmd = [ordered]@{ n = $n; cmd = $cmd }
             $State.cmds = @(@($State.cmds) + $State.cmd | Select-Object -Last 8)
@@ -995,7 +999,7 @@ while ($true) {
     $pass.Restart()
     if (([DateTime]::UtcNow - $beatAt).TotalSeconds -ge 5) {
         $beatAt = [DateTime]::UtcNow
-        try { [System.IO.File]::WriteAllText($BeatFile, "$PID $((++$beats)) $Born") } catch { }
+        try { [System.IO.File]::WriteAllText($BeatFile, "$PID $((++$beats)) $Born $Version") } catch { }
     }
     if ($ParentPid -and ([DateTime]::UtcNow - $lastParentCheck).TotalSeconds -ge 5) {
         $lastParentCheck = [DateTime]::UtcNow
@@ -1025,8 +1029,16 @@ while ($true) {
     }
     # a request is handled once all of it is here: browsers open spare connections and say nothing
     while ($listener.Pending()) {
-        $client = $listener.AcceptTcpClient(); $client.SendTimeout = 5000
-        $waiting.Add(@{ client = $client; stream = $client.GetStream(); buf = (New-Object System.IO.MemoryStream); req = $null; at = [DateTime]::UtcNow; began = $null })
+        # a connection dropped at this very moment must not end the server
+        $client = $null
+        try {
+            $client = $listener.AcceptTcpClient(); $client.SendTimeout = 5000
+            $waiting.Add(@{ client = $client; stream = $client.GetStream(); buf = (New-Object System.IO.MemoryStream); req = $null; at = [DateTime]::UtcNow; began = $null })
+        } catch {
+            if ($client) { $client.Close() }
+            Log "соединение оборвалось при подключении: $_" 'warn'
+            Start-Sleep -Milliseconds 25; break
+        }
     }
     while ($waiting.Count -gt 64) { $waiting[0].client.Close(); $waiting.RemoveAt(0) }
     for ($i = 0; $i -lt $waiting.Count; $i++) {
@@ -1042,7 +1054,13 @@ while ($true) {
         if ($req) {
             $waiting.RemoveAt($i); $i--
             $KeepClient = $false
-            try { Handle $w.client $req } catch { } finally { if (-not $KeepClient) { $w.client.Close() } }
+            try { Handle $w.client $req }
+            catch {
+                # the page has gone without waiting for its answer: nothing to say. Anything else is our trouble
+                $e = $_.Exception.GetBaseException()
+                if ($e -isnot [System.Net.Sockets.SocketException] -and $e -isnot [ObjectDisposedException]) { Log "не ответил на $($req.path): $($e.Message)" 'warn' }
+            }
+            finally { if (-not $KeepClient) { $w.client.Close() } }
             continue
         }
         # silent: 10 s; started: 2 s for the headers, 10 s with the body

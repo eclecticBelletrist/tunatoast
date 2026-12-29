@@ -864,7 +864,10 @@ end
 -- the line above the buttons: what the last press did, or why nothing will work
 local NO_SERVER = "Сервер TunaToast не отвечает. Подождите 15 секунд и нажмите ещё раз. Если не помогло, "
   .. "запустите start.cmd из папки TunaToast: в его окне будет причина."
-local STARTING = "Запускаем сервер…"
+local STARTING = "Сервер запускается, это несколько секунд."
+-- OBS redraws this line only after a press, so what it says while the server starts must stay true later
+local GO_ON = " Эта строка сама не обновится: просто нажмите «Добавить тост в сцену»."
+local OUTDATED = "Работает сервер прежней версии. Закройте OBS и окно start.cmd, если оно открыто, и запустите OBS снова."
 -- what the server wrote before it quit, if it did so since this script was loaded
 local function failure()
   local text = read_file(appdata() .. "/obs-studio/tunatoast/server-error.log") or ""
@@ -885,11 +888,28 @@ end
 if TUNATOAST_TEST then
   TUNATOAST_TEST.no_server = no_server
 end
+-- why nothing can come of a button now; nil when the server is there. In sys: a test puts its own in
+function sys.trouble()
+  return IS_WINDOWS and not server_alive() and no_server() or nil
+end
+-- Files replaced while OBS was open: the server is still the one that was started before. It writes its version behind the count
+local function outdated()
+  local running = (read_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""):match("^%d+ %d+ %d+ ([%d.]+)")
+  local here = (read_file(script_path() .. "app/server.ps1") or ""):match("%$Version = '([%d.]+)'")
+  return running and here and running ~= here
+end
+if TUNATOAST_TEST then
+  TUNATOAST_TEST.outdated = outdated
+end
 local function status_text()
   if not IS_WINDOWS then
     return "Сервер есть только для Windows."
   end
-  return server_alive() and "Сервер работает." or no_server()
+  local trouble = sys.trouble()
+  if trouble then
+    return trouble == STARTING and trouble .. GO_ON or trouble
+  end
+  return outdated() and OUTDATED or "Сервер работает."
 end
 
 local function say(props, text)
@@ -959,8 +979,9 @@ local function follow_save()
 end
 
 local function open_settings(props)
-  if IS_WINDOWS and not server_alive() then
-    return say(props, no_server())
+  local trouble = sys.trouble()
+  if trouble then
+    return say(props, trouble)
   end
   shell_open(BASE .. "/", nil, 1)
   return false
@@ -1017,11 +1038,15 @@ local function show_sample(props)
   if not found then
     return say(props, "Тоста в OBS пока нет: сначала нажмите «Добавить тост в сцену».")
   end
+  local trouble = sys.trouble()
+  if trouble then
+    return say(props, trouble)
+  end
   local out = run_sample()
   if not showing then
     return say(props, "Тоста не видно: его нет в этой сцене или источник скрыт (значок «глаз»).")
   end
-  return say(props, out and "Пример показан один раз: идёт эфир или запись, его увидят зрители."
+  return say(props, out and "Пример показан один раз: идёт эфир или запись. Если музыка играет, его увидят зрители, а без трека в эфире примера нет."
     or "Пример: тост появится три раза и постоит 15 секунд.")
 end
 
@@ -1038,9 +1063,12 @@ local function add_to_scene(props)
   local width, height = box_of(TOAST_BOX, size or 1, plate or 430)
   local text, added = add_source(SOURCE_NAME, BASE .. "/toast.html?only=toast", { width = width, height = height, top = false })
   send_state()
+  local trouble = sys.trouble()
   if added and not on_air() then -- never unasked in front of viewers
     obs.timer_add(sample_later, 3000)
-    text = text .. " Сейчас он покажется для примера."
+    text = text .. " " .. (trouble or "Сейчас он покажется для примера.")
+  elseif trouble then
+    text = text .. " " .. trouble
   end
   return say(props, text)
 end
@@ -1060,10 +1088,13 @@ local function add_card_to_scene(props)
   send_state()
   if added then
     text = text .. " Ссылку для QR впишите в настройках: без неё карточки в эфире нет."
-    if not on_air() then
-      obs.timer_add(card_sample_later, 3000)
-      text = text .. " Сейчас карточка покажется для примера."
-    end
+  end
+  local trouble = sys.trouble()
+  if added and not on_air() then
+    obs.timer_add(card_sample_later, 3000)
+    text = text .. " " .. (trouble or "Сейчас карточка покажется для примера.")
+  elseif trouble then
+    text = text .. " " .. trouble
   end
   return say(props, text)
 end

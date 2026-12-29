@@ -73,7 +73,7 @@
     <span class="jact"><button id="journal-copy">Скопировать</button><button id="journal-save">Скачать</button></span>
     <button id="journal-close" class="icon-btn" aria-label="Закрыть">✕</button>
   </div>
-  <p class="jstate" id="journal-state"></p>
+  <p class="jstate"><span id="journal-state"></span><br>В тексте журнала остаются названия треков и сцен: проверьте, прежде чем кому-то отправлять.</p>
   <div class="jlist" id="journal-list" tabindex="0"></div>
 </dialog>
 <dialog id="report" aria-labelledby="report-title" aria-describedby="report-about">
@@ -98,8 +98,8 @@
       <input type="file" id="report-file" accept="image/*" hidden>
     </div>
     <p class="note" id="report-shot-state" role="status"></p>
-    <label class="check"><input type="checkbox" id="report-keep" aria-describedby="report-cut">Оставить ссылки, названия сцен и треков</label>
-    <p class="note" id="report-cut">Без галочки они вырезаются из журнала и настроек.</p>
+    <label class="check"><input type="checkbox" id="report-keep" aria-describedby="report-cut">Оставить ссылки, сцены, треки, надписи, картинки и пути</label>
+    <p class="note" id="report-cut">Без галочки всё это вырезается из журнала и настроек.</p>
     <p class="note warn" id="report-offline" hidden>Сервер не отвечает: в файле будут только ваши слова и настройки из этого окна.</p>
     <details><summary>Что будет в файле</summary><p class="note" id="report-files"></p><pre id="report-preview" tabindex="0" role="region" aria-label="Текст отчёта"></pre></details>
   </div>
