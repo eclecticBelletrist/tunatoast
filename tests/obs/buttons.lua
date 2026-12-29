@@ -16,10 +16,12 @@ local alive = "11 3"
 local saved -- settings.json
 local errors -- server-error.log
 local mark -- saved.txt
+local shipped -- app/server.ps1
 obs.os_quick_read_utf8_file = function(path)
   if path:find("settings.json", 1, true) then return saved end
   if path:find("server-error.log", 1, true) then return errors end
   if path:find("saved.txt", 1, true) then return mark end
+  if path:find("server.ps1", 1, true) then return shipped end
   return alive
 end
 obs.os_quick_write_utf8_file_safe = function(path, text) written = { path = path, text = text } return true end
@@ -411,13 +413,29 @@ check("unloading does not call timer_remove", removed == 0)
 -- why the server is not there, in the script window: only what it wrote since the script was loaded
 local function stamp(ago) return os.date("%Y-%m-%d %H:%M:%S", os.time() - ago) end
 errors = nil
-check("no log: still starting", TUNATOAST_TEST.no_server():find("Запускаем", 1, true) ~= nil)
+check("no log: still starting", TUNATOAST_TEST.no_server():find("запускается", 1, true) ~= nil)
 errors = stamp(3600) .. " старая причина\r\nplace\r\n"
 check("a failure of an earlier run is not shown", not TUNATOAST_TEST.no_server():find("старая", 1, true))
 errors = errors .. stamp(-1) .. " первая\r\nplace\r\n" .. stamp(-2) .. " порт занят\r\nAt server.ps1:1 char:1\r\n+ code\r\n"
 local told = TUNATOAST_TEST.no_server()
 check("the last reason is shown, without the place in the code", told:find("не запустился. порт занят", 1, true) ~= nil and not told:find("server.ps1", 1, true))
 errors = nil
+-- a server that is not there: the buttons say so and promise nothing
+local real = T.sys.trouble
+T.sys.trouble = function() return "Сервер молчит." end
+items, sources, canvas = {}, {}, { 1920, 1080 }; buttons.add()
+check("adding without a server: added, and the trouble is named", #items == 1 and said.text:find("добавлен", 1, true) ~= nil and said.text:find("Сервер молчит.", 1, true) ~= nil and not said.text:find("покажется", 1, true))
+buttons.sample()
+check("a sample without a server promises nothing", said.text == "Сервер молчит.")
+buttons.addcard()
+check("the card says it too", #items == 2 and said.text:find("Сервер молчит.", 1, true) ~= nil and not said.text:find("покажется", 1, true))
+T.sys.trouble = real
+-- files replaced while OBS was open
+shipped = "$Version = '1.0.1'\n"
+alive = "11 3 1700000000000 1.0.0"; check("a server of another version is noticed", T.outdated() == true)
+alive = "11 3 1700000000000 1.0.1"; check("the same version is not", not T.outdated())
+alive = "11 3 1700000000000"; check("nor a file without a version", not T.outdated())
+shipped = nil
 -- at a warning OBS opens its script log window over whatever is on screen
 items, sources = {}, {}; press.tunatoast_show(true)
 check("the log is written, and never as a warning", lines > 0 and loud == 0)

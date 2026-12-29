@@ -287,6 +287,12 @@ $global:Refuse = $true; $r = Invoke-Control 'toggle'; $global:Refuse = $false
 Check 'control: a refusal by Windows is a refusal' ($r.ok -eq $false -and -not $r.unknown)
 $global:Hang = $true; $r = Invoke-Control 'toggle'; $global:Hang = $false
 Check 'control: no answer in time is unknown, not refused' ($r.ok -eq $false -and $r.unknown -eq $true -and $r.how -eq 'windows' -and $r.confirmed -eq $false)
+# a title is one line, whichever source it comes from
+$nl = "Song`r`nX$([char]0x2028)Y"
+$global:Track = @{ title = $nl; artist = "A`nB"; album = 'Alb'; next = $true; pos = 0; upd = [DateTimeOffset]::Now }; $InAd = $false; Update-State
+Check 'line breaks in a title from Windows become spaces' ($State.title -ceq 'Song X Y' -and $State.artist -ceq 'A B' -and (Get-Song) -notmatch '[\r\n]')
+$SpiceState = [pscustomobject]@{ ad = $false; hasTrack = $true; playing = $true; title = $nl; artist = "A`nB"; durationMs = 180000; positionMs = 500; uri = 'spotify:track:nl'; next = $null }; $SpiceAt = [DateTime]::UtcNow; Update-FromSpice
+Check 'and from Spicetify' ($State.title -ceq 'Song X Y' -and $State.artist -ceq 'A B')
 "FAILS=$fails"
 $Log | ForEach-Object { "  log: " + $_.msg }
 exit ([int]($fails -gt 0))

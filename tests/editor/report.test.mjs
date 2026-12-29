@@ -31,6 +31,7 @@ add('report', async () => {
     'трек: ТайныйТрек — ТайныйАртист (3:20)', 'реклама: «ТайнаяРеклама»', 'сцена: ТайнаяСцена (скрипт)', 'не показываю (новый трек): сцена «ТайнаяСцена» в списке тихих',
     'не показываю (пауза): сцена «Игра «ночь» ТайнаяСцена» в списке тихих', 'ошибка: C:\\\\Users\\\\ТайноеИмя\\\\x',
     'редактор не открылся: C:\\Users\\ТайноеИмя\\file https://secret.example/x', 'пауза',
+    'нет файла D:\\Тайная Папка\\TunaToast\\app\\toast.html', 'нет файла \\\\ТайныйПК\\общая\\look.js:12',
   ].map((msg) => ({ t: now, src: 'тост', lvl: 'info', msg })) }) });
   const e = await br.tab(m.base + '/settings.html'); await editorReady(e.ev); await sleep(500);
   await e.ev(`(() => { const make = URL.createObjectURL; URL.createObjectURL = (b) => { if (b.type === 'application/zip') window.__zip = b; return make(b); }; HTMLAnchorElement.prototype.click = function () {}; })(); 1`);
@@ -51,6 +52,7 @@ add('report', async () => {
   const text = String(got['report.txt']), set = String(got['settings.json']), all = text + set;
   check('the words are in it', text.includes('Кнопка съехала'));
   check('the journal is in it', text.includes('пауза') && text.includes('трек: … (3:20)'), text);
+  check('of a path the file and the line stay', /нет файла …\\toast\.html/.test(text) && /нет файла …\\look\.js:12/.test(text), text.match(/нет файла.*/g));
   check('none of the secrets', !/Тайн|secret\.example/.test(all), all.match(/.{0,40}(Тайн|secret\.example).{0,20}/g));
   check('defaults stay readable', set.includes('"cardTitle": "Ссылка"'), set.slice(0, 400));
   check('the picture is the pasted one', got['screenshot.png']?.length === 4);

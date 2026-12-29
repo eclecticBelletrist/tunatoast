@@ -210,6 +210,31 @@ add('card on its own', { settings: { ...quick, quietScenes: 'Пауза', cardSh
   ]);
 });
 
+// settings that cannot be read: nothing shows, however long it takes, and the dock is told why
+add('unread settings', { settings: { showMode: 'always' }, url: null }, async (s) => {
+  await s.m.set({ settingsFail: true });
+  const t = await br.tab(s.m.base + '/toast.html');
+  await t.wait('settingsFailed > 22', 20000); await t.sync();
+  s.check('still nothing after more than twenty failed reads', (await s.state(t)).view === 'hidden', await s.state(t));
+  s.check('and the reason is named', (await t.ev('toastWhy()[0]')) === 'settings', await t.ev('toastWhy()'));
+  await s.m.set({ settingsFail: false });
+  s.check('once they are read it shows', await t.wait(`view === 'full'`, 3000));
+  await t.close();
+});
+
+// the journal of an outage: its lines wait for the server, and a second outage is written too
+add('journal over an outage', { settings: { showMode: 'always' } }, async (s) => {
+  const { t } = s, own = `window.__fetch ||= window.fetch;`;
+  const outage = async (n) => {
+    await t.ev(`${own} window.fetch = () => Promise.reject(new TypeError('down')); log('во время сбоя ${n}'); 1`); await sleep(2600);
+    await t.ev(`window.fetch = window.__fetch; 1`); await t.sync(); await sleep(2300);
+  };
+  await outage(1); await outage(2);
+  const msgs = (await s.m.get('/api/log')).entries.map((e) => e.msg);
+  s.check('lines written meanwhile arrive once', [1, 2].every((n) => msgs.filter((x) => x === `во время сбоя ${n}`).length === 1), msgs.slice(-8));
+  s.check('both failures are written', msgs.filter((x) => x.includes('опрос не удался')).length === 2, msgs.slice(-8));
+});
+
 add('hide and pin', { settings: { showMode: 'change', showSec: 3, ...quick, hideOnPause: false, quietScenes: 'Пауза' } }, async (s) => {
   const up = { view: 'full', pinned: true };
   await s.run([
@@ -225,6 +250,13 @@ add('hide and pin', { settings: { showMode: 'change', showSec: 3, ...quick, hide
     ['a second «unpin» changes nothing', key('toast.unpin'), { pinned: false }],
     ['a pinned toast shows on a quiet scene', [key('toast.pin'), scene('Пауза')], full],
     ['a hidden one stays hidden on the quiet scene', [key('toast.hide'), scene('Игра'), scene('Пауза')], hidden],
+    ['the dock box pins', [scene('Игра'), key('toast.unpin'), key('toast.pinon')], up],
+    ['pinned a moment ago by a hotkey, it stays pinned', key('toast.pinon'), up],
+    ['the dock box after «hide» shows and pins', [key('toast.hide'), key('toast.pinon')], up],
+    ['«hide» holds over a reload of the source', [key('toast.unpin'), set({ showMode: 'always' }), key('toast.hide'), reload, wait(700)], hidden],
+    ['and over a moment without a track', [mocked({ hasTrack: false }), mocked({ hasTrack: true })], hidden],
+    ['until the next track', mocked({ title: 'H3' }), full],
+    ['which a reload does not undo', [reload, wait(700)], full],
   ]);
 });
 
@@ -407,7 +439,7 @@ add('commands from the dock', { settings: { showMode: 'always' } }, async (s) =>
     ['up to begin with', null, full],
     ['toast hides on a dock command', cmd(1, 'toast.hide'), hidden],
     ['and shows on the next one', cmd(2, 'toast.show'), full],
-    ['reload does not replay the old command', [cmd(3, 'toast.hide'), reload], full],
+    ['reload does not replay the old command', [cmd(3, 'toast.show'), key('toast.hide'), reload, wait(700)], hidden],
   ]);
 });
 
