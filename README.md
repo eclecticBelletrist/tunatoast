@@ -27,7 +27,7 @@
 
 ## Install
 
-1. **Download the archive:** on this page press “Code”, then “Download ZIP”.
+1. **Download the archive:** open the [latest release](https://github.com/eclecticBelletrist/tunatoast/releases/latest) and press `TunaToast-….zip` under “Assets”. You do not need “Source code”.
 2. **Unblock it:** right-click the archive → Properties, tick “Unblock” at the bottom, press OK. No such box, skip this step.
 3. **Extract the whole archive** to a permanent folder, for example `Documents\TunaToast`. Do not run it from inside the archive.
 4. **Add the script:** in OBS open Tools → Scripts, press “+” and pick `tunatoast.lua` from that folder.
@@ -242,15 +242,14 @@ Every Spotify update wipes the changes made by Spicetify. Start Spotify with `sp
 
 - It listens only on `127.0.0.1:8787`, that is, on this computer. It accepts changes of settings only from its own pages.
 - It writes to `%APPDATA%\obs-studio\tunatoast`: settings, your templates and their backups, a font cache, `now-playing.txt`, the service files `saved.txt` and `script.json`, and `server-error.log` with the reason if the server crashed.
-- There is no telemetry. The network is used in two cases: a font that is not bundled is downloaded from Google Fonts; the large cover with Spicetify comes from Spotify's servers. Every font in the editor's list is bundled.
-- Checking for a new version is turned off in this build.
+- There is no telemetry. The network is used in three cases: the open editor asks GitHub once a day for the number of the latest release; a font that is not bundled is downloaded from Google Fonts; the large cover with Spicetify comes from Spotify's servers. Every font in the editor's list is bundled.
 - The interface is in Russian only. There is no macOS or Linux version, and no player other than Spotify is supported.
 - There is one port per computer: two Windows users cannot run TunaToast at the same time.
 - The project is not connected with the Tuna plugin for OBS or with Spotify.
 
 ## Not working?
 
-Open the settings and press “Журнал” (Journal): it shows what the server found and why the toast is hidden. To collect everything into one file for the developer, press `F8` or “Сообщить” (Report) at the bottom of the editor: the archive goes to Downloads and is not sent anywhere.
+Open the settings and press “Журнал” (Journal): it shows what the server found and why the toast is hidden. To collect everything into one file for the developer, press `F8` or “Сообщить” (Report) at the bottom of the editor: the archive goes to Downloads and is not sent anywhere by itself. “Открыть GitHub” (Open GitHub) then starts a message to the developer: drag the archive into it. You need a GitHub account, and everyone can see the message and the archive.
 
 - **The toast is not visible.** It shows for a few seconds when the track changes. It is also hidden by a quiet scene, “Вне эфира и записи” (Off air), pause and ads: the dock and the journal say why.
 - **“Spotify не найден” (Spotify not found).** Start the Spotify app (not the web player) and play any track.

@@ -19,9 +19,9 @@ async function editor(patch, { repo = '', mode = 'ok', body = '' } = {}) {
       if (mode === 'hang') return; // never answers
       return t.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'access-control-allow-origin', value: '*' }], body: btoa(body) });
     }
-    if (u.endsWith('/settings-main.js') && repo) { // the script with a repository set, which is not yet so in the file
+    if (u.endsWith('/settings-main.js')) { // the script with the repository of this test, or without one
       const b = await t.call('Fetch.getResponseBody', { requestId });
-      const js = Buffer.from(b.result.body, b.result.base64Encoded ? 'base64' : 'utf8').toString('utf8').replace("const UPDATE_REPO = '';", `const UPDATE_REPO = '${repo}';`);
+      const js = Buffer.from(b.result.body, b.result.base64Encoded ? 'base64' : 'utf8').toString('utf8').replace(/const UPDATE_REPO = '[^']*';/, `const UPDATE_REPO = '${repo || ''}';`);
       return t.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript; charset=utf-8' }], body: Buffer.from(js).toString('base64') });
     }
     return t.call('Fetch.continueRequest', { requestId });

@@ -217,7 +217,7 @@ for (const b of modeButtons) b.onclick = () => {
 showMode();
 
 // ---- health: is Spotify found, is the toast in OBS alive; and a newer version, once a day
-const UPDATE_REPO = ''; // 'owner/tunatoast' once the project is published
+const UPDATE_REPO = 'eclecticBelletrist/tunatoast'; // empty: no check
 // the lamps are kept between polls: a node is made again only when its kind changes (a button when there is help to open), so the focus on it stays
 const lamps = {};
 let healthBusy = false;

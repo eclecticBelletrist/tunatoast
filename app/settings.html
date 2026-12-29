@@ -108,13 +108,17 @@
     <h3 id="report-saved-title" tabindex="-1">Файл готов</h3>
     <p class="rname" id="report-name"></p>
     <p class="note" id="report-where">Обычно он в «Загрузках». Передайте его разработчику.</p>
+    <div id="report-issue" hidden>
+      <a class="primary" id="report-github" target="_blank" rel="noopener">Открыть GitHub</a>
+      <p class="note">Нужен аккаунт GitHub. Сообщение и файл там увидят все.</p>
+    </div>
   </div>
   <div class="ract" id="report-ask">
     <p class="note rfail" id="report-fail" role="status"></p>
     <span class="note rkey"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> <span id="report-enter">сохранить</span></span>
     <button type="button" class="ghost" id="report-close">Закрыть</button><button type="button" class="primary" id="report-save" data-i="save">Сохранить файл</button><button type="button" class="primary" id="report-send" hidden>Отправить</button>
   </div>
-  <div class="ract" id="report-after" hidden><button type="button" class="ghost" id="report-back">Вернуться к отчёту</button><button type="button" class="primary" id="report-ok">Готово</button></div>
+  <div class="ract" id="report-after" hidden><button type="button" class="ghost" id="report-back">Вернуться к отчёту</button><button type="button" class="ghost" id="report-ok">Готово</button></div>
 </dialog>
 <script src="fonts.js"></script>
 <script src="icons.js"></script>

@@ -1,4 +1,5 @@
-// ---- «Сообщить разработчику»: what is needed to see the same thing, in one zip the person hands over. Nothing is sent from here.
+// ---- «Сообщить разработчику»: what is needed to see the same thing, in one zip the person hands over. Nothing is sent from here:
+// «Открыть GitHub» opens a new issue with the words in it, and the person drags the file there.
 (() => {
   const $r = (id) => document.getElementById('report-' + id);
   const box = document.getElementById('report');
@@ -156,13 +157,21 @@
       $r('saved-title').focus();
     } finally { busy = false; $r('save').disabled = $r('send').disabled = false; }
   }
+  // a new issue with the words filled in. The address has room for about 8000 characters, a Russian letter takes six
+  function issue(file) {
+    const words = $r('what').value.trim(), short = [...words].slice(0, 700).join('');
+    const body = `${short}${short === words ? '' : '… (целиком в файле)'}\n\nTunaToast ${log?.version || '?'}\n\nПеретащите сюда файл ${file}`;
+    return `https://github.com/${UPDATE_REPO}/issues/new?${new URLSearchParams({ title: [...words.split('\n')[0]].slice(0, 70).join(''), body })}`;
+  }
   const save = () => finish(({ name, blob }) => {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
     box.append(a); a.click(); a.remove(); // inside the window: outside it everything is inert
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  }, 'Файл готов', 'Обычно он в «Загрузках». Передайте его разработчику.');
+    if (UPDATE_REPO) { $r('github').href = issue(name); $r('issue').hidden = false; }
+  }, 'Файл готов', UPDATE_REPO ? 'Обычно он в «Загрузках». Перетащите его в сообщение на GitHub.' : 'Обычно он в «Загрузках». Передайте его разработчику.');
   const send = () => finish(async ({ blob }) => {
     fail('Отправляю…');
+    $r('issue').hidden = true;
     const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: blob, signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     fail('');

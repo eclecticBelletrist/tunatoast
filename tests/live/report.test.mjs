@@ -55,6 +55,11 @@ add('report', async () => {
   check('defaults stay readable', set.includes('"cardTitle": "Ссылка"'), set.slice(0, 400));
   check('the picture is the pasted one', got['screenshot.png']?.length === 4);
   check('after saving, the window says so', await e.ev(`!document.getElementById('report-saved').hidden && document.getElementById('report-form').hidden && document.getElementById('report-name').textContent.endsWith('.zip')`) === true);
+  const link = new URL(await e.ev(`document.getElementById('report-issue').hidden ? 'none:' : document.getElementById('report-github').href`)), q = link.searchParams;
+  check('the way to GitHub is offered, with the words and the name of the file', /^\/[^/]+\/tunatoast\/issues\/new$/.test(link.pathname) && q.get('title') === 'Кнопка съехала' && q.get('body').startsWith('Кнопка съехала') && /tunatoast-report-.*\.zip$/.test(q.get('body')), link.href);
+  await e.ev(`document.getElementById('report-back').click(); document.getElementById('report-what').value = 'Щ'.repeat(3000); 1`); await save();
+  const long = await e.ev(`document.getElementById('report-github').href`);
+  check('a long story still fits the address', long.length < 8000 && new URL(long).searchParams.get('body').includes('целиком в файле'), long.length);
   await e.ev(`document.getElementById('report-back').click(); document.getElementById('report-keep').click(); 1`);
   got = unzip(await save());
   check('with the box ticked they are kept', /ТайныйТрек/.test(got['report.txt']) && String(got['settings.json']).includes('https://secret.example/me'));
