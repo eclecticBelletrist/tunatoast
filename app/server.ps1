@@ -623,7 +623,7 @@ $Static = @{
     '/fonts.js' = @('fonts.js', 'text/javascript; charset=utf-8')
     '/look.js' = @('look.js', 'text/javascript; charset=utf-8')
     '/qr.js' = @('qr.js', 'text/javascript; charset=utf-8')
-    '/demo-covers.js' = @('demo-covers.js', 'text/javascript; charset=utf-8')
+    '/demo-tracks.js' = @('demo-tracks.js', 'text/javascript; charset=utf-8')
 }
 
 function Send($stream, [int]$code, [string]$type, [byte[]]$body, [string]$extra = '') {
@@ -933,6 +933,7 @@ function Handle($client, $req) {
         }
         default {
             $f = $Static[$req.path]
+            if (-not $f -and $req.path -cmatch '^/covers/[a-z0-9-]+\.webp$' -and (Test-Path -LiteralPath (Join-Path $Root $req.path))) { $f = @($req.path, 'image/webp') }   # pictures of the preview's tracks
             if ($f) { Send $stream 200 $f[1] ([System.IO.File]::ReadAllBytes((Join-Path $Root $f[0]))) }
             else { Send $stream 404 'text/plain' @() }
         }

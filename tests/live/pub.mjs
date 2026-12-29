@@ -2,7 +2,7 @@
 import { APP } from '../out.mjs';
 import { existsSync } from 'node:fs';
 export const HOST = '127.0.0.1';
-const FILES = new Set(['settings.html', 'settings.css', 'settings-data.js', 'settings-controls.js', 'settings-templates.js', 'settings-save.js', 'settings-preview.js', 'settings-tools.js', 'settings-report.js', 'settings-main.js', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-covers.js', 'logo.svg', 'logo-full.svg', 'favicon.svg']);
+const FILES = new Set(['settings.html', 'settings.css', 'settings-data.js', 'settings-controls.js', 'settings-templates.js', 'settings-save.js', 'settings-preview.js', 'settings-tools.js', 'settings-report.js', 'settings-main.js', 'toast.html', 'dock.html', 'look.js', 'icons.js', 'qr.js', 'fonts.js', 'presets.js', 'demo-tracks.js', 'logo.svg', 'logo-full.svg', 'favicon.svg']);
 // the path of a request -> the file to read, or null
 export function publicFile(p) {
   let name;
@@ -10,7 +10,7 @@ export function publicFile(p) {
   if (name === '/') name = '/settings.html';
   if (!name.startsWith('/')) return null;
   name = name.slice(1);
-  if (!FILES.has(name)) return null; // by whole name: no folders, no dots between, nothing the list does not know
+  if (!FILES.has(name) && !/^covers\/[a-z0-9-]+\.webp$/.test(name)) return null; // by whole name: no folders, no dots between, nothing the list does not know
   const file = APP + '/' + name;
   return existsSync(file) ? file : null;
 }

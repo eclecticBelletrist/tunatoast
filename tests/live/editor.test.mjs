@@ -85,11 +85,11 @@ try {
     const l = document.querySelector('#track .pop').getBoundingClientRect(), b = document.querySelector('#track > button').getBoundingClientRect();
     return [!document.querySelector('#track .pop').hidden, l.top >= 0 && l.left >= 0 && l.right <= innerWidth && l.bottom <= b.top]; })()`);
   check('the track list opens above its button, inside the window', JSON.stringify(open) === '[true,true]', open);
-  const picked = await g.ev(`(async () => { document.querySelectorAll('#track [data-v]')[3].click(); await new Promise((r) => setTimeout(r, 800));
-    return [document.querySelector('#track .pop').hidden, document.querySelector('#track > button > span').textContent, document.getElementById('preview').contentDocument.querySelector('.toast').textContent.includes('Can! Pow! Tuna!')]; })()`);
-  check('a picked track closes the list and reaches the preview', JSON.stringify(picked) === '[true,"Can! Pow! Tuna!",true]', picked);
+  const picked = await g.ev(`(async () => { document.querySelectorAll('#track [data-v]')[DEMO_TRACKS.length - 2].click(); await new Promise((r) => setTimeout(r, 800));
+    return [document.querySelector('#track .pop').hidden, document.querySelector('#track > button > span').textContent, document.getElementById('preview').contentDocument.querySelector('.toast').textContent.includes('≋≋🐟')]; })()`);
+  check('a picked track closes the list and reaches the preview', JSON.stringify(picked) === '[true,"Название из символов",true]', picked);
   const next = await g.ev(`(async () => { document.getElementById('next').click(); await new Promise((r) => setTimeout(r, 800));
-    return [document.querySelector('#track > button > span').textContent, document.querySelector('#track [aria-pressed=true]').textContent]; })()`);
+    return [document.querySelector('#track > button > span').textContent, document.querySelector('#track [aria-pressed=true] > span').textContent]; })()`);
   check('«Дальше» moves the list too', JSON.stringify(next) === '["Рекламная пауза","Рекламная пауза"]', next);
   const esc = await g.ev(`(() => { const t = document.querySelector('#track > button'); t.click(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     return [document.querySelector('#track .pop').hidden, document.activeElement === t]; })()`);

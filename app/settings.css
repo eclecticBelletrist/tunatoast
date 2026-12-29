@@ -327,6 +327,7 @@
   .grp.trk { margin-inline-start: auto; flex: 0 1 390px; }
   #pause { flex: none; min-width: 120px; justify-content: flex-end; }
   #track { flex: 1; min-width: 0; }
+  #track .pop { width: 380px; }
   #track .pop button { color: var(--fg); }
   .grp > .bgb, .grp.trk > #next { width: 32px; padding: 0; flex: none; }
   .grp .sw { width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(150 150 160 / .36); }

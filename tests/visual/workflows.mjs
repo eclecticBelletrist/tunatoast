@@ -58,7 +58,7 @@ const editor=[
   ['С направляющими','#guides'],['Без направляющих','#guides'],
   ['Натуральный размер','#actualSize'],['Вписать','#actualSize'],
   ['Палитра','.bgpick > .sw'],['Закрыть','Escape'],
-  ['Пример трека','#track>button'],['Длинная строка','#track [data-v="1"]','demoTitle().includes("dancing")'],
+  ['Пример трека','#track>button'],['Длинная строка','#track [data-v="19"]','demoTitle().includes("lost coast")'],
   ['Пауза','#pause'],['Воспроизведение','#pause'],['Повтор движения','#repeatPreview',null,2],
   ['Все настройки','[data-expert="1"]','EXPERT'],['Карточка QR','[data-focus=card]','FOCUS==="card"'],
   ['Найти время показа','.find','find.value==="Сколько висит"',1,'Сколько висит'],

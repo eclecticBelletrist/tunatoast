@@ -15,7 +15,7 @@ const toasts = () => { for (const [k, t] of pages) if (Date.now() - t > 6000) pa
 const svg = (c1, c2) => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="${c1}"/><circle cx="150" cy="150" r="90" fill="${c2}"/></svg>`;
 const add = (msg, src = 'сервер', lvl = 'info', t = Date.now()) => log.push({ t, src, lvl, msg });
 add('сервер запущен (имитация)');
-const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', svg: 'image/svg+xml' };
+const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', webp: 'image/webp' };
 const body = (q) => new Promise((r) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => r(b)); });
 http.createServer(async (q, s) => {
   const [p, qs] = q.url.split('?');

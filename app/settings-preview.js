@@ -450,7 +450,7 @@ const restButton = document.getElementById('rest');
 restButton.onclick = () => send({ type: restButton.getAttribute('aria-pressed') === 'true' ? 'replay' : 'rest' });
 document.getElementById('next').onclick = () => send({ type: 'next' });
 document.getElementById('pause').onclick = () => send({ type: 'playing', value: document.getElementById('pause').getAttribute('aria-pressed') === 'true' });
-const SAMPLES = ['TUNAMATICA', 'song for my lost coast friends', 'Название из символов', 'Can! Pow! Tuna!', 'Рекламная пауза'];
+const SAMPLES = DEMO_TRACKS.map((t) => t.name || t.title); // demo-tracks.js
 const trackBox = document.getElementById('track'), trackBtn = trackBox.querySelector('button'), trackList = trackBox.querySelector('.pop');
 trackBtn.insertAdjacentHTML('beforeend', svg('chev'));
 const closeTracks = dropdown(trackBox, trackBtn, trackList);
@@ -458,6 +458,7 @@ SAMPLES.forEach((name, index) => {
   const b = button(null);
   b.dataset.v = index;
   b.append(make('span', null, name));
+  if (DEMO_TRACKS[index].artist) b.append(make('span', 'm', DEMO_TRACKS[index].artist));
   b.onclick = () => { closeTracks(); showSample(index); send({ type: 'track', index }); };
   trackList.append(b);
 });

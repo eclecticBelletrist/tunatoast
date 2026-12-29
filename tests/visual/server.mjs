@@ -5,16 +5,16 @@ import { createHash } from 'node:crypto';
 import { publicFile, HOST } from '../live/pub.mjs';
 import { APP, ROOT } from '../out.mjs';
 
-const cover = readFileSync(APP + '/demo-covers.js','utf8').match(/w: 'data:image\/jpeg;base64,([^']+)/)[1];
+const cover = readFileSync(APP + '/covers/tunamatica.webp');
 const track = { settingsRev:1, hasTrack:true, playing:true, title:'TUNAMATICA', artist:'femtunyl',
-  durationMs:127000, positionMs:15000, art:1 };
+  durationMs:149000, positionMs:15000, art:1 };
 const server = createServer((req,res) => {
   const [path,q=''] = req.url.split('?');
   const send = (type,data) => { res.setHeader('content-type',type); res.end(data); };
   const json = data => send('application/json',JSON.stringify(data));
   if (path === '/api/log') return json({entries:[]});
   if (req.method !== 'GET') { res.writeHead(405); return res.end(); }
-  if (path === '/api/art') return send('image/jpeg',Buffer.from(cover,'base64'));
+  if (path === '/api/art') return send('image/webp',cover);
   if (path === '/api/now') return json(track);
   if (path === '/api/settings') return json({});
   if (path === '/api/presets') return json({format:'tunatoast-presets',v:1,presets:[]});
@@ -26,7 +26,7 @@ const server = createServer((req,res) => {
     if (/^\/fonts\/file\/[a-zA-Z0-9_/-]+\.woff2$/.test(path))
       return send('font/woff2',readFileSync(APP+'/fonts/files/'+path.slice(12)));
     const file = path === '/visual.html' ? ROOT+'/tests/visual/visual.html' : publicFile(path);
-    if (file) return send(file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'application/javascript',readFileSync(file));
+    if (file) return send(file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.css')?'text/css':'application/javascript',readFileSync(file));
   } catch (e) { console.warn(path,e.message); }
   res.writeHead(404); res.end();
 });

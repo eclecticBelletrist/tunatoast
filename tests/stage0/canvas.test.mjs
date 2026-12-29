@@ -153,7 +153,7 @@ const Q = JSON.parse(await ev(`(async () => { const sl = (ms) => new Promise(r =
   out.shown = !!rb && !rb.hidden; rb.click(); await sl(200); out.back = S.width === base; out.hidden = rb.hidden;
   return JSON.stringify(out); })()`));
 check('a changed setting shows a way back and goes back to the template', Q.shown && Q.back && Q.hidden, JSON.stringify(Q));
-await ev(`set({ titleSize: 72, artistSize: 72, lineHeight: 2, maxLines: 4, width: 420, textFit: 'wrap' }); send({ type: 'track', index: 1 })`);
+await ev(`set({ titleSize: 72, artistSize: 72, lineHeight: 2, maxLines: 4, width: 420, textFit: 'wrap' }); send({ type: 'track', index: 19 })`);
 await sleep(1300);
 check('wrapping a long song keeps the artist and fits the source', await ev(`(() => {
   const d = frame.contentDocument, a = d.querySelector('#toast .a');

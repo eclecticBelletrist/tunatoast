@@ -12,7 +12,7 @@ const ff = process.env.FFMPEG || 'ffmpeg';
 if (spawnSync(ff,['-version']).status!==0) throw Error('Set FFMPEG to ffmpeg with libx264');
 const out=args.out, fps=25, step=1000/fps;
 const hash=file=>createHash('sha256').update(readFileSync((file.startsWith('tests/')?ROOT:APP)+'/'+file)).digest('hex');
-const files=['settings.html','settings.css','settings-data.js','settings-controls.js','settings-templates.js','settings-save.js','settings-preview.js','settings-tools.js','settings-report.js','settings-main.js','toast.html','presets.js','look.js','demo-covers.js','fonts.js','tests/visual/visual.html','tests/visual/server.mjs','tests/visual/run.mjs'];
+const files=['settings.html','settings.css','settings-data.js','settings-controls.js','settings-templates.js','settings-save.js','settings-preview.js','settings-tools.js','settings-report.js','settings-main.js','toast.html','presets.js','look.js','demo-tracks.js','fonts.js','tests/visual/visual.html','tests/visual/server.mjs','tests/visual/run.mjs'];
 const hashes=Object.fromEntries(files.map(f=>[f,hash(f)]));
 const before=args.before && JSON.parse(readFileSync(join(args.before,'run.json')));
 mkdirSync(out);
@@ -69,7 +69,7 @@ try {
     ['simple'],['paper','[data-bg=paper]'],['checker','[data-bg=checker]'],['graphite','[data-bg=plan]'],
     ['guides','#guides'],['no-guides','#guides'],['actual','#actualSize'],['fit','#actualSize'],
     ['expert','[data-expert="1"]'],['qr','[data-focus=card]'],['toast','[data-focus=toast]'],
-    ['tracks','#track>button'],['long','#track .pop button:nth-of-type(2)'],
+    ['tracks','#track>button'],['long','#track .pop button:nth-of-type(20)'],
     ['narrow',null,960,640],['small',null,320,568],['restored',null,1440,900]
   ];
   for(const [name,selector,width,height] of steps){

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>TunaToast</title>
 <!-- the preview's covers: asked for before everything else, so the first track does not wait for them -->
-<script>if (/[?&]demo\b/.test(location.search) || (location.protocol === 'file:' && !window.obsstudio)) { const sc = document.createElement('script'); sc.src = 'demo-covers.js'; window.coversReady = new Promise((done) => { sc.onload = sc.onerror = done; }); document.head.append(sc); }</script>
+<script>if (/[?&]demo\b/.test(location.search) || (location.protocol === 'file:' && !window.obsstudio)) { const sc = document.createElement('script'); sc.src = 'demo-tracks.js'; window.tracksReady = new Promise((done) => { sc.onload = sc.onerror = done; }); document.head.append(sc); }</script>
 <style>
   html.only-card #toast, html.only-toast #card { display: none !important; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
@@ -2223,21 +2223,17 @@ async function poll() {
 addEventListener('resize', () => { if (pollTimer) { clearTimeout(pollTimer); poll(); } });
 
 // ---- demo mode
-// real tracks with their sleeves (demo-covers.js, loaded only for the preview); no cover, artist or length = a Spotify Free ad
-const DEMO_TRACKS = [
-  { title: 'TUNAMATICA', artist: 'femtunyl', durationMs: 127000, cv: 'w' },
-  { title: 'song for my lost coast friends', artist: 'shellcasting', durationMs: 142000, cv: 's' },
-  { title: '≋≋🐟≋ ⟁⍜⋔⊙̴̛ ░▒▓ ⎋ⁱ≮⟆⟟🍞', artist: 'femtunyl', durationMs: 111000, cv: 'q' },
-  { title: 'Can! Pow! Tuna!', artist: 'Insane Clown Poisson', durationMs: 158000, cv: 'a' },
-  { title: 'Рекламная пауза', artist: '', durationMs: 0, cover: '' },
-];
-// the covers arrive as a script (see the head): tracks wait for it, or the first one would start without a picture
-const coversReady = window.coversReady || Promise.resolve();
+// the tracks arrive as a script (see the head): demo-tracks.js, shared with the list of the editor
+const tracksReady = window.tracksReady || Promise.resolve();
 let demoIndex = -1;
 function demoNext(index) {
-  demoIndex = Number.isInteger(index) ? index % DEMO_TRACKS.length : (demoIndex + 1) % DEMO_TRACKS.length;
-  const t = DEMO_TRACKS[demoIndex];
-  coversReady.then(() => onTrack({ ...t, cover: t.cover ?? (window.DEMO_COVERS || {})[t.cv] ?? '', key: 'demo' + demoIndex + ':' + Date.now(), positionMs: 15000, playing: true }));
+  tracksReady.then(() => {
+    const all = window.DEMO_TRACKS;
+    if (!all) return;
+    demoIndex = (Number.isInteger(index) ? index : demoIndex + 1) % all.length;
+    const t = all[demoIndex];
+    onTrack({ ...t, cover: t.cover && `covers/${t.cover}.webp`, key: 'demo' + demoIndex + ':' + Date.now(), positionMs: 15000, playing: true });
+  });
 }
 function demoLoop() {
   demoNext();
