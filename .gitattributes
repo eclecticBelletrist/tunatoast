@@ -2,6 +2,8 @@
 *.cmd text eol=crlf
 *.woff2 binary
 tests export-ignore
+# the pictures of the README: GitHub shows them from the repository, the archive of a release does without
+docs export-ignore
 CLAUDE.md export-ignore
 manifest.json export-ignore
 .gitattributes export-ignore

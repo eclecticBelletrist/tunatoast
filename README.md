@@ -5,182 +5,299 @@
 </picture>
 </h1>
 
-Плашка «Сейчас играет» для OBS: название трека, исполнитель и обложка из Spotify на Windows. Работает на Spotify Free: Premium, вход в аккаунт со стороны TunaToast и ключи разработчика не нужны.
+<p align="center">Shows your viewers what is playing in your Spotify: title, artist and cover. For OBS on Windows.</p>
 
-TunaToast не связан с плагином Tuna для OBS.
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
-Нужны Windows 10 или 11, OBS 28 и новее и приложение Spotify. Веб-плеер в браузере не подходит. OBS 28.0 не загружает скрипт из папки с русскими буквами в пути: для него положите TunaToast в папку с путём латиницей, например `C:\TunaToast`. В OBS с 28 по 29.0 горячие клавиши срабатывают с задержкой до полсекунды. Если пульт внутри OBS открылся со страницей ошибки (сервер ещё не успел запуститься), нажмите на ней ссылку повтора.
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="docs/hero.avif">
+    <img src="docs/hero.webp" width="800" alt="The OBS window. The TunaToast dock is pulled out of its panel next to the toast: “Next” is pressed three times, the toast is hidden and shown, the QR card comes out and goes">
+  </picture>
+</p>
 
-## Установка
+<p align="center">The dock inside OBS skips the track, hides the toast and brings up the QR card.</p>
 
-1. Перед распаковкой откройте свойства скачанного архива (правая кнопка → «Свойства»), внизу отметьте «Разблокировать» и нажмите «ОК»; если такой галочки нет, пропустите. Распакуйте архив целиком в постоянную папку, например `Документы\TunaToast`: из открытого архива не запускайте.
-2. В OBS откройте «Сервис → Скрипты» (Tools → Scripts), нажмите «+» и выберите `tunatoast.lua` из этой папки.
-3. В окне скрипта нажмите «Добавить тост в сцену» и поставьте источник в кадре мышью, где нужно. Тост сразу покажется для примера, даже без трека: появится три раза и постоит 15 секунд. Кнопка «Показать тост для примера» повторит это. «Показать тост» в пульте и горячая клавиша просто показывают тост один раз на время показа из настроек; если трека нет, а эфира и записи тоже, в нём будет название для примера. Виртуальная камера считается эфиром. Во время эфира и записи после «Добавить» пример не показывается, а по кнопке тост появляется один раз. Сторону появления TunaToast выбирает сам, по ближайшему краю кадра: прижмите источник к краю вплотную, и тост будет выезжать из-за него. Если передвинуть источник во время примера, тост появится ещё раз, уже с новой стороны. Потом нажмите «Открыть настройки».
-4. Включите трек в Spotify.
+- Works with free Spotify. No Premium, no signing in through TunaToast, no developer keys.
+- Needs Windows 10 or 11, OBS 28 or newer and the Spotify desktop app. The web player will not do.
+- **The interface is in Russian only.** This page translates every button you need.
+- Free, open source.
 
-Что увидите: тост появляется при смене трека, держится 6 секунд и уходит. Пока ничего не переключается, на экране пусто, это не поломка. Изменить это можно в разделе «Когда показывать».
+**[Install](#install)** · [Templates](#templates) · [QR card](#qr-card) · [Not working?](#not-working)
 
-Сервер TunaToast запускается вместе с OBS сам, без окна, и закрывается вместе с OBS.
+## Install
+
+1. **Download the archive:** on this page press “Code”, then “Download ZIP”.
+2. **Unblock it:** right-click the archive → Properties, tick “Unblock” at the bottom, press OK. No such box, skip this step.
+3. **Extract the whole archive** to a permanent folder, for example `Documents\TunaToast`. Do not run it from inside the archive.
+4. **Add the script:** in OBS open Tools → Scripts, press “+” and pick `tunatoast.lua` from that folder.
+5. **Add the toast:** in the script window press “Добавить тост в сцену” (Add the toast to the scene). A sample shows up even when no music is playing.
+6. **Put it in place:** drag the source to a corner of the frame.
+7. **Play a track in Spotify.**
+
+You should see: the toast comes when the track changes, stays for 6 seconds and leaves. While the track stays the same the screen is empty, and that is not a fault. You can change this under “Когда показывать” (When to show).
+
+The TunaToast server starts with OBS, without a window, and closes with it.
 
 <details>
-<summary>Без скрипта OBS (Streamlabs Desktop, Meld)</summary>
+<summary>What the sample does and how to choose the place</summary>
 
-Запустите `start.cmd` и не закрывайте его окно. Добавьте источник «Браузер» с адресом `http://127.0.0.1:8787/toast.html?only=toast`, размер 640 × 260. QR-карточка — второй такой источник: `http://127.0.0.1:8787/toast.html?only=card`, 640 × 520. Настройки открываются по адресу `http://127.0.0.1:8787/`.
+After “Добавить тост в сцену” the toast comes three times and stays for 15 seconds. “Показать тост для примера” (Show a sample) repeats that. If you move the source meanwhile, the toast comes once more, in its new place.
 
-Windows может спросить про запуск `start.cmd` или показать «Система Windows защитила ваш компьютер»: файл не подписан. Нажмите «Запустить», а во втором случае «Подробнее → Выполнить в любом случае». Если кнопки запуска нет и есть только «ОК», это Smart App Control: закройте окно, отметьте «Разблокировать» в свойствах `start.cmd` и запустите снова. Весь код открыт и лежит в этой папке.
+While you stream or record, adding the toast shows no sample, and the button shows it once. The virtual camera counts as being live.
 
-Горячих клавиш в этом режиме нет: их регистрирует скрипт OBS. То же в коллекции сцен, к которой скрипт не добавлен: список скриптов у каждой коллекции свой.
+TunaToast picks the side by the nearest edge of the frame. Put the source right against the edge, and a toast that slides in will come from behind it.
 
 </details>
 
-### Что он трогает
+<details>
+<summary>OBS 28 and 29.0</summary>
 
-- Слушает только `127.0.0.1:8787`. Изменения настроек принимает только со своих страниц.
-- Пишет в `%APPDATA%\obs-studio\tunatoast`: настройки, свои шаблоны, их резервные копии, кэш шрифтов, `now-playing.txt`, а если сервер упал, `server-error.log` с причиной.
-- Все шрифты из списка в редакторе лежат в комплекте. Скачивать из Google Fonts программа станет только шрифт, которого в комплекте нет. Со Spicetify крупная обложка берётся с серверов Spotify. Телеметрии нет.
-- Проверка новой версии в этой сборке выключена.
+- OBS 28.0 does not load a script from a path with Cyrillic letters. Use a folder like `C:\TunaToast`.
+- In OBS 28 to 29.0 hotkeys act with a delay of up to half a second.
 
-Как удалить, написано в разделе [«Обновление и удаление»](#обновление-и-удаление).
-
-## Настройка вида
-
-Редактор открывается кнопкой «Открыть настройки» в окне скрипта. В нём живое превью. Чтобы изменения дошли до тоста в OBS, нажмите «Применить в OBS» (Ctrl+S); перезапускать ничего не нужно. Кнопки под превью управляют только превью.
-
-Режим «Просто» показывает главное: от какого края выезжать, цвет, шрифт, когда показывать, карточку. Режим «Всё» открывает остальные настройки, поиск по ним и сворачивание разделов.
-
-На холсте видны тост и QR-карточка: рядом, а если так они выходят мельче (длинный тост, узкое окно) — друг под другом. Исходные области источников в OBS — 640 × 260 и 640 × 520 соответственно; их показывает кнопка «Направляющие». Ползунок «Размер» меняет плашку целиком (ниже 100% название и исполнитель перестают мельчать на 12 px), и скрипт OBS после «Применить в OBS» сам меняет под неё рамку источника тоста, удерживая её у тех же краёв кадра. Рамку, размер которой вы задали сами, скрипт не трогает; без скрипта поменяйте ширину и высоту источника вручную: их показывает кнопка «Подключить». Кнопка «1:1» переключает между натуральной величиной и вписыванием в окно. Если в OBS вы поменяли размер страницы, обрезали источник или изменили его масштаб, превью об этом не узнает. Проверяйте результат в сцене OBS.
-
-Кнопки рядом меняют фон превью. Можно выбрать графитовый или светлый фон, шахматку, яркий перелив или свой цвет. Фон и направляющие не попадут в эфир. Кнопка «Направляющие» показывает источники в тех же пропорциях, что в OBS: размер источника и в скобках размер тоста или карточки в пикселях, их место внутри и откуда они выезжают; пока держите пробел, они спрятаны.
-
-В «Направляющих» знаки вокруг тоста и карточки показывают, как они появляются, а пунктир — как тост уходит «дальше по ходу». Нажмите на сам объект, чтобы повторить его анимацию. «Повторить анимацию» запускает оба объекта. С Shift движение замедляется вчетверо. Пауза между выходом и входом в превью длится полсекунды. Длинный трек поможет проверить переносы, а пример рекламы показывается даже при скрытой в эфире рекламе.
-
-Перетащите источник в OBS на нужное место. Сторона появления «Авто» смотрит, у какого края кадра стоит источник, и меняется вместе с ним, в том числе от сцены к сцене. В углу тост выезжает сбоку. Если источник не прижат к краю, вместо выезда будет короткий сдвиг с проявлением: иначе плашку обрезало бы посреди картинки. Рядом с выбором стороны нарисован кадр OBS: видно, где стоит источник и с какого края придёт тост. Сторона, выбранная вручную, исполняется всегда. «Авто» включено в новых установках, в старых настройках остаётся прежняя сторона. Для «Авто» нужен скрипт OBS, без него тост появляется справа.
-
-По умолчанию тост прижат к тому краю источника, с которого выезжает. В режиме «Всё» положение и сторона выбираются отдельно.
-
-«Плавность движения» в режиме «Всё»: 30 кадров в секунду (по умолчанию) или 60. Она касается того, что движется, пока тост на экране: бегущей строки, пластинки, волны, фонов. Появление и уход всегда плавные. 60 кадров видны, только если в OBS тоже стоит 60, и сильнее нагружают компьютер.
-
-«Куда уходит» в режиме «Всё» решает, как тост исчезает. «Обратно»: туда, откуда пришёл. «Дальше по ходу»: продолжает то же движение и растворяется; источник для этого растягивать не нужно.
-
-«Отменить» и «Вернуть» (Ctrl+Z, Ctrl+Shift+Z) шагают по правкам. Если значение отличается от шаблона, рядом с ним при наведении появляется стрелка «Вернуть как в шаблоне». Числа меняются стрелками клавиатуры (Shift: ×10) или перетаскиванием за значок или подпись слева от числа.
-
-### Шаблоны
-
-Кнопка с иконкой стиля вверху открывает всплывающую панель шаблонов; при наведении на шаблон превью показывает его, не применяя.
-
-- **Готовые.** Спокойный, Плеер, Стекло, Без фона, Строка, Титры, В цвет обложки, Газета, Неон, Бунт, Комикс, Беллетрист, Матч, Пиксели, Код.
-- **Мои.** «Сохранить как шаблон» добавляет ваш вид в этот раздел. В меню «⋯» на миниатюре можно обновить шаблон, переименовать его, экспортировать или удалить. Удаление можно отменить, пока открыта панель шаблонов и не было другого действия с шаблонами.
-- **Своё остаётся.** Свой текст надписи и загруженные картинки не пропадают при смене шаблона: шаблон решает, есть ли надпись и картинка и как они выглядят.
-- **Файлы.** «Экспорт» сохраняет все свои шаблоны одним файлом. «Импорт» или перетаскивание файла на панель добавляет их обратно; подходит и обычный `settings.json`. Из файла берутся только известные тосту настройки. Ссылка для QR, тексты карточки, названия сцен, свой текст надписи и свои картинки в экспорт не попадают.
-
-### Цвета
-
-Клик по цветному квадрату открывает палитру: поле насыщенности и яркости, оттенок, код HEX, цвета текущего стиля и до 14 недавних. Пипетка берёт цвет с экрана, если браузер это умеет (Chrome, Edge, Brave). Недавние цвета хранятся в браузере.
-
-Режим «Авто» у текста меняет цвет на чёрный или белый, если он сливается с заливкой, обводкой или подложкой.
-
-### Когда показывать
-
-- При смене трека, свернуть в мини, притушить, всегда или только по горячей клавише.
-- Дополнительно: после долгой паузы, по таймеру, на середине трека длиной от двух минут, в начале эфира, при выходе сцены в эфир.
-- Не показывать на тихих сценах или вне эфира, прятать на паузе.
-- Имя тихой сцены пишется целиком. `Игра*` значит все сцены, что начинаются на «Игра».
-- Реклама Spotify прячется; это галочка «Рекламу Spotify» в разделе «Не показывать».
-
-### QR-карточка
-
-QR ведёт на вашу ссылку, а со Spicetify ещё и на играющий трек, альбом или исполнителя. Свою ссылку нужно вписать в настройках: пока её нет, карточка в эфире не появляется.
-
-Карточка — отдельный источник OBS: кнопка «Добавить QR-карточку в сцену» в окне скрипта. Если ссылки ещё нет, а эфира и записи тоже, карточка на 15 секунд покажется с примером кода. Как только источник добавлен, карточка висит всегда, кроме тихих сцен, вне эфира и записи (если включено «Вне эфира и записи») и пока Spotify не отдал ссылку, когда QR ведёт на него. Чтобы она появлялась только по клавише или из пульта, укажите конечную длительность в поле «Висит». Для повторов дополнительно задайте интервал в поле «Повторять каждые». При «всегда» карточка останется после первого показа. Без расписания ручное скрытие такой карточки действует до перезагрузки источника. С галочкой «Только вместе с тостом» карточка появляется и уходит вместе с тостом, расписания у неё нет, а «Висит» действует только на показ клавишей и из пульта.
-
-Шесть видов: как плашка, билет, наклейка, без фона, уголки, капсула. Цвета и шрифты текста по умолчанию берутся у тоста, для карточки их можно задать отдельно. В капсуле с текстом размер самого кода составляет 60% от выбранного. У QR выбор стороны выезда меняет и край, у которого остаётся карточка; «Авто» берёт её по месту источника в кадре. Рядом с выбором нарисован кадр OBS с местами обоих источников.
-
-Если с «Авто» поставить карточку и тост в одно место, они его поделят: карточка стоит на линии тоста, при его появлении отодвигается к середине кадра и потом возвращается. Когда вдвоём в источник карточки они не помещаются, карточка прячется, пока виден тост; если тост на экране постоянно, она остаётся на месте. Сторона, выбранная вручную, это отключает.
-
-## Управление из OBS
-
-- **Горячие клавиши:** «Настройки → Горячие клавиши» (Settings → Hotkeys), поиск «TunaToast». Сами они не назначены, назначьте нужные. Тост (показать, спрятать, переключить, закрепить), карточка, пауза, следующий и предыдущий трек, лайк. Клавиши Spotify работают, пока в OBS есть источник с тостом. «Спрятать» действует до следующего трека.
-- **Пульт внутри OBS:** «Док-панели → Пользовательские док-панели браузера» (Docks → Custom Browser Docks), адрес `http://127.0.0.1:8787/dock` (его можно скопировать в окне скрипта, поле «Адрес пульта»). Пульт показывает трек с обложкой, а со Spicetify и следующий из очереди («Далее», только в пульте, в эфире его нет), кнопки Spotify, кнопки тоста и карточки, закрепление и строки о том, почему тост или карточка сейчас видны или нет. Шестерёнка вверху открывает редактор отдельным окном. Нажмите на название трека, чтобы прочитать его целиком. На небольшой высоте обычные сообщения свёрнуты под кнопкой «Состояние». Кнопка меняется сразу после нажатия, а «Назад» и «Дальше» светятся, пока трек не сменится. Пульт пишет, только если что-то не вышло.
-- **Журнал:** кнопка «Журнал» в настройках показывает события за 15 минут; в скачанном файле есть ещё все ошибки и счётчик рекламы с запуска сервера.
-
-## Spicetify (необязательно)
-
-Если у вас стоит [Spicetify](https://spicetify.app), расширение `tunatoast-spicetify.js` берёт данные прямо из Spotify. Тогда появляются:
-
-- точная позиция трека;
-- надёжное распознавание рекламы;
-- крупная обложка;
-- ссылки на трек, альбом и исполнителя для QR;
-- лайк горячей клавишей;
-- следующий трек из очереди в пульте.
-
-Установка: откройте в Spotify вкладку Marketplace, найдите TunaToast и нажмите Install. Обновляется расширение само. Если вкладки нет, [установите Marketplace](https://spicetify.app/docs/customization/marketplace).
+</details>
 
 <details>
-<summary>Без Marketplace</summary>
+<summary>Without the OBS script (Streamlabs Desktop, Meld)</summary>
 
-Положите `tunatoast-spicetify.js` из папки `spicetify` в папку `Extensions` (она внутри папки, которую открывает команда `spicetify config-dir`) и выполните в PowerShell:
+TunaToast has not been tested in these programs. This way is for any program that has a browser source:
+
+1. Run `start.cmd` and keep its window open.
+2. Add a browser source with the address `http://127.0.0.1:8787/toast.html?only=toast`, size 640 × 260.
+3. For the QR card add another one: `http://127.0.0.1:8787/toast.html?only=card`, size 640 × 520.
+4. The settings are at `http://127.0.0.1:8787/`.
+
+Windows may ask about `start.cmd` or say “Windows protected your PC”: the file is not signed. Press “Run”, or in the second case “More info → Run anyway”. If there is only “OK”, it is Smart App Control: close the window, tick “Unblock” in the properties of `start.cmd` and run it again.
+
+There are no hotkeys in this mode: the OBS script registers them. The same goes for a scene collection without the script: every collection has its own list of scripts.
+
+</details>
+
+## Templates
+
+There are 15 templates: Спокойный (Calm), Плеер (Player), Стекло (Glass), Без фона (No background), Строка (Line), Титры (Credits), В цвет обложки (Cover colour), Газета (Newspaper), Неон (Neon), Бунт (Riot), Комикс (Comic), Беллетрист (Belletrist), Матч (Match), Пиксели (Pixels), Код (Code).
+
+<p align="center">
+  <img src="docs/wall.webp" width="800" alt="The templates in rows: different colours, fonts, covers and progress bars">
+</p>
+
+## Changing the look
+
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="docs/editor.avif">
+    <img src="docs/editor.webp" width="720" alt="The TunaToast editor: templates are tried on, the Comic one is picked, the preview background and the fill colour are changed, “Apply in OBS” is pressed">
+  </picture>
+</p>
+
+<p align="center">Pick a template, change the colour, press “Применить в OBS” (Apply in OBS).</p>
+
+In the script window press “Открыть настройки” (Open settings): an editor with a live preview opens in your browser. Changes reach OBS after “Применить в OBS” (`Ctrl+S`), and nothing has to be restarted.
+
+- **“Просто” (Simple):** template, side, when to show, size, cover, progress bar, fonts, colours and the QR card.
+- **“Всё” (Everything):** all the other settings, search and folding sections.
+
+<details>
+<summary>Your own templates</summary>
+
+- Hover over a template, and the preview shows it without applying.
+- “Сохранить как шаблон” (Save as a template) puts your look under “Мои” (Mine). The “⋯” menu on its thumbnail updates, renames, exports or deletes it. A deletion can be undone while the template panel is open and nothing else has been done to the templates.
+- Your own header text and uploaded pictures survive a change of template: the template decides whether there is a header or a picture and how it looks.
+- “Экспорт” (Export) saves all your templates to one file. “Импорт” (Import) or dropping the file on the panel brings them back; a plain `settings.json` works too. Only settings the toast knows are taken from a file.
+- The QR link, the card texts, scene names, your header text and your pictures are not exported.
+
+</details>
+
+<details>
+<summary>When to show</summary>
+
+| Option | What happens |
+|---|---|
+| Смена (Change) | comes when the track changes, then leaves |
+| До обложки (To the cover) | then folds down to the cover and stays |
+| Тускло (Dim) | then stays half-transparent |
+| Всегда (Always) | stays while music plays |
+| По клавише (By hotkey) | never comes by itself |
+
+- Also: after a long pause, on a timer, halfway through a track of two minutes or longer, when the stream starts, when a scene goes live.
+- It can stay away on quiet scenes and off air, and hide on pause.
+- A quiet scene is written with its full name. `Game*` means every scene that starts with “Game”.
+- Spotify ads are hidden: the box “Рекламу Spotify” (Spotify ads) under “Не показывать” (Do not show).
+- “Если не успевает” (If there is not enough time) is for a long title that cannot scroll to its end: keep the toast longer (up to twice the set time), scroll faster or leave it as is.
+
+</details>
+
+<details>
+<summary>Place, side and size</summary>
+
+- **The side “Авто” (Auto)** follows the edge of the frame the source stands at, from scene to scene too. In a corner the toast slides in from the side. If the source is not at an edge, there is a short shift with a fade instead. A small drawing of the OBS frame next to the choice shows where the source is and which edge the toast comes from.
+- A side chosen by hand is always obeyed. “Авто” is on in new installations; older settings keep their side. It needs the OBS script: without it the side is the right one.
+- By default the toast is held to the same side of its source. In “Всё” the position and the side are set separately.
+- **“Размер” (Size)** scales the whole toast (below 100% the title and artist stop shrinking at 12 px). After “Применить в OBS” the script resizes the source and keeps it at the same edges. It leaves a size you set by hand alone. Without the script change the width and height yourself: “Подключить” (Connect) shows them.
+- **“Куда уходит” (Where it leaves)** in “Всё”: “Обратно” (Back) or “Дальше по ходу” (Onward), the same movement with a fade. The source does not need to be stretched for it.
+- **“Плавность движения” (Smoothness)** in “Всё”: 30 frames a second (default) or 60. It is about scrolling text, the record, the wave and backgrounds. Coming and leaving are always smooth. 60 shows only if OBS runs at 60 too, and loads the computer more.
+
+</details>
+
+<details>
+<summary>The preview</summary>
+
+- The canvas shows the toast and the QR card: side by side, or one under the other if that makes them larger. Click either to replay its animation; “Повторить анимацию” (Replay) plays both, with `Shift` four times slower. The pause between leaving and coming is half a second in the preview.
+- “Направляющие” (Guides) show the sources in the same proportions as in OBS (640 × 260 and 640 × 520), the size of the toast and the card, their place inside and where they come from. A dashed line shows leaving “onward”. Hold the space bar to hide the guides.
+- “1:1” switches between the real size and fitting the window. If you crop or scale the source in OBS, the preview does not know: check in the scene.
+- The preview background: graphite, light, checkerboard, a bright gradient or your own colour. The background, the guides and the buttons under the preview do not affect the stream.
+- Among the samples are a long track, to check how text wraps, and an ad: it is shown even if ads are hidden on air.
+
+</details>
+
+<details>
+<summary>Colours and editing</summary>
+
+- Click a colour square for the palette: saturation and brightness, hue, HEX, the colours of the current style and up to 14 recent ones (kept in the browser). The eyedropper takes a colour from the screen if the browser can (Chrome, Edge, Brave).
+- “Авто” for text turns it black or white when it blends into the fill, outline or backing.
+- Undo and redo: `Ctrl+Z` and `Ctrl+Shift+Z`. If a value differs from the template, hovering shows an arrow that puts it back.
+- Change numbers with the arrow keys (`Shift`: ×10) or by dragging the icon on the left.
+
+</details>
+
+## QR card
+
+The QR code leads to your link, and with Spicetify also to the track, album or artist that is playing.
+
+1. In the script window press “Добавить QR-карточку в сцену” (Add the QR card to the scene).
+2. Enter your link in the settings. Until then the card does not show on air.
+
+You should see: the card stays all the time. To make it leave, set “Висит” (Stays); to bring it back, set “Повторять каждые” (Repeat every).
+
+<details>
+<summary>When the card shows, its look and place</summary>
+
+- If there is no link yet and you are off air, the card shows a sample code for 15 seconds after it is added.
+- The card is hidden by a quiet scene, by “Вне эфира и записи” (Off air), and when the QR leads to Spotify but Spotify has given no link.
+- To show the card only by hotkey or from the dock, set “Висит” and no repeat. With “всегда” (always) the card stays after it is first shown. Without a schedule, hiding such a card by hand lasts until the source reloads.
+- “Только вместе с тостом” (Only with the toast): the card comes and leaves with the toast and has no schedule; “Висит” then only counts for showing it by hotkey or from the dock.
+- Six looks: like the toast, ticket, sticker, no background, corners, capsule. Colours and fonts come from the toast unless you set your own. In a capsule with text the code is 60% of the chosen size.
+- The side of the card also sets the edge it stands at. “Авто” takes it from the place of the source in the frame.
+- With “Авто”, a card and a toast put in the same place share it: the card moves towards the middle while the toast is there, then returns. If both do not fit, the card hides while the toast is visible; if the toast is always there, the card stays where it is. A side chosen by hand turns this off.
+
+</details>
+
+## Control from OBS
+
+- **Hotkeys:** Settings → Hotkeys, search for “TunaToast”. There are the toast (show, hide, toggle, pin), the card, pause, next and previous track, like. None is assigned at first. The Spotify keys work while OBS has a source with the toast. “Hide” lasts until the next track.
+- **A dock inside OBS:** Docks → Custom Browser Docks, address `http://127.0.0.1:8787/dock`. You can copy it from the field “Адрес пульта” (Dock address) in the script window.
+
+<details>
+<summary>What the dock and the journal show</summary>
+
+- The dock shows the track with its cover, buttons for Spotify, the toast and the card, pinning, and says why the toast or the card is visible or not. With Spicetify it also shows the next track, which never goes on air.
+- A button changes as soon as it is pressed; “previous” and “next” glow until the track changes. The dock writes a message only when something fails.
+- The gear opens the editor in a window of its own. Click the track title to read all of it. When the dock is low, ordinary messages are folded under “Состояние” (Status).
+- “Показать тост” (Show the toast) in the dock and the hotkey show the toast once, for the time in the settings. If there is no track and you are off air, it carries a sample title.
+- “Журнал” (Journal) in the settings shows the last 15 minutes. The downloaded file also has all errors and a count of ads since the server started.
+
+</details>
+
+## Spicetify (optional)
+
+Without Spicetify TunaToast reads the track from Windows. If you have [Spicetify](https://spicetify.app), the extension takes the data straight from Spotify and adds:
+
+- the exact position in the track;
+- reliable detection of ads;
+- a large cover;
+- links to the track, album and artist for the QR code;
+- liking a track by hotkey;
+- the next track in the dock.
+
+To install it, open the Marketplace tab in Spotify, find TunaToast and press Install. The extension updates itself. If there is no such tab, [install Marketplace](https://spicetify.app/docs/customization/marketplace).
+
+<details>
+<summary>Without Marketplace, and after Spotify updates</summary>
+
+Put `tunatoast-spicetify.js` from the `spicetify` folder into the `Extensions` folder (inside the folder that `spicetify config-dir` opens) and run in PowerShell:
 
 ```
 spicetify config extensions tunatoast-spicetify.js
 spicetify apply
 ```
 
-Если Spicetify ответит, что нужна резервная копия, выполните `spicetify backup apply`. Такая копия сама не обновляется: после обновления TunaToast замените файл и повторите `spicetify apply`. Ставить её вместе с расширением из Marketplace не нужно.
+If Spicetify says it needs a backup, run `spicetify backup apply`. A copy installed by hand does not update itself: after updating TunaToast replace the file and run `spicetify apply` again. You do not need it together with the one from Marketplace.
+
+Every Spotify update wipes the changes made by Spicetify. Start Spotify with `spicetify auto` (in the shortcut, instead of the path to Spotify): it applies Spicetify when needed. If Spicetify does not support your version of Spotify yet, TunaToast switches to Windows by itself; the QR links, liking and exact ad detection are gone until then.
 
 </details>
 
-Каждое обновление Spotify стирает правки Spicetify. Чтобы не возиться с этим вручную, запускайте Spotify командой `spicetify auto` (в ярлыке вместо пути к Spotify): она сама применяет Spicetify, когда нужно. Если Spicetify ещё не поддерживает вашу версию Spotify, ничего страшного: TunaToast работает через Windows, пропадают только ссылки для QR, лайк и точное распознавание рекламы.
+## Data for bots
 
-Без Spicetify TunaToast читает трек из Windows. Если Spicetify отключится, TunaToast переключится на Windows сам.
-
-## Данные для других программ
-
-| Откуда | Что отдаёт |
+| Where | What it gives |
 |---|---|
-| `http://127.0.0.1:8787/api/song` | строка «Исполнитель — Название», со Spicetify ещё и ссылка |
-| `http://127.0.0.1:8787/api/now` | всё состояние в JSON |
-| `%APPDATA%\obs-studio\tunatoast\now-playing.txt` | файл для источника «Текст», обновляется при смене трека |
+| `http://127.0.0.1:8787/api/song` | artist and title in one line, with Spicetify also the link |
+| `http://127.0.0.1:8787/api/now` | the whole state as JSON |
+| `%APPDATA%\obs-studio\tunatoast\now-playing.txt` | a file for a text source, updated when the track changes |
 
-`/api/song` подходит для команды `!song` в локальных ботах, например Streamer.bot или Mix It Up. Облачные боты (Nightbot, StreamElements) до вашего компьютера не достают.
+`/api/song` suits a `!song` command in bots on the same computer, such as Streamer.bot or Mix It Up. Cloud bots (Nightbot, StreamElements) cannot reach it.
 
-## Если не работает
+## What it touches and what it cannot do
 
-Откройте настройки и нажмите «Журнал»: там видно, что нашёл сервер и почему тост спрятан. Кнопка «Скачать» сохраняет журнал в файл, его удобно прислать.
+- It listens only on `127.0.0.1:8787`, that is, on this computer. It accepts changes of settings only from its own pages.
+- It writes to `%APPDATA%\obs-studio\tunatoast`: settings, your templates and their backups, a font cache, `now-playing.txt`, the service files `saved.txt` and `script.json`, and `server-error.log` with the reason if the server crashed.
+- There is no telemetry. The network is used in two cases: a font that is not bundled is downloaded from Google Fonts; the large cover with Spicetify comes from Spotify's servers. Every font in the editor's list is bundled.
+- Checking for a new version is turned off in this build.
+- The interface is in Russian only. There is no macOS or Linux version, and no player other than Spotify is supported.
+- There is one port per computer: two Windows users cannot run TunaToast at the same time.
+- The project is not connected with the Tuna plugin for OBS or with Spotify.
 
-- **«Spotify не найден».** Запустите приложение Spotify (не веб-плеер) и включите любой трек.
-- **Тост в OBS не отвечает.** Проверьте, что источник добавлен и включён. В его свойствах выключите «Отключать источник, когда не видим» (Shutdown source when not visible). Если при смене сцены сбрасывается состояние карточки, проверьте также автоматическое обновление страницы при активации сцены (Refresh browser source when scene becomes active).
-- **Настройки не открываются.** Сервер ещё запускается или не запустился: подождите 15 секунд и обновите страницу. Не помогло: откройте «Сервис → Скрипты» и выберите `tunatoast.lua`, первая строка скажет, работает ли сервер, а если нет, то почему. Без скрипта причина будет в окне `start.cmd`.
-- **Антивирус убрал файл.** В «Безопасности Windows» откройте «Защита от вирусов и угроз → Журнал защиты», выберите запись о файле из папки TunaToast и восстановите его через «Действия». Делайте так, только если архив скачан со страницы проекта. Если файл не вернулся, распакуйте архив заново. Ошибочное срабатывание можно [отправить в Microsoft на проверку](https://www.microsoft.com/en-us/wdsi/filesubmission). В другом антивирусе то же самое делается через его карантин.
-- **В текстовом источнике остался старый трек.** Файл очищается, когда OBS закрывается сам. Если закрыть окно сервера или снять его процесс, текст останется до следующего запуска.
-- **Изменения не дошли до эфира.** Нажмите «Применить в OBS».
-- **Анимация дёргается под игрой.** Видеокарта занята, и OBS не успевает рисовать кадры. Запустите OBS от имени администратора: рывков станет меньше, но не все пропадут. Сервер TunaToast, запущенный из OBS, тоже получит права администратора, а с ним и скрипты из папки TunaToast: любая программа, которая может писать в эту папку, получит те же права.
-- **Тоста не видно.** Он показывается при смене трека на несколько секунд. Ещё его прячут тихая сцена, «Вне эфира и записи», пауза и реклама: причина написана в пульте и в журнале.
-- **Нет QR-карточки.** Добавьте её источник, впишите в настройках ссылку для QR (без неё карточки нет) и проверьте «Висит» и «Повторять каждые», см. «QR-карточка». Ещё её прячут тихая сцена, «Вне эфира и записи» и отсутствие ссылки от Spotify (без Spicetify, в рекламе).
-- **Трек появляется только через 12 секунд.** У записи нет названия альбома, и без Spicetify TunaToast ждёт: не реклама ли это.
-- **Нет обложки.** Spotify отдаёт её не всегда; TunaToast пробует ещё минуту.
-- **Пустой источник с надписью про «Локальный файл».** Снимите галочку «Локальный файл» (Local file) в свойствах источника и укажите адрес `http://127.0.0.1:8787/toast.html?only=toast` (для карточки `?only=card`).
-- **Порт 8787 занят.** Если TunaToast уже запущен (скриптом OBS и одновременно `start.cmd`), достаточно одного. Если порт держит другая программа, закройте её. Порт один на весь компьютер: у двух пользователей Windows одновременно TunaToast работать не будет.
-- **В другой коллекции сцен пусто.** Добавьте скрипт и в неё.
+## Not working?
 
-## Обновление и удаление
+Open the settings and press “Журнал” (Journal): it shows what the server found and why the toast is hidden. To collect everything into one file for the developer, press `F8` or “Сообщить” (Report) at the bottom of the editor: the archive goes to Downloads and is not sent anywhere.
 
-**Обновление:** закройте OBS (и окно `start.cmd`), иначе продолжит работать старый сервер, затем удалите всё из папки программы и распакуйте туда новую версию. Папку не переименовывайте и не переносите: OBS помнит путь к `tunatoast.lua`. Настройки и свои шаблоны останутся, они лежат отдельно.
+- **The toast is not visible.** It shows for a few seconds when the track changes. It is also hidden by a quiet scene, “Вне эфира и записи” (Off air), pause and ads: the dock and the journal say why.
+- **“Spotify не найден” (Spotify not found).** Start the Spotify app (not the web player) and play any track.
+- **Changes did not reach the stream.** Press “Применить в OBS”.
+- **No QR card.** Add its source, enter the link and check “Висит” and “Повторять каждые”.
+- **The settings do not open.** Wait 15 seconds and reload the page. If that does not help, open Tools → Scripts and select `tunatoast.lua`: the first line says whether the server is running, and if not, why. Without the script the reason is in the `start.cmd` window.
+- **Nothing in another scene collection.** Add the script there too.
 
-**Удаление:**
+<details>
+<summary>Rarer cases</summary>
 
-1. Удалите источники TunaToast из сцен, пульт из пользовательских док-панелей и скрипт в «Сервис → Скрипты».
-2. Если ставили расширение Spicetify, удалите его в Marketplace. Если ставили без Marketplace, выполните команды и удалите `tunatoast-spicetify.js` из папки `Extensions`:
+- **The toast in OBS does not respond.** Check that the source is added and visible. In its properties turn off “Shutdown source when not visible”. If the card resets when scenes change, check “Refresh browser source when scene becomes active” too.
+- **The dock opened with an error page.** The server was still starting: click the retry link on it.
+- **A track appears only after 12 seconds.** The recording has no album name, and without Spicetify TunaToast waits to see whether it is an ad.
+- **No cover.** Spotify does not always give one; TunaToast keeps trying for a minute.
+- **The animation stutters under a game.** The graphics card is busy, and OBS has no time to draw frames. Run OBS as administrator: there will be fewer stutters, though some remain. The TunaToast server started from OBS then gets administrator rights too, and so do the scripts in the TunaToast folder: any program that can write to that folder gets the same rights.
+- **The antivirus removed a file.** In Windows Security open “Virus & threat protection → Protection history”, pick the entry about a file from the TunaToast folder and restore it under “Actions”. Do this only if you downloaded the archive from this page. If the file does not come back, extract the archive again. You can [send a false detection to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission). In another antivirus, look in its quarantine.
+- **An old track stays in the text source.** The file is cleared when OBS closes normally. If the server is killed or its window is closed, the text stays until the next start.
+- **An empty source that mentions a local file.** Untick “Local file” in the source properties and enter `http://127.0.0.1:8787/toast.html?only=toast` (for the card `?only=card`).
+- **Port 8787 is taken.** If TunaToast is already running (from the OBS script and from `start.cmd` at once), one is enough. If another program holds the port, close it.
+
+</details>
+
+## Updating and removing
+
+**Updating:** close OBS (and the `start.cmd` window), delete everything in the program folder and extract the new version there. Do not rename or move the folder: OBS remembers the path to `tunatoast.lua`. Your settings and templates stay, they are kept elsewhere.
+
+<details>
+<summary>Removing</summary>
+
+1. Delete the TunaToast sources from your scenes, the dock from Custom Browser Docks and the script from Tools → Scripts.
+2. If you installed the Spicetify extension, remove it in Marketplace. If you installed it by hand, run these commands and delete `tunatoast-spicetify.js` from the `Extensions` folder:
 
    ```
    spicetify config extensions tunatoast-spicetify.js-
    spicetify apply
    ```
 
-3. Закройте OBS. Удалите папку программы и `%APPDATA%\obs-studio\tunatoast`.
+3. Close OBS. Delete the program folder and `%APPDATA%\obs-studio\tunatoast`.
 
-## Лицензии
+</details>
 
-TunaToast распространяется по GNU GPL версии 3 или любой более новой, текст в файле `LICENSE`.
+## Licenses and credits
 
-Чтение медиасессий Windows в `app/server.ps1` основано на коде плагина lingeriegoat/OBSSpotifyPlugin (GPL-2.0 или новее). Шрифты из Google Fonts лежат в `app/fonts` под своими лицензиями (SIL Open Font License 1.1 и Ubuntu Font Licence 1.0), значки в `app/icons.js` взяты из Lucide (ISC), Tabler и Phosphor (MIT), Material Symbols (Apache 2.0). Тексты лицензий и авторы: `app/fonts/LICENSES.md` и `app/licenses/`.
+TunaToast is under the GNU GPL, version 3 or any later version; the text is in [LICENSE](LICENSE).
+
+- Reading Windows media sessions in `app/server.ps1` is based on the code of the plugin lingeriegoat/OBSSpotifyPlugin (GPL-2.0 or later).
+- Fonts from Google Fonts are in `app/fonts` under their own licenses (SIL Open Font License 1.1 and Ubuntu Font Licence 1.0). Icons in `app/icons.js` come from Lucide (ISC), Tabler and Phosphor (MIT) and Material Symbols (Apache 2.0). License texts and authors: [app/fonts/LICENSES.md](app/fonts/LICENSES.md) and [app/licenses](app/licenses).
+- The dock, the toast, the card and the editor in the pictures are recordings of the real programs; the OBS window around them is a screenshot. The landscape with the train, the camera moves and the pointer were added in editing.
+- The tracks in the pictures and among the editor's samples are made-up parodies with pictures of their own.
