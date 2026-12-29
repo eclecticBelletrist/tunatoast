@@ -78,6 +78,8 @@ if IS_WINDOWS then
     int closesocket(uintptr_t s);
     int WSACleanup(void);
     int ioctlsocket(uintptr_t s, long cmd, unsigned long* arg);
+    char* os_quick_read_utf8_file(const char* path);
+    void bfree(void* ptr);
     void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);
   ]]
 end
@@ -87,6 +89,22 @@ local function wide(s)
   local buf = ffi.new("wchar_t[?]", n)
   ffi.C.MultiByteToWideChar(65001, 0, s, -1, buf, n)
   return buf
+end
+
+-- The text of a file, nil when there is none. OBS gives a buffer of its own that the caller has to free, and its Lua binding
+-- copies the text without doing so: at eight looks a second that added up. So here OBS is asked directly.
+local libobs = IS_WINDOWS and ffi.load("obs")
+local function read_file(path)
+  if not libobs then
+    return obs.os_quick_read_utf8_file(path)
+  end
+  local buf = libobs.os_quick_read_utf8_file(path)
+  if buf == nil then
+    return nil
+  end
+  local text = ffi.string(buf)
+  libobs.bfree(buf)
+  return text
 end
 
 -- show: 0 hidden, 1 normal
@@ -215,7 +233,7 @@ end
 -- after the computer sleeps the first one can come before the server's turn.
 local beat_pid, beat_count, moved, still = nil, nil, false, 0
 local function server_stuck()
-  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  local text = read_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
   local pid, count, created = text:match("^(%d+) (%d+) ?(%d*)")
   if pid == nil then
     return nil
@@ -241,7 +259,7 @@ end
 local suspect -- while asking: { pid, h, q, count, looks }
 
 local function beat_of(pid)
-  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  local text = read_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
   local p, count = text:match("^(%d+) (%d+)")
   return tonumber(p) == pid and count or nil
 end
@@ -365,7 +383,7 @@ end
 -- reloads the toast pages once.
 local boot_pid, reloaded = nil, false
 local function heartbeat_pid()
-  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
+  local text = read_file(appdata() .. "/obs-studio/tunatoast/alive.txt") or ""
   return text:match("^(%d+) %d+")
 end
 local function reload_pages()
@@ -642,11 +660,11 @@ local CARD_BOX = { width = 640, height = 520, top = true }
 -- read once for each save the server has marked (saved.txt): the file can hold pictures. No mark yet: nothing to go by, read it
 local look_mark, look_size, look_width
 local function saved_look()
-  local mark = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
+  local mark = read_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
   if mark and mark == look_mark then
     return look_size, look_width
   end
-  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/settings.json")
+  local text = read_file(appdata() .. "/obs-studio/tunatoast/settings.json")
   if not text or not text:match("^%s*{.*}%s*$") then
     return nil
   end
@@ -849,7 +867,7 @@ local NO_SERVER = "Сервер TunaToast не отвечает. Подожди�
 local STARTING = "Запускаем сервер…"
 -- what the server wrote before it quit, if it did so since this script was loaded
 local function failure()
-  local text = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/server-error.log") or ""
+  local text = read_file(appdata() .. "/obs-studio/tunatoast/server-error.log") or ""
   local at, reason
   for stamp, line in text:gmatch("(%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d) ([^\r\n]+)") do
     at, reason = stamp, line
@@ -933,7 +951,7 @@ end
 local LOOK_MS = 120
 local seen_save
 local function follow_save()
-  local mark = obs.os_quick_read_utf8_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
+  local mark = read_file(appdata() .. "/obs-studio/tunatoast/saved.txt")
   if mark and mark ~= seen_save then
     seen_save = mark
     fit_boxes()
