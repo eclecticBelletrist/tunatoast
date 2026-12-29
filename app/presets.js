@@ -279,7 +279,7 @@ const corners = (tl, tr = tl, br = tl, bl = tr) => ({ rTL: tl, rTR: tr, rBR: br,
 window.TOAST_PRESETS = [
   // the safe default: a new installation starts from it
   { id: 'calm', name: 'Спокойный', settings: { ...base, ...corners(28),
-    animVariant: 'plain', animDistance: 16, enterMs: 520, enterCurve: 'out-quart', exitMs: 360, fit: 'hug', width: 430, padding: 12, gap: 14,
+    animation: 'fade', animVariant: 'scale', animDistance: 16, animScale: 0.94, enterMs: 520, enterCurve: 'out-quart', exitMs: 360, fit: 'hug', width: 430, padding: 12, gap: 14,
     bgColor: '#17181c', bgOpacity: 1, borderWidth: 1, borderColor: '#ffffff1f', borderAlign: 'inside', shadowOpacity: 0.4, shadowBlur: 18, shadowY: 6,
     mediaSize: 62, mediaRadius: 20, textColor: '#f6f6f8', subColor: '#b6b9c3', accent: '#f6f6f8', tFont: 'Golos Text', titleSize: 20, tWeight: 600,
     aFont: 'Golos Text', artistSize: 16, progressSize: 3, progressFill: 'cover', cardQR: 150, cardInk: '#0e0e10', cardPaper: '#f4f4f5',
