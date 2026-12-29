@@ -40,11 +40,11 @@ try {
     await t.close(); n++;
   }
   // file mode: the document lives in the browser's storage, so a refused write is a failed save
-  const f = await tab('file://' + APP + '/settings.html', `Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };`);
+  const f = await tab('file://' + APP + '/editor/settings.html', `Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };`);
   await f.ev(`set({ padding: 10 }); save()`); await sleep(500);
   check('file mode, storage refuses: the change stays unsaved', (await f.ev(`dirty`)) === true && /Не сохранилось/.test(await f.ev(`document.getElementById('status').textContent`)), await f.ev(`document.getElementById('status').textContent`));
   await f.close();
-  const g = await tab('file://' + APP + '/settings.html');
+  const g = await tab('file://' + APP + '/editor/settings.html');
   await g.ev(`set({ padding: 11 }); 0`);
   check('file mode: an edit is unsaved', (await g.ev(`dirty`)) === true);
   await g.ev(`save()`); await sleep(500);

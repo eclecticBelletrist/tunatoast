@@ -1,7 +1,7 @@
 <h1 align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="app/logo-wide-dark.svg">
-  <img src="app/logo-wide.svg" alt="TunaToast" width="420">
+  <source media="(prefers-color-scheme: dark)" srcset="app/img/logo-wide-dark.svg">
+  <img src="app/img/logo-wide.svg" alt="TunaToast" width="420">
 </picture>
 </h1>
 

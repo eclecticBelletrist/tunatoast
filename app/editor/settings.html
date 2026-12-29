@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TunaToast — настройки</title>
-<link rel="icon" href="favicon.svg">
+<link rel="icon" href="../img/favicon.svg">
 <link rel="stylesheet" href="/fonts/css?family=Golos+Text:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-<div class="splash" aria-hidden="true"><img src="logo-full.svg" alt=""><b>TunaToast</b><i></i></div>
+<div class="splash" aria-hidden="true"><img src="../img/logo-full.svg" alt=""><b>TunaToast</b><i></i></div>
 <header class="top">
-  <h1><img src="logo.svg" alt="">TunaToast</h1>
+  <h1><img src="../img/logo.svg" alt="">TunaToast</h1>
   <div class="sel pbtnwrap" title="Шаблоны"><button id="presetBtn" class="pbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer"><span class="pw" style="--z:.34"></span><span id="presetName"></span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 9.5 3.5-3.5 3.5 3.5"/></svg></button></div>
   <div class="seg mode" role="group" aria-label="Сколько настроек показывать">
     <button data-expert="0" data-i="simple" aria-pressed="true" title="Главное: место, цвет, шрифт, когда показывать, карточка">Просто</button><button data-expert="1" data-i="all" aria-pressed="false" title="Все настройки вида и поведения">Всё</button>
@@ -38,8 +38,8 @@
     <div class="stage clean" id="stage" data-bg="plan">
       <div class="bounds" id="toastBounds"><span></span></div>
       <div class="bounds" id="cardBounds"><span></span></div>
-      <iframe id="qrPreview" width="640" height="520" src="toast.html?demo&embed" tabindex="-1" title="Превью QR-карточки"></iframe>
-      <iframe width="640" height="260" id="preview" src="toast.html?demo&embed" tabindex="-1" title="Превью тоста"></iframe>
+      <iframe id="qrPreview" width="640" height="520" src="../toast.html?demo&embed" tabindex="-1" title="Превью QR-карточки"></iframe>
+      <iframe width="640" height="260" id="preview" src="../toast.html?demo&embed" tabindex="-1" title="Превью тоста"></iframe>
       <button type="button" class="entry" id="toastEntry" disabled aria-label="Повторить анимацию тоста"></button>
       <button type="button" class="entry" id="cardEntry" disabled aria-label="Повторить анимацию QR-карточки"></button>
     </div>
@@ -120,16 +120,16 @@
   </div>
   <div class="ract" id="report-after" hidden><button type="button" class="ghost" id="report-back">Вернуться к отчёту</button><button type="button" class="ghost" id="report-ok">Готово</button></div>
 </dialog>
-<script src="fonts.js"></script>
-<script src="icons.js"></script>
-<script src="look.js"></script>
-<script src="presets.js"></script>
-<script src="qr.js"></script>
+<script src="../fonts.js"></script>
+<script src="../icons.js"></script>
+<script src="../look.js"></script>
+<script src="../presets.js"></script>
+<script src="../qr.js"></script>
 <script src="settings-data.js"></script>
 <script src="settings-controls.js"></script>
 <script src="settings-templates.js"></script>
 <script src="settings-save.js"></script>
-<script src="demo-tracks.js"></script>
+<script src="../demo-tracks.js"></script>
 <script src="settings-preview.js"></script>
 <script src="settings-tools.js"></script>
 <script src="settings-report.js"></script>
