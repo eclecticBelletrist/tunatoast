@@ -1,4 +1,4 @@
--- runs tunatoast.lua against a fake obslua: the buttons and the 2 s tick. luajit tests/stage0/buttons.lua (from the root)
+-- runs tunatoast.lua against a fake obslua: the buttons and the 2 s tick. luajit tests/obs/buttons.lua (from the root)
 local sources, items, canvas = {}, {}, { 1080, 1920 }
 local obs = {}
 obs.obs_frontend_get_current_scene = function() return { scene = true } end
@@ -396,8 +396,8 @@ alive = "33 1"
 local early = 0
 for _ = 1, 10 do if T.stuck() then early = early + 1 end end
 check("a count that never moved: a new server gets 5 minutes, then it is a suspect", early == 0 and T.stuck() == 33)
--- the script reads ?only= like the page (tests/stage0/only-urls.txt, the page's side is only.test.mjs)
-for line in io.lines("tests/stage0/only-urls.txt") do
+-- the script reads ?only= like the page (tests/obs/only-urls.txt, the page's side is only.test.mjs)
+for line in io.lines("tests/obs/only-urls.txt") do
   local want, url = line:match("^([^\t#][^\t]*)\t(.+)$")
   if want then
     check("only= in " .. url:gsub("^http://127.0.0.1:8787/toast.html", "…"), (T.only_of(url) == "card") == (want == "card"))

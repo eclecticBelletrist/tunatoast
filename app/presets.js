@@ -1,5 +1,5 @@
 // Every setting of the toast, once: a new one is added here. The editor's controls hold the lists of values and take the limits from here.
-// tests/stage0/settings.test.mjs finds what is easy to forget: a limit, `own`, the copy in the script of OBS.
+// tests/editor/settings.test.mjs finds what is easy to forget: a limit, `own`, the copy in the script of OBS.
 //   def       where every template starts from. Not what a new user gets: that is the first template, «Спокойный», which has its own width, sizes and more.
 //             A changed def changes every template that does not name the setting
 //   min, max  what a number may be

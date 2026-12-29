@@ -1,4 +1,4 @@
-// what the page shows for each address of tests/stage0/only-urls.txt (buttons.lua reads the same table for the Lua side), and as a local file
+// what the page shows for each address of tests/obs/only-urls.txt (buttons.lua reads the same table for the Lua side), and as a local file
 import { readFileSync } from 'node:fs';
 import { APP, ROOT, OUT } from '../out.mjs';
 import { chromium, mock } from '../lib.mjs';
@@ -18,7 +18,7 @@ try {
     for (let i = 0; i < 40; i++) { await sleep(100); if (await ev(`location.href === ${JSON.stringify(new URL(url).href)} && typeof ONLY === 'string'`)) break; }
   };
   const part = () => ev(`document.documentElement.classList.contains('only-card') ? 'card' : document.documentElement.classList.contains('only-toast') ? 'toast' : 'both'`);
-  for (const line of readFileSync(ROOT + '/tests/stage0/only-urls.txt', 'utf8').split('\n')) {
+  for (const line of readFileSync(ROOT + '/tests/obs/only-urls.txt', 'utf8').split('\n')) {
     if (!line || line.startsWith('#')) continue;
     const [want, url] = line.split('\t'), u = new URL(url);
     await open(BASE + u.pathname + u.search + u.hash);

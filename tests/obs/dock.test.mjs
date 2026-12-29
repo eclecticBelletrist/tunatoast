@@ -1,5 +1,5 @@
 // the dock against srv.mjs: its widths, a lost or slow connection, what is on air and why, the music block and what it says after a button.
-// Each scenario has a mock of its own, so they run side by side. A part of the names runs only those: node tests/live/dock.mjs why
+// Each scenario has a mock of its own, so they run side by side. A part of the names runs only those: node tests/obs/dock.test.mjs why
 import { OUT } from '../out.mjs';
 import { writeFileSync } from 'node:fs';
 import { mock, browser, suite, sleep, until } from '../lib.mjs';

@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { publicFile, HOST } from '../live/pub.mjs';
+import { publicFile, HOST } from '../mock/pub.mjs';
 import { APP, ROOT } from '../out.mjs';
 
 const cover = readFileSync(APP + '/covers/tunamatica.webp');

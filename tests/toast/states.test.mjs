@@ -1,5 +1,5 @@
 // when the toast and the card are on screen: rows of «what happens → what we expect», per mode and condition.
-// Each scenario has a mock of its own, so they run side by side. A part of the names runs only those: node tests/live/states.mjs pin
+// Each scenario has a mock of its own, so they run side by side. A part of the names runs only those: node tests/toast/states.test.mjs pin
 import { OUT } from '../out.mjs';
 import { writeFileSync } from 'node:fs';
 import { mock, browser, suite, sleep, until } from '../lib.mjs';

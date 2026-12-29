@@ -3,5 +3,5 @@
 cd "$(dirname "$0")/../.." || exit 1
 D=${1:?folder}
 mkdir -p "$D"
-unshare --map-current-user --keep-caps --net bash -c "ip link set lo up; node tests/live/srv.mjs 8799 600 >/dev/null 2>&1 & S=\$!; sleep 1; node tests/qr/frames.mjs '$D'; kill \$S"
+unshare --map-current-user --keep-caps --net bash -c "ip link set lo up; node tests/mock/srv.mjs 8799 600 >/dev/null 2>&1 & S=\$!; sleep 1; node tests/qr/frames.mjs '$D'; kill \$S"
 nix-shell -p "python3.withPackages (ps: [ps.zxing-cpp ps.pillow])" --run "python3 -I tests/qr/decode.py '$D'"

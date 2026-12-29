@@ -12,7 +12,7 @@ bash tests/visual/run.sh --parity
 
 Every 40 ms, this compares both previews with the matching source pages. It checks geometry, opacity, visibility, clipping, idle transforms, QR background width and the top of the code. For staggered transitions it also checks the opacity and vertical offset of the cover and text. A mismatch prints the first differing sample in each affected scene and sets a nonzero exit code. No video is encoded.
 
-Both sides are shown and hidden directly. The editor's replay button is not pressed: it works by a message and timers, and `tests/stage0/canvas.test.mjs` checks it.
+Both sides are shown and hidden directly. The editor's replay button is not pressed: it works by a message and timers, and `tests/editor/canvas.test.mjs` checks it.
 
 ## Record repeatable checkpoints
 

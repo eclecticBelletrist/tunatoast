@@ -57,7 +57,6 @@ chk "a body in two pieces" "$(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'POST /api
 start=$(date +%s)
 chk "half a request is dropped, not answered" "$(exec 3<>/dev/tcp/127.0.0.1/8797; printf 'GET /api/now HT' >&3; timeout 6 cat <&3 | head -1)" ""
 chk "and within about 2 s" "$(test $(($(date +%s) - start)) -le 4 && echo yes)" yes
-# stage 1
 chk "song says so without track" "$(curl -s $B/api/song)" "Сейчас ничего не играет"
 chk "cmd bad" $(c -X POST -d '{"cmd":"rm"}' $B/api/cmd) 400
 chk "cmd ok" $(c -X POST -H "Origin: http://127.0.0.1:8797" -d '{"cmd":"card.show"}' $B/api/cmd) 200

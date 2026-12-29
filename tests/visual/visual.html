@@ -74,7 +74,7 @@ async function prepare(key) {
   $('label').textContent = title+' / '+key + (live?' · реальное время':' · контрольные кадры');
 }
 // All four pages are told directly, in one tick. «Повторить» is not pressed here: it starts by a message and waits by timers,
-// which a frozen clock cannot steer; tests/stage0/canvas.test.mjs checks it.
+// which a frozen clock cannot steer; tests/editor/canvas.test.mjs checks it.
 const leave = () => pages.forEach((w,i)=>i%2 ? w.cardHide('test') : w.present('hidden','test'));
 const come = () => pages.forEach((w,i)=>i%2 ? w.cardShow('test') : w.present('full','test'));
 function begin() {
